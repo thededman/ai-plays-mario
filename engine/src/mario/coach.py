@@ -217,6 +217,7 @@ def trained_shots(death_shots, unlocked: list[str], n: int = MAX_SHOTS) -> list[
 class Ollama:
     def __init__(self, url: str = OLLAMA, model: str = MODEL):
         self.url, self.model = url, model
+        self.last_tokens: dict | None = None  # the last answer's tokens: {"in": prompt, "out": answer}
 
     def available(self) -> tuple[bool, str]:
         try:
@@ -245,7 +246,9 @@ class Ollama:
             f"{self.url}/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
         )
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(json.load(r)["message"]["content"])
+            reply = json.load(r)
+        self.last_tokens = {"in": reply.get("prompt_eval_count", 0), "out": reply.get("eval_count", 0)}
+        return json.loads(reply["message"]["content"])
 
 
 class Coach:
@@ -335,6 +338,7 @@ class Coach:
             "generation": training.get("generation"),
             "asked": asked,
             "seconds": seconds,
+            "tokens": getattr(self.client, "last_tokens", None),  # free (Qwen runs on this Mac), but counted
             "note": answer.get("note", "").strip(),
             "problems": answer.get("problems", [])[:4],
             "actions": [{"type": c.action.get("type"), "result": c.result, "ok": c.ok,

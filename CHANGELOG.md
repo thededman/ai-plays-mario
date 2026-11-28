@@ -6,6 +6,19 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-11-28
+
+### Added
+- **What Claude spent building this** (#49): a CLAUDE TOKENS panel shows the tokens Claude
+  has used on this project (every Claude Code session for this repo, read from the session
+  logs on this Mac) and what they would cost at Claude's API prices, priced reply by reply
+  for the model that wrote it. Below it: the latest release's share (the tokens between its
+  tag and the one before), what has been spent since, and the Qwen coach's tokens, which are
+  free because it runs on the Mac (counted from its next look). Hover for the breakdown:
+  fresh input, cache writes, cache reads, output, and cost per model. It updates every
+  minute; `/api/cost` lists every release's share. Without session logs (on a follower's
+  Mac) the panel says so.
+
 ## [0.15.0] — 2026-11-28
 
 ### Added
