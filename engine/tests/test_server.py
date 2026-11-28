@@ -58,3 +58,28 @@ def test_checkpoint_weights_go_to_the_showcase(tmp_path):
     create_app(game, Trainer(run_dir=tmp_path / "Level1-1"), start=False)
     assert game.policy.ready and game.policy.generation == 7
     assert game.player.name == "network"
+
+
+def test_training_choice_is_remembered(tmp_path):
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    assert t.wanted is False
+    t._set_wanted(True)
+    assert Trainer(run_dir=tmp_path / "Level1-1").wanted is True
+    t.pause()  # David pausing is remembered too
+    assert t.wanted is False
+
+
+def test_resume_waits_for_the_cartridge(tmp_path):
+    import asyncio
+
+    from mario import romcheck
+    from mario.server import resume_training
+
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    started = []
+    t.start = lambda remember=True: started.append(remember)
+    game = Game()
+    assert asyncio.run(resume_training(game, t, wait=0.6)) is False  # no cartridge: nothing
+    game.cartridge = romcheck.RomStatus(True, "", romcheck.COMBO)
+    assert asyncio.run(resume_training(game, t, wait=0.6)) is True
+    assert started == [False]  # started without rewriting David's choice

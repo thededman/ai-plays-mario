@@ -94,3 +94,19 @@ def test_old_checkpoint_is_set_aside_not_loaded(tmp_path):
     t.progress.generation = 3
     t.save()
     assert Trainer(run_dir=run).progress.generation == 3  # a v2 file loads
+
+
+def test_only_one_engine_trains_a_run(tmp_path):
+    from mario.train import Trainer
+
+    a = Trainer(run_dir=tmp_path / "Level1-1")
+    b = Trainer(run_dir=tmp_path / "Level1-1")
+    held = a._claim()
+    assert held is not None
+    assert b._claim() is None  # refused while the first holds it
+    b._run()
+    assert b.progress.status == "error" and "already training" in b.progress.message
+    held.close()
+    again = b._claim()
+    assert again is not None
+    again.close()

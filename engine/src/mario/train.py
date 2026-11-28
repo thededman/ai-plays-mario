@@ -13,6 +13,8 @@ from there next time.
 from __future__ import annotations
 
 import argparse
+import fcntl
+import json
 import threading
 import time
 from collections import deque
@@ -135,17 +137,38 @@ class Trainer:
 
     # --- control -----------------------------------------------------------------------
 
-    def start(self) -> None:
+    # Whether David left training on, kept on disk so an engine restart picks it up again.
+    @property
+    def wanted_path(self) -> Path:
+        return self.run_dir / "training.json"
+
+    @property
+    def wanted(self) -> bool:
+        try:
+            return bool(json.loads(self.wanted_path.read_text()).get("running"))
+        except (OSError, ValueError):
+            return False
+
+    def _set_wanted(self, running: bool) -> None:
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        self.wanted_path.write_text(json.dumps({"running": running, "at": time.time()}))
+
+    def start(self, remember: bool = True) -> None:
+        if remember:
+            self._set_wanted(True)
         self._go.set()
         if self._thread is None or not self._thread.is_alive():
             self._stop.clear()
             self._thread = threading.Thread(target=self._run, name="trainer", daemon=True)
             self._thread.start()
 
-    def pause(self) -> None:
+    def pause(self, remember: bool = True) -> None:
+        if remember:
+            self._set_wanted(False)
         self._go.clear()
 
     def stop(self) -> None:
+        """The engine is shutting down: save and end, but remember training as David left it."""
         self._stop.set()
         self._go.set()
         if self._thread:
@@ -161,7 +184,31 @@ class Trainer:
 
     # --- the loop --------------------------------------------------------------------
 
+    def _claim(self):
+        """Only one engine may train a run at a time: two would overwrite each other's
+        checkpoint. Returns the open lock file, or None when another engine holds it."""
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        f = open(self.run_dir / "train.lock", "w")
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.close()
+            return None
+        return f
+
     def _run(self) -> None:
+        p = self.progress
+        lock = self._claim()
+        if lock is None:
+            p.status, p.running = "error", False
+            p.message = "Another engine is already training this run; stop it first."
+            return
+        try:
+            self._train()
+        finally:
+            lock.close()
+
+    def _train(self) -> None:
         p = self.progress
         p.status, p.running, p.message = "starting", True, f"Starting {self.cfg.n_envs} emulators..."
         store = Store()
@@ -337,7 +384,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=PPOConfig.n_envs)
     args = ap.parse_args()
     trainer = Trainer(args.state, PPOConfig(n_envs=args.workers))
-    trainer.start()
+    trainer.start(remember=False)  # the viewer's TRAIN / PAUSE choice stays as David left it
     end = time.time() + args.minutes * 60
     try:
         while time.time() < end and trainer.progress.status != "error":
@@ -354,6 +401,8 @@ def main() -> None:
                 print(f"           practice {pr['attempts']:6d} attempts   {spots}", flush=True)
     finally:
         trainer.stop()
+        if trainer.progress.status == "error":
+            print(trainer.progress.message, flush=True)
 
 
 if __name__ == "__main__":
