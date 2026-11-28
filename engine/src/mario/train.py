@@ -13,6 +13,7 @@ from there next time.
 from __future__ import annotations
 
 import argparse
+import copy
 import fcntl
 import json
 import threading
@@ -52,11 +53,17 @@ class PPOConfig:
     practice_share: float = 0.5  # share of attempts started just before a hard spot
     practice_every: int = 10  # generations between choosing the hard spots again
     # Teach mode: copying David's lessons
-    copy_start: float = 1.0  # weight of the copying term right after new lessons
-    copy_floor: float = 0.1  # ...easing to this, so the lessons are never forgotten
-    copy_ease: float = 0.98  # per generation
+    # Studying lessons must not unlearn the rest. On Nov 27, 1.8 minutes of lessons from 1-3 and
+    # 1-4 studied at full strength knocked 1-1 from 91% to 5%; even 22 gentle steps took it to 0%,
+    # because training's optimizer, used to small steady updates, made the lesson updates huge.
+    # Now studying uses its own fresh optimizer and must keep the network's old answers on
+    # screens from recent training: tested, it copies David 65% and keeps 1-1 at 92% (was 90%).
+    copy_start: float = 0.3  # weight of the copying term in training right after new lessons
+    copy_floor: float = 0.05  # ...easing to this, so the lessons are never forgotten
+    copy_ease: float = 0.97  # per generation
     copy_batch: int = 128  # lesson examples per update
-    study_steps: int = 400  # supervised steps on new lessons before training goes on
+    study_steps: int = 120
+    study_keep: float = 2.0  # weight of "keep your old answers on recent screens" while studying
 
 
 @dataclass
@@ -106,6 +113,7 @@ class Trainer:
         self._lessons_seen = 0.0  # the examples file's time when last loaded
         self._copy_weight = 0.0
         self._rng = np.random.default_rng(0)
+        self._recent_screens: tuple | None = None  # (frames, hands) from the last generation, on the GPU
         self._deaths: dict[str, deque] = {}  # level -> where recent full runs died
         self._go = threading.Event()  # set while training should run
         self._stop = threading.Event()
@@ -289,8 +297,8 @@ class Trainer:
                     self._go.wait()
                     continue
                 p.status, p.message = "training", ""
-                if self._new_lessons():
-                    self._study(envs)
+                if self._new_lessons() and self._recent_screens is not None:
+                    self._study(envs)  # (after the first generation: it needs recent screens)
                 envs.set_attr("generation", p.generation + 1)
                 if p.generation % self.cfg.practice_every == 0 or not getattr(self, "_told", False):
                     self._tell_workers(envs)
@@ -448,6 +456,8 @@ class Trainer:
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
                 self.optimizer.step()
+        keep = torch.randperm(len(b_frames), device=dev)[:4096]
+        self._recent_screens = (b_frames[keep], b_held[keep])
         self._copy_weight = max(cfg.copy_floor, self._copy_weight * cfg.copy_ease) if self.lesson_set else 0.0
         if self.lesson_set is not None and self.progress.generation % 10 == 0:
             self._measure_copying()
@@ -474,13 +484,22 @@ class Trainer:
         self.lesson_set = lessons_mod.LessonSet(self.lessons_path)
         if len(self.lesson_set):
             p.status, p.message = "studying", f"Studying your lessons ({len(self.lesson_set)} moves)..."
+            old = copy.deepcopy(self.model).eval()
+            study = torch.optim.Adam(self.model.parameters(), lr=self.cfg.lr, eps=1e-5)  # sized for this job
+            rf, rh = self._recent_screens
+            F = torch.nn.functional
             self.model.train()
             for _ in range(self.cfg.study_steps):
-                loss = self._copy_loss()
-                self.optimizer.zero_grad()
+                i = torch.randint(0, len(rf), (256,), device=self.device)
+                with torch.no_grad():
+                    old_logits, _ = old(rf[i], rh[i])
+                new_logits, _ = self.model(rf[i], rh[i])
+                keep = F.kl_div(F.log_softmax(new_logits, 1), F.log_softmax(old_logits, 1), log_target=True, reduction="batchmean")
+                loss = self._copy_loss() + self.cfg.study_keep * keep
+                study.zero_grad()
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.cfg.max_grad_norm)
-                self.optimizer.step()
+                study.step()
             self._copy_weight = self.cfg.copy_start
             p.status, p.message = "training", ""
         envs.set_attr("lesson_starts", lessons_mod.starts_by_level())

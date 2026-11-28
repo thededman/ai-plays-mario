@@ -25,6 +25,10 @@ All notable changes to AI Plays Mario. Format follows
     the same move as you (measured on lesson moments it didn't train on). **DISCARD LAST**
     throws away a lesson you didn't mean.
   - Lessons are kept in `runs/lessons/`. `uv run python -m mario.lessons list` shows them.
+  - **Studying doesn't unlearn the rest.** It uses its own optimizer and must keep giving its
+    old answers on screens from recent training. (Found on David's first lessons: studying
+    them at full strength knocked 1-1 from 91% to 5%. Tested now: it copies him 65% and keeps
+    1-1 at 92%.)
 
 ## [0.10.0] — 2026-11-27
 
