@@ -991,7 +991,86 @@ button {
   .terminal {
     padding: 6px 10px;
     font-size: 20px;
-    max-height: 96px;
+    max-height: 88px;
     overflow: hidden;
+  }
+
+  .stops {
+    gap: 3px;
+  }
+
+  .tile {
+    padding: 4px 5px;
+    font-size: 10px;
+  }
+
+  .practice-line {
+    margin-top: 4px;
+    gap: 0 8px;
+    font-size: 19px;
+  }
+
+  .runs li {
+    grid-template-columns: 32px auto 1fr auto auto;
+  }
+
+  .runs .when {
+    display: none;
+  }
+}
+
+/* --- hard-spot practice ---------------------------------------------------------------- */
+
+.progress .spot {
+  position: absolute;
+  top: -12px;
+  width: 0;
+  height: 0;
+  margin-left: -6px;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 8px solid var(--cyan);
+}
+
+.sw.spot {
+  width: 0;
+  height: 0;
+  background: none;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 7px solid var(--cyan);
+}
+
+.practice-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 10px 0 0;
+  font-size: 20px;
+}
+
+.practice-line .lbl {
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: var(--ink-dim);
+}
+
+.spot-chip {
+  color: var(--cyan);
+  white-space: nowrap;
+}
+
+.spot-chip.good {
+  color: var(--phosphor);
+}
+
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
+  .practice-line .lbl {
+    font-size: 11px;
+  }
+
+  .practice-line {
+    font-size: 22px;
   }
 }

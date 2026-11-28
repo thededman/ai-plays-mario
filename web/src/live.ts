@@ -33,8 +33,15 @@ export type Training = {
   avg_distance: number
   history: [number, number, number, number][] // generation, avg distance, best this gen, clear %
   death_x: number[]
+  practice: Practice
   device: string
   workers: number
+}
+
+export type Practice = {
+  share?: number
+  attempts?: number
+  spots?: { x: number; deaths: number; pass_rate: number | null }[]
 }
 
 export type Status = {

@@ -6,6 +6,23 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-11-27
+
+### Added
+- **Hard-spot practice** (#13). Training finds the places where runs keep dying and starts
+  half of its attempts from a save point just before them. The network gets many tries at
+  exactly what it gets wrong, instead of replaying the easy start of the level every time.
+  Save points are taken as it plays (every 64 pixels, alive and on the ground), so they
+  follow wherever it is playing now. Practice starts as soon as runs have died 100 times,
+  and straight away after a restart (the spots come from the history file).
+- The route bar marks the hard spots (▼). A **PRACTICE** line shows each spot and how often
+  practice attempts now get past it. The training panel counts practice tries.
+
+### Changed
+- Training's headline numbers (attempts, average, best, flags) and its death marks count
+  full runs from the level's start only; practice attempts are counted apart. Flag runs
+  from practice are not recorded, since they don't start at the beginning.
+
 ## [0.5.0] — 2026-11-27
 
 ### Changed
