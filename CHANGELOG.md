@@ -6,6 +6,23 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-11-27
+
+### Changed
+- **Fits a TV screen** (#7). On a wide screen, or any wide and short browser window (a TV
+  with the browser zoomed in), the viewer is three columns that fill exactly one screen, with
+  nothing to scroll. On a short window the panels tighten and the least-needed lines (the
+  legends, the controller hints) are left out. Numbers and controls
+  are on the left, the game in the middle as tall as the screen allows, and the route,
+  learning chart, Hall of Fame and coach on the right. Labels are larger so they read from
+  across the room. Smaller screens keep the scrolling layout; on a laptop, the numbers and
+  controls sit beside the game and the progress panels below it.
+- Hall of Fame rows are shorter: who, level, time and clock time. Hover a row for where and
+  when it was recorded.
+
+### Added
+- **⛶ FULL SCREEN** button in the marquee (it hides the browser's tabs and bars on the TV).
+
 ## [0.3.0] — 2026-11-27
 
 ### Added
