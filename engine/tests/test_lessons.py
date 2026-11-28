@@ -96,3 +96,10 @@ def test_a_one_frame_down_on_a_pipe_is_kept():
     assert ACTIONS[lessons.group_action([n, n, n, d])] == {"DOWN"}  # David's warp: one frame of DOWN
     assert ACTIONS[lessons.group_action([frozenset({"UP"}), n, n, n])] == {"UP"}  # a vine
     assert ACTIONS[lessons.group_action([r, r, r, d])] == {"RIGHT"}  # still running: the down was a slip
+
+
+def test_listing_skips_files_that_are_not_lessons(tmp_path):
+    lid = lessons.save(cartridge="X", state=b"s", recorder=rec(400), level="1-2", start_x=900, end="handback",
+                       lessons_dir=tmp_path)
+    (tmp_path / "drill.json").write_text('{"1-2": []}')  # an old engine once crashed on a file like this
+    assert [r["id"] for r in lessons.listing(tmp_path)] == [lid]

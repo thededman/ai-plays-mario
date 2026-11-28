@@ -38,6 +38,7 @@ export type Training = {
   death_x: Record<string, number[]>
   practice: Record<string, Practice>
   lessons: { count?: number; examples?: number; minutes?: number; copies?: number | null; weight?: number }
+  drill?: Record<string, { step: number; steps: number; before: number | null; lessons: number; rate: number | null; tries: number }>
   device: string
   workers: number
 }

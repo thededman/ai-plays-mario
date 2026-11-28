@@ -467,6 +467,15 @@ function RouteStrip({ status }: { status: Status | null }) {
           <i className="sw spot" /> PRACTISED
         </span>
       </div>
+      {level && training?.drill?.[level] && (
+        <p className="drill-line" title="Starts just before the route's warp in David's lessons, and moves back once at least half the tries from there warp">
+          <span className="lbl">WARP DRILL</span>
+          <span>
+            STEP {training.drill[level].step}/{training.drill[level].steps} · {training.drill[level].before}S BEFORE THE WARP ·{' '}
+            {training.drill[level].rate == null ? 'STARTING' : `WARPS ${Math.round(training.drill[level].rate!)}%`}
+          </span>
+        </p>
+      )}
       {spots.length > 0 && (
         <p className="practice-line" aria-label="Hard spots being practised and how often each is passed">
           <span className="lbl">PRACTICE</span>

@@ -50,6 +50,8 @@ def test_facts_name_the_numbers_and_the_shots():
     text = facts(training, [{"level": "1-2", "x": 2890, "how": "pit"}], [], CURRENT)
     assert "1-2: 900 runs" in text and "warps elsewhere 3" in text and "x 2900" in text
     assert "fell in a pit" in text and "exploration 0.01" in text
+    training["drill"] = {"1-2": {"lessons": 4, "step": 3, "steps": 13, "before": 3.5, "rate": 55.0}}
+    assert "Warp drill in 1-2" in facts(training, [], [], CURRENT)
 
 
 class FakeOllama:

@@ -127,7 +127,8 @@ def test_route_scoring():
     assert warp.reason == "warp" and exit_.reason == "exit" and off.reason == "exit"
     world2 = score_step(st(3000, level=(1, 2)), st(40, level=(2, 1)), w, "1-2")
     assert world2.reason == "other_warp"
-    assert warp.reward > world2.reward > exit_.reward > 0  # world 4 pays most, the wrong pipe less, the exit least
+    assert warp.reward > world2.reward > 0  # world 4 pays most, the wrong pipe less
+    assert exit_.reward == -w.time_penalty / w.scale  # the normal exit: no bonus, no penalty
     assert cleared("warp") and cleared("flag") and not cleared("exit")
 
 

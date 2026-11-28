@@ -180,6 +180,12 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
             "Lessons David taught: "
             + "; ".join(f"{r['level']} from x {r['start_x']} ({r['seconds']} s)" for r in lessons[-8:])
         )
+    for lv, dr in (training.get("drill") or {}).items():
+        lines.append(
+            f"Warp drill in {lv} (from {dr.get('lessons')} of David's lessons that take the route's warp; attempts start "
+            f"just before the warp and move back once half of them warp): step {dr.get('step')} of {dr.get('steps')}, "
+            f"{dr.get('before')} s before the warp, warps in {dr.get('rate')}% of the last tries."
+        )
     ls = training.get("lessons") or {}
     if ls.get("copies") is not None:
         lines.append(f"It picks the same move as David in {ls['copies']}% of lesson moments.")
