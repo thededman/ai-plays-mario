@@ -1,0 +1,23 @@
+[project]
+name = "mario"
+version = "0.1.0"
+description = "AI Plays Mario engine: emulator, training, coach and live stream"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.0",
+    "gymnasium>=1.4.0",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "stable-retro>=1.0.1",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.23,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]

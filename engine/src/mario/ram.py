@@ -1,0 +1,78 @@
+"""Read Super Mario Bros' state from the NES's 2 KB of work RAM.
+
+Addresses are the game's well-known RAM map. Everything here works on a plain
+sequence of bytes, so it is testable without the emulator.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+WORLD = 0x075F  # 0-based world number
+STAGE = 0x075C  # 0-based stage within the world
+AREA = 0x0760  # 0-based area (differs from STAGE in levels with a pipe intro)
+OPER_MODE = 0x0770  # 0 title screen, 1 playing, 2 victory, 3 game over
+OPER_TASK = 0x0772  # 3 once a level is running
+LIVES = 0x075A
+COINS = 0x075E
+PLAYER_STATE = 0x000E  # 0x06 dying, 0x0B dying (after hit), 0x08 normal play
+PLAYER_FLOAT = 0x001D  # 0x03 sliding down the flagpole
+PAGE = 0x006D  # which 256-pixel screen Mario is on
+X_ON_PAGE = 0x0086
+Y_VIEWPORT = 0x00B5  # > 1 means Mario is below the bottom of the screen (a pit)
+Y_ON_SCREEN = 0x00CE
+POWERUP = 0x0756  # 0 small, 1 big, 2 fire
+TIME_DIGITS = (0x07F8, 0x07F9, 0x07FA)
+SCORE_DIGITS = (0x07DD, 0x07DE, 0x07DF, 0x07E0, 0x07E1, 0x07E2)
+
+STATE_DYING = (0x06, 0x0B)
+FLOAT_FLAGPOLE = 0x03
+
+
+def _digits(ram, addrs) -> int:
+    value = 0
+    for a in addrs:
+        value = value * 10 + (int(ram[a]) & 0x0F)
+    return value
+
+
+@dataclass(frozen=True)
+class MarioState:
+    world: int  # 1-based, as the game shows it
+    stage: int  # 1-based
+    x: int  # pixels from the level's start
+    y: int
+    lives: int
+    coins: int
+    time: int
+    score: int
+    powerup: int
+    dying: bool
+    in_pit: bool
+    on_flagpole: bool
+
+    @property
+    def level(self) -> str:
+        return f"{self.world}-{self.stage}"
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["level"] = self.level
+        return d
+
+
+def read_state(ram) -> MarioState:
+    return MarioState(
+        world=int(ram[WORLD]) + 1,
+        stage=int(ram[STAGE]) + 1,
+        x=int(ram[PAGE]) * 256 + int(ram[X_ON_PAGE]),
+        y=int(ram[Y_ON_SCREEN]),
+        lives=int(ram[LIVES]),
+        coins=int(ram[COINS]),
+        time=_digits(ram, TIME_DIGITS),
+        score=_digits(ram, SCORE_DIGITS) * 10,
+        powerup=int(ram[POWERUP]),
+        dying=int(ram[PLAYER_STATE]) in STATE_DYING,
+        in_pit=int(ram[Y_VIEWPORT]) > 1,
+        on_flagpole=int(ram[PLAYER_FLOAT]) == FLOAT_FLAGPOLE,
+    )

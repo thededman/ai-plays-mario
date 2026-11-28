@@ -1,0 +1,114 @@
+"""The engine's server: streams the showcase game to the viewer and takes its controls.
+
+    uv run python -m mario.server        # http://localhost:8765
+
+WebSocket /ws/live sends binary PNG frames and JSON status messages; it receives
+{"type": "buttons", "buttons": [...]}, {"type": "mode", "mode": "watch"|"takeover"},
+{"type": "speed", "value": n} and {"type": "reset"}.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from .game import Game
+
+HOST, PORT = "127.0.0.1", 8765
+WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
+STATUS_EVERY = 0.2  # seconds between status messages
+
+
+def create_app(game: Game | None = None, start: bool = True) -> FastAPI:
+    game = game or Game()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if start:
+            game.start()
+        yield
+        game.stop()
+
+    app = FastAPI(title="AI Plays Mario engine", lifespan=lifespan)
+    app.state.game = game
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/api/status")
+    def status():
+        return game.snapshot()
+
+    @app.post("/api/cartridge/check")
+    def cartridge_check():
+        st = game.check_cartridge()
+        return {"ok": st.ok, "message": st.message}
+
+    @app.websocket("/ws/live")
+    async def live(ws: WebSocket):
+        await ws.accept()
+
+        async def receive():
+            while True:
+                handle(game, json.loads(await ws.receive_text()))
+
+        async def send():
+            last_frame, last_status = -1, 0.0
+            loop = asyncio.get_running_loop()
+            while True:
+                if game.frame_id != last_frame and game.frame_png:
+                    last_frame = game.frame_id
+                    await ws.send_bytes(game.frame_png)
+                now = loop.time()
+                if now - last_status >= STATUS_EVERY:
+                    last_status = now
+                    await ws.send_text(json.dumps(game.snapshot()))
+                await asyncio.sleep(1 / 120)
+
+        tasks = [asyncio.create_task(receive()), asyncio.create_task(send())]
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+            for t in done:
+                t.result()
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            for t in tasks:
+                t.cancel()
+            if game.mode == "takeover":
+                game.human.set_buttons(())  # let go of the pad if the viewer closes
+
+    if WEB_DIST.is_dir():
+        app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="viewer")
+    return app
+
+
+def handle(game: Game, msg: dict) -> None:
+    kind = msg.get("type")
+    if kind == "buttons":
+        game.human.set_buttons(msg.get("buttons", []))
+    elif kind == "mode":
+        game.set_mode(msg.get("mode", ""))
+    elif kind == "speed":
+        game.set_speed(int(msg.get("value", 1)))
+    elif kind == "reset":
+        game.request_reset()
+
+
+def main() -> None:
+    import uvicorn
+
+    uvicorn.run(create_app(), host=HOST, port=PORT, log_level="info")
+
+
+if __name__ == "__main__":
+    main()
