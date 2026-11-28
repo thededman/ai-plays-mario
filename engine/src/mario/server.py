@@ -5,7 +5,8 @@
 WebSocket /ws/live sends binary PNG frames and JSON status messages; it receives
 {"type": "buttons", "buttons": [...]}, {"type": "mode", "mode": "watch"|"takeover"},
 {"type": "speed", "value": n}, {"type": "reset"}, {"type": "train", "action": "start"|"pause"}
-and {"type": "replay", "id": ...}.
+{"type": "replay", "id": ...} and {"type": "lesson", "action": "discard_last"}; mode can also be
+"teach" (David plays and it is saved as lessons).
 
 Recordings: GET /api/replays lists them; POST /api/replays/{id}/video makes an MP4 in a child
 process (the server's one emulator belongs to the live screen); GET /api/replays/{id}/video
@@ -19,7 +20,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 import sys
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,7 +31,7 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import replay
+from . import lessons, replay
 from .game import Game
 from .train import Trainer
 
@@ -67,8 +70,14 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         allow_headers=["*"],
     )
 
+    builder = LessonBuilder()
+    game.on_lesson = lambda lid: builder.request()
+    app.state.builder = builder
+
     def snapshot() -> dict:
-        return {**game.snapshot(), "training": trainer.snapshot()}
+        snap = {**game.snapshot(), "training": trainer.snapshot()}
+        snap["teach"]["building"] = builder.status
+        return snap
 
     @app.get("/api/status")
     def status():
@@ -135,7 +144,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
 
         async def receive():
             while True:
-                handle(game, trainer, json.loads(await ws.receive_text()))
+                handle(game, trainer, json.loads(await ws.receive_text()), builder)
 
         async def send():
             last_frame, last_status = -1, 0.0
@@ -160,7 +169,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         finally:
             for t in tasks:
                 t.cancel()
-            if game.mode == "takeover":
+            if game.mode in ("takeover", "teach"):
                 game.human.set_buttons(())  # let go of the pad if the viewer closes
 
     if WEB_DIST.is_dir():
@@ -180,7 +189,40 @@ async def resume_training(game: Game, trainer: Trainer, wait: float = 30.0) -> b
     return False
 
 
-def handle(game: Game, trainer: Trainer, msg: dict) -> None:
+class LessonBuilder:
+    """Turns lessons into training examples in a child process (it needs an emulator, and this
+    process's one belongs to the screen). One build at a time; a request during a build runs
+    one more after it."""
+
+    def __init__(self):
+        self.status = "idle"  # idle, building, error
+        self._lock = threading.Lock()
+        self._again = False
+        self._running = False
+
+    def request(self) -> None:
+        with self._lock:
+            if self._running:
+                self._again = True
+                return
+            self._running = True
+        threading.Thread(target=self._run, name="lesson-builder", daemon=True).start()
+
+    def _run(self) -> None:
+        while True:
+            self.status = "building"
+            done = subprocess.run([sys.executable, "-m", "mario.lessons", "build"], capture_output=True, text=True)
+            self.status = "idle" if done.returncode == 0 else "error"
+            if done.returncode != 0:
+                print("lesson build failed:", done.stderr[-500:], flush=True)
+            with self._lock:
+                if not self._again:
+                    self._running = False
+                    return
+                self._again = False
+
+
+def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | None" = None) -> None:
     kind = msg.get("type")
     if kind == "buttons":
         game.human.set_buttons(msg.get("buttons", []))
@@ -195,6 +237,12 @@ def handle(game: Game, trainer: Trainer, msg: dict) -> None:
             game.play_replay(str(msg.get("id", "")))
         except (ValueError, OSError):
             pass
+    elif kind == "lesson" and msg.get("action") == "discard_last":
+        if game.last_lesson and lessons.discard(game.last_lesson):
+            game.lessons_saved = max(0, game.lessons_saved - 1)
+            game.last_lesson = None
+            if builder:
+                builder.request()
     elif kind == "train":
         if msg.get("action") == "start":
             if game.cartridge.ok:

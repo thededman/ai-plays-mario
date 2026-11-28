@@ -76,6 +76,8 @@ class PracticePlan:
         self.attempts = 0
 
     def note(self, episode: dict) -> None:
+        if episode.get("from_lesson"):
+            return  # started where a lesson began: not a hard spot's practice
         spot = episode.get("practice") or 0
         if spot:
             self.attempts += 1

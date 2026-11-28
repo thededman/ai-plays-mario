@@ -25,6 +25,7 @@ import gymnasium as gym
 import numpy as np
 import torch
 
+from . import lessons as lessons_mod
 from . import replay, romcheck
 from .practice import PracticePlan
 from .reward import cleared
@@ -50,6 +51,12 @@ class PPOConfig:
     checkpoint_every: int = 5  # generations
     practice_share: float = 0.5  # share of attempts started just before a hard spot
     practice_every: int = 10  # generations between choosing the hard spots again
+    # Teach mode: copying David's lessons
+    copy_start: float = 1.0  # weight of the copying term right after new lessons
+    copy_floor: float = 0.1  # ...easing to this, so the lessons are never forgotten
+    copy_ease: float = 0.98  # per generation
+    copy_batch: int = 128  # lesson examples per update
+    study_steps: int = 400  # supervised steps on new lessons before training goes on
 
 
 @dataclass
@@ -77,6 +84,9 @@ class Progress:
     history: list = field(default_factory=list)
     death_x: dict = field(default_factory=dict)  # level -> where recent full runs died
     practice: dict = field(default_factory=dict)  # level -> hard spots and their pass rates
+    # Teach mode: {count, examples, minutes, copies (% of held-back lesson moves it picks the
+    # same as David), weight (of the copying term now)}
+    lessons: dict = field(default_factory=dict)
 
 
 class Trainer:
@@ -92,6 +102,10 @@ class Trainer:
         self.route = Curriculum()
         self.plans: dict[str, PracticePlan] = {}  # level -> hard-spot practice
         self._recent: dict[str, deque] = {}  # level -> distances of recent full runs
+        self.lesson_set: lessons_mod.LessonSet | None = None
+        self._lessons_seen = 0.0  # the examples file's time when last loaded
+        self._copy_weight = 0.0
+        self._rng = np.random.default_rng(0)
         self._deaths: dict[str, deque] = {}  # level -> where recent full runs died
         self._go = threading.Event()  # set while training should run
         self._stop = threading.Event()
@@ -275,6 +289,8 @@ class Trainer:
                     self._go.wait()
                     continue
                 p.status, p.message = "training", ""
+                if self._new_lessons():
+                    self._study(envs)
                 envs.set_attr("generation", p.generation + 1)
                 if p.generation % self.cfg.practice_every == 0 or not getattr(self, "_told", False):
                     self._tell_workers(envs)
@@ -426,11 +442,81 @@ class Trainer:
                 policy_loss = -torch.min(ratio * a, torch.clamp(ratio, 1 - cfg.clip, 1 + cfg.clip) * a).mean()
                 value_loss = 0.5 * (b_ret[i] - value).pow(2).mean()
                 loss = policy_loss + cfg.value_coef * value_loss - cfg.entropy * entropy.mean()
+                if self.lesson_set is not None and len(self.lesson_set) and self._copy_weight > 0:
+                    loss = loss + self._copy_weight * self._copy_loss()
                 self.optimizer.zero_grad()
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
                 self.optimizer.step()
+        self._copy_weight = max(cfg.copy_floor, self._copy_weight * cfg.copy_ease) if self.lesson_set else 0.0
+        if self.lesson_set is not None and self.progress.generation % 10 == 0:
+            self._measure_copying()
         return obs, episodes
+
+    # --- teach mode -------------------------------------------------------------------
+
+    @property
+    def lessons_path(self) -> Path:
+        return lessons_mod.LESSONS_DIR / lessons_mod.DATASET
+
+    def _new_lessons(self) -> bool:
+        try:
+            mtime = self.lessons_path.stat().st_mtime
+        except OSError:
+            return False
+        return mtime > self._lessons_seen
+
+    def _study(self, envs) -> None:
+        """New lessons: load the examples, learn to copy them, and tell the emulators where
+        lessons began so some attempts start there."""
+        p = self.progress
+        self._lessons_seen = self.lessons_path.stat().st_mtime
+        self.lesson_set = lessons_mod.LessonSet(self.lessons_path)
+        if len(self.lesson_set):
+            p.status, p.message = "studying", f"Studying your lessons ({len(self.lesson_set)} moves)..."
+            self.model.train()
+            for _ in range(self.cfg.study_steps):
+                loss = self._copy_loss()
+                self.optimizer.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.cfg.max_grad_norm)
+                self.optimizer.step()
+            self._copy_weight = self.cfg.copy_start
+            p.status, p.message = "training", ""
+        envs.set_attr("lesson_starts", lessons_mod.starts_by_level())
+        self._measure_copying()
+        if self.on_weights:
+            self.on_weights(self.cpu_weights())
+
+    def _copy_loss(self) -> torch.Tensor:
+        f, h, m = self.lesson_set.batch(self._rng, self.cfg.copy_batch)
+        dev = self.device
+        logits, _ = self.model(torch.as_tensor(f, device=dev), torch.as_tensor(h, device=dev))
+        return torch.nn.functional.cross_entropy(logits, torch.as_tensor(m, device=dev))
+
+    def _measure_copying(self) -> None:
+        ls = self.lesson_set
+        p = self.progress
+        copies = None
+        idx = ls.check_idx if len(ls.check_idx) else ls.train_idx
+        if len(idx):
+            right = 0
+            self.model.eval()
+            with torch.no_grad():
+                for k in range(0, len(idx), 512):
+                    j = idx[k : k + 512]
+                    logits, _ = self.model(torch.as_tensor(ls.frames[j], device=self.device),
+                                           torch.as_tensor(ls.held[j], device=self.device))
+                    right += int((logits.argmax(1).cpu().numpy() == ls.moves[j]).sum())
+            copies = round(100 * right / len(idx), 1)
+        listed = lessons_mod.listing()
+        p.lessons = {
+            "count": len(listed),
+            "examples": int(len(ls.moves)),
+            "minutes": round(sum(r["seconds"] for r in listed) / 60, 1),
+            "copies": copies,
+            "weight": round(self._copy_weight, 2),
+        }
 
 
 def finished_attempts(info: dict) -> list[dict]:

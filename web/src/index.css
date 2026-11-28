@@ -1154,3 +1154,58 @@ button {
     display: none; /* the clock time is in the row's tooltip */
   }
 }
+
+/* --- teach mode ---------------------------------------------------------------------------- */
+
+.arcade.teach {
+  color: var(--void);
+  background: var(--cyan);
+  box-shadow: 0 5px 0 #17708a;
+}
+
+.teach-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 8px 12px;
+  text-align: center;
+  font-family: var(--pixel);
+  font-size: clamp(9px, 1vw, 13px);
+  letter-spacing: 1px;
+  color: var(--void);
+  background: var(--cyan);
+  z-index: 2;
+}
+
+.teach-banner.rec {
+  color: var(--ink);
+  background: #b3121f;
+  box-shadow: 0 2px 0 #5a141c;
+}
+
+.lessons-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+  font-size: 19px;
+  color: var(--cyan);
+}
+
+.lessons-line .lbl {
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: var(--ink-dim);
+}
+
+.lessons-line .discard {
+  margin-left: auto;
+  font-family: var(--pixel);
+  font-size: 8px;
+  padding: 5px 8px;
+  color: var(--ink);
+  background: var(--cabinet-edge);
+  border: 0;
+}

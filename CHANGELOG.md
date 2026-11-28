@@ -6,6 +6,26 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-11-27
+
+### Added
+- **Teach mode** (#11). Press **TEACH** (or **View + Y** on the pad, or **L**) and play. A red
+  **● REC LESSON** banner shows while a lesson records.
+  - A lesson runs from when Mario can move until you hand back, die, reach the next level, or
+    after 2 minutes. When you die, the last 2 seconds are cut, so it doesn't copy the mistake.
+    Lessons under 3 seconds aren't kept.
+  - **The network studies your lessons first**: it learns to pick the move you picked on the
+    same screen. In a test, an untrained network went from 0% to 84% after 5 seconds of
+    study.
+  - **It keeps them in mind.** Every training update includes a pull towards your moves,
+    strong right after new lessons and easing to a steady background reminder.
+  - **It practises where you taught.** On a level with lessons, 20% of attempts start exactly
+    where one of your lessons began.
+  - The controller panel shows **LESSONS**: how many, minutes, and how often it now picks
+    the same move as you (measured on lesson moments it didn't train on). **DISCARD LAST**
+    throws away a lesson you didn't mean.
+  - Lessons are kept in `runs/lessons/`. `uv run python -m mario.lessons list` shows them.
+
 ## [0.10.0] — 2026-11-27
 
 ### Fixed

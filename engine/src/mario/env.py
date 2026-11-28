@@ -20,6 +20,7 @@ from .preprocess import ACTIONS, FRAME_SKIP, HELD_SIZE, SIZE, STACK, FrameStack,
 from .ram import read_state
 from .reward import RewardWeights, cleared, score_step
 
+LESSON_SHARE = 0.2  # share of attempts on a level started where one of David's lessons began
 STUCK_STEPS = 150  # decisions (10 s of game time) without beating the attempt's best x
 MAX_STEPS = 4000  # decisions per attempt (~4.5 min of game time)
 
@@ -40,6 +41,8 @@ class MarioEnv(gym.Env):
         self.practice: dict | None = None
         self.waypoints: dict[tuple[str, int], bytes] = {}  # save points: (level, 64-px stretch) -> state
         self._starts: dict[str, bytes] = {}  # each level's start point, read once
+        self.lesson_starts: dict[str, list] | None = None  # set by the trainer: {level: [[x, state], ...]}
+        self.from_lesson = False
         self.practice_spot = 0  # the hard spot this attempt practises (0: a full run)
         self.start_x = 0
         self.recorder = replay.Recorder()
@@ -106,7 +109,10 @@ class MarioEnv(gym.Env):
         self._reset_counters()
         self.recorder.clear()
         self.practice_spot = 0
-        frame = self._maybe_practise(frame)
+        self.from_lesson = False
+        frame = self._maybe_start_at_lesson(frame)
+        if not self.from_lesson:
+            frame = self._maybe_practise(frame)
         self.state = read_state(self.retro_env.get_ram())
         self.start_x = self.state.x
         self.start_level = self.state.level
@@ -177,10 +183,25 @@ class MarioEnv(gym.Env):
                 "reason": reason,
                 "replay": rid,
                 "practice": self.practice_spot,
+                "from_lesson": self.from_lesson,
                 "start_x": self.start_x,
             }
         obs = {"frames": self.stack.push(frame), "held": self.held.features()}
         return obs, reward, done, truncated, info
+
+    def _maybe_start_at_lesson(self, frame):
+        """Start where one of David's lessons on this level began, now and then: what he showed
+        there (a warp, a tricky jump) gets tried over and over."""
+        level = read_state(self.retro_env.get_ram()).level
+        starts = (self.lesson_starts or {}).get(level)
+        if not starts or self.np_random.random() >= LESSON_SHARE:
+            return frame
+        x, state = starts[self.np_random.integers(len(starts))]
+        self.retro_env.em.set_state(state)
+        frame, *_ = self.retro_env.step(np.zeros(len(self.buttons), np.int8))
+        self.practice_spot = max(1, int(x))  # counted apart from full runs, like practice
+        self.from_lesson = True
+        return frame
 
     def _maybe_practise(self, frame):
         """Start this attempt before a hard spot, if the trainer asked for practice and the dice
