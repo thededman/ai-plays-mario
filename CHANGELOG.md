@@ -6,6 +6,15 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.12.3] — 2026-11-27
+
+### Changed
+- **README: how it compares** (#37). A short section comparing this project with published
+  Mario AI work, with links: PPO projects (the furthest cleared 29 of 32 levels, one network
+  per level), LLMs that play Mario directly, and recent research. It says plainly what we
+  didn't find elsewhere (an LLM coaching the player, Teach mode, the warp route, the live
+  viewer) and that the search was a web search, not a full survey.
+
 ## [0.12.2] — 2026-11-27
 
 ### Fixed

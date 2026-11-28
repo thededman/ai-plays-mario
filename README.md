@@ -78,6 +78,22 @@ flowchart LR
 
 Every release is in the [changelog](CHANGELOG.md), and what's planned is in the [issues](../../issues).
 
+## How it compares
+
+People have taught computers to play *Super Mario Bros.* before, but mostly one piece at a time. Here's what we found in November 2026:
+
+| | Others | This project |
+|---|---|---|
+| **A neural network that learns by trying (PPO)** | Common. The furthest result we found, [numz/Super-mario-bros-PPO-pytorch](https://github.com/numz/Super-mario-bros-PPO-pytorch), cleared 29 of 32 levels, with a separate network for each level. Most projects, such as [ppo_mario](https://github.com/BSP36/ppo_mario) and [a Hugging Face 1-1 model](https://huggingface.co/tsilva/SuperMarioBros-NES_Level1), stop at 1-1 or world 1. | One network, from 1-1 toward 8-4 along the warp route, with levels unlocking in turn. |
+| **An LLM that plays Mario itself** | A newer research topic. [A Stanford student project](https://cs224r.stanford.edu/projects/pdfs/CS_224R__Final_Project_Report.pdf) trained a Qwen vision model with PPO, [VL-RL](https://github.com/Vxtzq/VL-RL) has Qwen 3.6 play directly, and the [Orak benchmark](https://arxiv.org/pdf/2506.03610) tests LLMs on Mario. Their common finding ([ICLR 2026](https://iclr.cc/media/iclr-2026/Slides/10007223.pdf)): an LLM can *say* "jump over the pipe" but can't time the jump. | The LLM doesn't play. Qwen **coaches** a fast network that does. |
+| **An LLM coaching the player** | Not found. | Qwen reads training's numbers and screenshots, explains what's going wrong, adjusts training within fixed limits, and asks you for lessons. |
+| **Learning from a person** | Not found in the Mario projects we looked at. | **Teach mode**: it copies your play, then practices from where you began. |
+| **Practicing the hard parts** | The idea comes from research (Go-Explore: return to promising places and try again). | Save points as it plays, and half its attempts start just before where it keeps failing. |
+| **Going for the warp zones** | Not found. | Rewards for the route's warp (the world-4 pipe in 1-2), and less for the wrong pipe. |
+| **Watching it live** | Usually a training log or a video afterward. | A CRT viewer with live training, a Hall of Fame of replays, sound, and a TV layout. |
+
+The methods themselves are known. As far as we could find, this combination isn't. That comes from a web search, not a full survey, so something similar could exist unpublished. Recent research is moving toward agents that handle many levels, for example [a 2026 NYU paper on generalizing Mario agents](https://arxiv.org/pdf/2611.16175). A possible next step for this project is a "world model" learner (such as DreamerV3), which practices inside its own model of the game and needs fewer real attempts.
+
 ## Run it yourself
 
 **You need:** a Mac with Apple Silicon, [uv](https://docs.astral.sh/uv/), Node 20+, and your own copy of the Super Mario Bros. NES ROM. That can be the plain release or the *Super Mario Bros. + Duck Hunt* two-game cartridge. [Ollama](https://ollama.com) with `qwen3.6:35b-a3b` is only needed for the coach. An Xbox controller paired over Bluetooth is optional.
