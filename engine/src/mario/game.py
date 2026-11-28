@@ -31,6 +31,8 @@ STUCK_FRAMES = 600  # watch mode: restart an attempt after 10 s without getting 
 # (never during a level's ending: from 1-1's flag to 1-2 takes 13.5 s, 10.8 s of it with no new
 # ground, and counting that as stuck sent fast clears back to the start of 1-1)
 SPEEDS = (1, 2, 4, 8)
+PAD_ORDER = ("LEFT", "RIGHT", "UP", "DOWN", "B", "A", "SELECT", "START")  # how the viewer lists them
+INPUT_LOG = 8  # button changes kept for the viewer's frame stream
 
 
 def encode_png(frame: np.ndarray) -> bytes:
@@ -100,6 +102,14 @@ class Game:
         self._recent_frames: deque = deque(maxlen=40)
         self._death_pending: tuple[str, int, str] | None = None
         self.death_shots: deque[dict] = deque(maxlen=12)
+        # The buttons the game gets, whoever presses them (the AI, David, a replay): the held
+        # set and its latest changes, for the viewer's pad. input_seq counts the changes;
+        # frame_no counts frames into the attempt on screen.
+        self.frame_no = 0
+        self.held: frozenset[str] = frozenset()
+        self.input_seq = 0
+        self._input_log: deque[dict] = deque(maxlen=INPUT_LOG)
+        self._input_view: dict = self._make_input_view()
 
     # --- control from the server -------------------------------------------------
 
@@ -186,6 +196,23 @@ class Game:
             "last_recording": self.last_recording,
         }
 
+    def input_snapshot(self) -> dict:
+        """The pad as the game sees it, sent to the viewer when the buttons change."""
+        return self._input_view  # built in the game thread, so the server never reads a deque mid-change
+
+    def _note_input(self, held: frozenset[str], who: str) -> None:
+        self.frame_no += 1
+        if held == self.held and self._input_log:
+            return
+        self.held = held
+        self._input_log.append({"frame": self.frame_no, "held": pad_list(held), "x": self.state.x if self.state else 0})
+        self._input_view = self._make_input_view(who)
+        self.input_seq += 1
+
+    def _make_input_view(self, who: str = "") -> dict:
+        return {"type": "input", "player": who, "held": pad_list(self.held), "frame": self.frame_no,
+                "log": list(self._input_log)}
+
     def _replay_snapshot(self) -> dict | None:
         r = self.replaying
         if not r:
@@ -266,6 +293,7 @@ class Game:
                     self._teach_before_frame(env)
                     player = self.player
                     held = player.act(self.state, frame)
+                    self._note_input(held, player.name)
                     if self.lesson is not None:
                         self.lesson["recorder"].add(held)
                     if self.mode != "replay":
@@ -306,6 +334,10 @@ class Game:
             env.close()
 
     def _new_episode(self, frame: np.ndarray) -> None:
+        self.frame_no = 0  # the frame stream counts from the start of each attempt
+        self._input_log.clear()
+        self._input_view = self._make_input_view()
+        self.input_seq += 1
         self.stats.episodes += 1
         self._was_dying = False
         self._attempt_best = 0
@@ -495,3 +527,8 @@ class Game:
             # The AI starts over at once; David plays on through his lives as the game does.
             return watching
         return False
+
+
+def pad_list(held) -> list[str]:
+    """Held buttons in the viewer's order (the emulator also has buttons the NES pad lacks)."""
+    return [b for b in PAD_ORDER if b in held]

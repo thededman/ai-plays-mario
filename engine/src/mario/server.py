@@ -41,6 +41,7 @@ from .train import Trainer
 HOST, PORT = "127.0.0.1", 8765
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
 STATUS_EVERY = 0.2  # seconds between status messages
+INPUT_EVERY = 1 / 30  # at most this often: the pad's changes (at 8x speed they come faster than a screen can show)
 
 
 def create_app(game: Game | None = None, trainer: Trainer | None = None, start: bool = True, coach: Coach | None = None) -> FastAPI:
@@ -166,6 +167,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
 
         async def send():
             last_frame, last_status = -1, 0.0
+            last_input, last_input_t = -1, 0.0
             last_audio = game.audio_seq
             loop = asyncio.get_running_loop()
             while True:
@@ -179,6 +181,9 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                     last_frame = game.frame_id
                     await ws.send_bytes(game.frame_png)
                 now = loop.time()
+                if game.input_seq != last_input and now - last_input_t >= INPUT_EVERY:
+                    last_input, last_input_t = game.input_seq, now
+                    await ws.send_text(json.dumps(game.input_snapshot()))
                 if now - last_status >= STATUS_EVERY:
                     last_status = now
                     await ws.send_text(json.dumps(snapshot()))

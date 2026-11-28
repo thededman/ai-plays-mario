@@ -6,6 +6,16 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-11-28
+
+### Added
+- **The button presses, live** (#48): the CONTROLLER panel draws a pad that lights the
+  buttons the game is getting right now, whoever is playing (the AI, you in take-over or
+  teach, or a replay), says what they do (**AI · RUN-JUMP RIGHT**, **DUCK / DOWN A PIPE**),
+  and keeps a frame stream of the latest changes: the frame into the attempt, the buttons,
+  Mario's x, and how many frames they were held. It updates up to 30 times a second, at any
+  speed.
+
 ## [0.14.1] — 2026-11-28
 
 ### Changed
