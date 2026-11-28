@@ -27,6 +27,8 @@ import torch
 
 from . import replay, romcheck
 from .practice import PracticePlan
+from .reward import cleared
+from .route import Curriculum
 from .agent import MODEL_VERSION, ActorCritic, pick_device
 from .env import make_env
 from .store import RUNS_DIR, Store
@@ -61,15 +63,20 @@ class Progress:
     generation: int = 0
     steps: int = 0  # decisions taken across all workers, all time
     steps_per_sec: float = 0.0
-    episodes: int = 0  # full runs from the level's start (practice attempts are counted apart)
-    clears: int = 0  # full runs that reached the flag
-    recordings: int = 0  # flag runs recorded this session (the best are kept in runs/replays)
+    episodes: int = 0  # full runs from a level's start, all levels (practice is counted apart)
+    clears: int = 0  # full runs that got on along the route (flag or warp), all levels
+    recordings: int = 0  # cleared runs recorded this session (the best are kept in runs/replays)
+    unlocked: list = field(default_factory=lambda: ["1-1"])  # route levels training plays
+    frontier: str = "1-1"  # the newest of them: the one being learnt now
+    # Per level: attempts, clears, warps, exits, best, avg, clear_rate (last 100), history
+    # (one point per generation: [generation, average distance, best this gen, clear %]).
+    levels: dict = field(default_factory=dict)
+    # The frontier's numbers, for the headline and the chart:
     best_distance: int = 0
-    avg_distance: float = 0.0  # over the last 100 attempts
-    # one point per generation: [generation, average distance, best distance this gen, clear %]
+    avg_distance: float = 0.0
     history: list = field(default_factory=list)
-    death_x: list = field(default_factory=list)  # where recent full runs died
-    practice: dict = field(default_factory=dict)  # hard spots being practised and their pass rates
+    death_x: dict = field(default_factory=dict)  # level -> where recent full runs died
+    practice: dict = field(default_factory=dict)  # level -> hard spots and their pass rates
 
 
 class Trainer:
@@ -82,9 +89,10 @@ class Trainer:
         self.model = ActorCritic().to(self.device)
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.cfg.lr, eps=1e-5)
         self.on_weights = None  # callback(state_dict on CPU) after each generation
-        self._recent = deque(maxlen=100)
-        self.plan = PracticePlan(share=self.cfg.practice_share)
-        self._deaths = deque(maxlen=200)
+        self.route = Curriculum()
+        self.plans: dict[str, PracticePlan] = {}  # level -> hard-spot practice
+        self._recent: dict[str, deque] = {}  # level -> distances of recent full runs
+        self._deaths: dict[str, deque] = {}  # level -> where recent full runs died
         self._go = threading.Event()  # set while training should run
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -112,10 +120,36 @@ class Trainer:
         self.model.load_state_dict(ck["model"])
         self.optimizer.load_state_dict(ck["optimizer"])
         p = self.progress
-        for k in ("generation", "steps", "episodes", "clears", "best_distance", "avg_distance", "history"):
-            if k in ck["progress"]:
-                setattr(p, k, ck["progress"][k])
+        saved = ck["progress"]
+        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked"):
+            if k in saved:
+                setattr(p, k, saved[k])
+        if "levels" not in saved:  # a checkpoint from before the route: it was all 1-1
+            p.levels = {"1-1": {"attempts": saved.get("episodes", 0), "clears": saved.get("clears", 0),
+                                "warps": 0, "exits": 0, "best": saved.get("best_distance", 0),
+                                "avg": saved.get("avg_distance", 0.0), "clear_rate": None,
+                                "history": saved.get("history", [])}}
+        self.route = Curriculum(p.unlocked)
+        self._frontier_view()
         return True
+
+    def plan(self, level: str) -> PracticePlan:
+        if level not in self.plans:
+            self.plans[level] = PracticePlan(share=self.cfg.practice_share)
+        return self.plans[level]
+
+    def _level(self, level: str) -> dict:
+        return self.progress.levels.setdefault(
+            level,
+            {"attempts": 0, "clears": 0, "warps": 0, "exits": 0, "best": 0, "avg": 0.0, "clear_rate": None, "history": []},
+        )
+
+    def _frontier_view(self) -> None:
+        p = self.progress
+        p.unlocked = list(self.route.unlocked)
+        p.frontier = self.route.frontier
+        f = self._level(p.frontier)
+        p.best_distance, p.avg_distance, p.history = f["best"], f["avg"], f["history"]
 
     def save(self) -> None:
         self.run_dir.mkdir(parents=True, exist_ok=True)
@@ -211,8 +245,10 @@ class Trainer:
     def _train(self) -> None:
         p = self.progress
         p.status, p.running, p.message = "starting", True, f"Starting {self.cfg.n_envs} emulators..."
+        self._told = False  # new emulators: tell them the levels and hard spots before the first generation
         store = Store()
-        self.plan.full_run_deaths.extend(store.recent_full_run_deaths(self.state))  # practice can start at once
+        for level in self.route.unlocked:  # practice can start at once
+            self.plan(level).full_run_deaths.extend(store.recent_full_run_deaths(self.state, level))
         envs = None
         try:
             envs = gym.vector.AsyncVectorEnv(
@@ -230,17 +266,22 @@ class Trainer:
                     continue
                 p.status, p.message = "training", ""
                 envs.set_attr("generation", p.generation + 1)
-                if p.generation % self.cfg.practice_every == 0:
-                    self.plan.refresh()
-                    envs.set_attr("practice", self.plan.for_workers())
+                if p.generation % self.cfg.practice_every == 0 or not getattr(self, "_told", False):
+                    self._tell_workers(envs)
                 t0 = time.perf_counter()
                 obs, episodes = self._generation(envs, obs)
                 dt = time.perf_counter() - t0
                 with self._lock:
                     self._record(episodes, self.cfg.n_envs * self.cfg.n_steps / dt)
                 store.add_episodes(self.state, p.generation, episodes)
-                if any(e.get("replay") for e in episodes):
-                    replay.prune(self.state)
+                for level in {e["level"] for e in episodes if e.get("replay")}:
+                    replay.prune(romcheck.state_name(level))
+                unlocked = self.route.maybe_unlock(set(romcheck.ROUTE) - set(self._missing_starts()))
+                if unlocked:
+                    with self._lock:
+                        self._frontier_view()
+                        p.message = f"{unlocked} unlocked: training moves on along the route."
+                    self._tell_workers(envs)
                 if self.on_weights:
                     self.on_weights(self.cpu_weights())
                 if p.generation % self.cfg.checkpoint_every == 0:
@@ -257,32 +298,58 @@ class Trainer:
                 envs.close()
             store.close()
 
+    def _missing_starts(self) -> list[str]:
+        status = romcheck.check()
+        return romcheck.missing_route_states(status.cartridge) if status.ok else list(romcheck.ROUTE)
+
+    def _tell_workers(self, envs) -> None:
+        """Send the emulators the levels to start on and each level's hard spots."""
+        for level in self.route.unlocked:
+            self.plan(level).refresh()
+        # set_attr reads a list as one value per emulator, so each gets its own copy of the list
+        envs.set_attr("levels", [self.route.weights()] * self.cfg.n_envs)
+        envs.set_attr("practice", {lv: self.plan(lv).for_workers() for lv in self.route.unlocked if self.plan(lv).spots})
+        self._told = True
+
     def _record(self, episodes: list[dict], sps: float) -> None:
         p = self.progress
         p.generation += 1
         p.steps += self.cfg.n_envs * self.cfg.n_steps
         p.steps_per_sec = round(sps, 1)
+        by_level: dict[str, list[dict]] = {}
         for e in episodes:
-            self.plan.note(e)
+            level = e["level"]
+            self.plan(level).note(e)
             if e.get("practice"):
                 continue  # practice attempts don't start at the level's start: kept apart
+            by_level.setdefault(level, []).append(e)
+            self.route.note(level, e["reason"])
+            st = self._level(level)
+            st["attempts"] += 1
             p.episodes += 1
-            self._recent.append(e["distance"])
-            p.best_distance = max(p.best_distance, e["distance"])
-            if e["reason"] == "flag":
+            self._recent.setdefault(level, deque(maxlen=100)).append(e["distance"])
+            st["best"] = max(st["best"], e["distance"])
+            if cleared(e["reason"]):
+                st["clears"] += 1
                 p.clears += 1
+            if e["reason"] == "warp":
+                st["warps"] += 1
+            if e["reason"] == "exit":
+                st["exits"] += 1
             if e.get("replay"):
                 p.recordings += 1
             if e["reason"] == "death":
-                self._deaths.append(e["end_x"])
-        p.avg_distance = round(float(np.mean(self._recent)), 1) if self._recent else 0.0
-        full = [e for e in episodes if not e.get("practice")]
-        gen_best = max((e["distance"] for e in full), default=0)
-        clear_pct = round(100 * sum(e["reason"] == "flag" for e in full) / len(full), 1) if full else 0
-        p.history.append([p.generation, p.avg_distance, gen_best, clear_pct])
-        p.history = p.history[-2000:]
-        p.death_x = list(self._deaths)
-        p.practice = self.plan.snapshot()
+                self._deaths.setdefault(level, deque(maxlen=200)).append(e["end_x"])
+        for level, full in by_level.items():
+            st = self._level(level)
+            st["avg"] = round(float(np.mean(self._recent[level])), 1)
+            st["clear_rate"] = self.route.clear_rate(level)
+            gen_best = max(e["distance"] for e in full)
+            clear_pct = round(100 * sum(cleared(e["reason"]) for e in full) / len(full), 1)
+            st["history"] = (st["history"] + [[p.generation, st["avg"], gen_best, clear_pct]])[-2000:]
+        p.death_x = {lv: list(d) for lv, d in self._deaths.items()}
+        p.practice = {lv: plan.snapshot() for lv, plan in self.plans.items() if plan.spots}
+        self._frontier_view()
 
     def _generation(self, envs, obs):
         """Play N_STEPS in every worker, then one PPO update. Returns (next obs, finished attempts)."""
@@ -395,10 +462,14 @@ def main() -> None:
                 f"attempts {s.episodes:6d}  avg {s.avg_distance:7.1f}  best {s.best_distance:5d}  clears {s.clears}",
                 flush=True,
             )
-            pr = s.practice or {}
-            if pr.get("spots"):
+            levels = "  ".join(
+                f"{lv}:{st['clear_rate']}%" + (f" ({st['warps']} warps)" if st["warps"] else "")
+                for lv, st in s.levels.items() if lv in s.unlocked
+            )
+            print(f"           frontier {s.frontier}   clear rates {levels}", flush=True)
+            for lv, pr in (s.practice or {}).items():
                 spots = "  ".join(f"x{sp['x']}:{sp['pass_rate']}%" for sp in pr["spots"])
-                print(f"           practice {pr['attempts']:6d} attempts   {spots}", flush=True)
+                print(f"           practice {lv} {pr['attempts']:5d} tries   {spots}", flush=True)
     finally:
         trainer.stop()
         if trainer.progress.status == "error":

@@ -150,14 +150,16 @@ const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `
 
 function TrainingPanel({ training: t }: { training?: Training }) {
   const state = !t ? 'OFFLINE' : t.status === 'training' ? 'LEARNING' : t.status.toUpperCase()
+  const f = t ? t.levels[t.frontier] : undefined
   const rows: [string, string | number][] = [
     ['GENERATION', t?.generation ?? 0],
-    ['ATTEMPTS', fmt(t?.episodes ?? 0)],
+    ['LEARNING', t?.frontier ?? '-'],
+    ['CLEARS IT', f?.clear_rate == null ? '-' : `${Math.round(f.clear_rate)}%`],
     ['AVG DIST', Math.round(t?.avg_distance ?? 0)],
-    ['BEST DIST', t?.best_distance ?? 0],
-    ['FLAGS', t?.clears ?? 0],
+    ['FLAGS', fmt(t?.clears ?? 0)],
     ['MOVES/S', t?.running ? Math.round(t.steps_per_sec) : 0],
   ]
+  const practiceTries = Object.values(t?.practice ?? {}).reduce((n, pr) => n + (pr.attempts ?? 0), 0)
   return (
     <div className="panel scoreboard training">
       <h2>
@@ -175,8 +177,8 @@ function TrainingPanel({ training: t }: { training?: Training }) {
         {t?.message && t.status !== 'training'
           ? t.message
           : t
-            ? `${t.workers} EMULATORS · ${t.device.toUpperCase()} · ${fmt(t.steps)} MOVES${
-                t.practice?.spots?.length ? ` · ${fmt(t.practice.attempts ?? 0)} PRACTICE TRIES` : ''
+            ? `${t.workers} EMULATORS · ${fmt(t.episodes)} RUNS${practiceTries ? ` · ${fmt(practiceTries)} PRACTICE TRIES` : ''}${
+                f?.warps ? ` · ${f.warps} WARPS` : ''
               }`
             : ''}
       </p>
@@ -263,17 +265,34 @@ function RouteStrip({ status }: { status: Status | null }) {
   const x = status?.state?.x ?? 0
   // Training's deaths say far more than the one game on screen, once there are any.
   const training = status?.training
-  const fromTraining = !!training?.death_x.length && level === '1-1'
-  const deaths = fromTraining ? training!.death_x : (status?.death_x ?? [])
-  const bestHere = Math.max((level && best[level]) || 0, fromTraining ? training!.best_distance : 0)
-  const spots = level === '1-1' ? (training?.practice?.spots ?? []) : []
+  const trainedDeaths = (level && training?.death_x?.[level]) || []
+  const fromTraining = trainedDeaths.length > 0
+  const deaths = fromTraining ? trainedDeaths : (status?.death_x ?? [])
+  const trained = level ? training?.levels?.[level] : undefined
+  const bestHere = Math.max((level && best[level]) || 0, trained?.best ?? 0)
+  const spots = (level && training?.practice?.[level]?.spots) || []
+  const unlocked = new Set(training?.unlocked ?? ['1-1'])
+  const frontier = training?.frontier
   return (
     <div className="panel route">
       <h2>WARP ROUTE</h2>
       <ol className="stops">
         {ROUTE.map((s, i) => (
-          <li key={s.level} className={i === here ? 'here' : best[s.level] ? 'seen' : ''}>
-            <span className="tile">{s.level}</span>
+          <li
+            key={s.level}
+            className={[
+              i === here ? 'here' : '',
+              unlocked.has(s.level) ? 'open' : 'locked',
+              s.level === frontier ? 'frontier' : '',
+            ].join(' ')}
+            title={routeTitle(s.level, training, unlocked)}
+          >
+            <span className="tile">
+              {s.level}
+              {unlocked.has(s.level) && training?.levels?.[s.level]?.clear_rate != null && (
+                <small>{Math.round(training.levels[s.level].clear_rate!)}%</small>
+              )}
+            </span>
             {s.warpAfter && <span className="warp" title="warp zone">⇒ WARP</span>}
             {!s.warpAfter && i < ROUTE.length - 1 && <span className="step">›</span>}
           </li>
@@ -366,12 +385,20 @@ function ControlDeck({
   )
 }
 
+function routeTitle(level: string, t: Training | undefined, unlocked: Set<string>) {
+  if (!unlocked.has(level)) return `${level}: locked until the level before it is cleared 60% of the time`
+  const st = t?.levels?.[level]
+  if (!st) return `${level}: unlocked`
+  const extra = st.warps || st.exits ? ` · ${st.warps} warps · ${st.exits} off-route exits` : ''
+  return `${level}: ${st.attempts} runs · clears ${st.clear_rate ?? 0}% · best ${st.best}${extra}`
+}
+
 function LearningChart({ training: t }: { training?: Training }) {
   const W = 600
   const H = 150
   const pad = 6
   const hist = t?.history ?? []
-  const flag = levelLength('1-1')
+  const flag = levelLength(t?.frontier ?? '1-1')
   const top = Math.max(flag, ...hist.map((h) => h[2]))
   const sx = (i: number) => pad + (hist.length <= 1 ? 0 : (i / (hist.length - 1)) * (W - 2 * pad))
   const sy = (v: number) => H - pad - (v / top) * (H - 2 * pad)
@@ -382,7 +409,7 @@ function LearningChart({ training: t }: { training?: Training }) {
   return (
     <div className="panel chart">
       <h2>
-        LEARNING <span className="sub">DISTANCE IN 1-1, PER GENERATION</span>
+        LEARNING {t?.frontier ?? '1-1'} <span className="sub">DISTANCE PER GENERATION</span>
       </h2>
       {hist.length < 2 ? (
         <p className="empty">PRESS TRAIN. EACH GENERATION ADDS A POINT HERE.</p>

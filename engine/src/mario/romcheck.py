@@ -99,13 +99,41 @@ def install(cart: Cartridge, data: bytes) -> None:
         make_start_state(cart)
 
 
-def make_start_state(cart: Cartridge, max_frames: int = 3000) -> None:
-    """Boot the cartridge, pick Super Mario Bros on its menu, start a 1-player game, and save
-    the state on the first frame Mario can move in 1-1."""
+# The way to the end of the game with the warp zones: 1-2's warp to world 4, 4-2's vine warp
+# to world 8. Each level gets a start point, so training can practise any of them.
+from .reward import ROUTE  # noqa: E402  (one list, shared with the scoring)
+
+
+def state_name(level: str) -> str:
+    return f"Level{level}"
+
+
+def area_for(world: int, stage: int) -> int:
+    """The game's area number for a level (both 1-based in, 0-based out). Levels that open with
+    the walk into a pipe (x-2 in worlds 1, 2, 4 and 7) have that scene as an area of its own;
+    we start after it, where Mario can move."""
+    return stage - 1 + (1 if stage >= 2 and world in (1, 2, 4, 7) else 0)
+
+
+def missing_route_states(cart: Cartridge) -> list[str]:
+    d = game_dir(cart)
+    return [lv for lv in ROUTE if not (d / f"{state_name(lv)}.state").exists()]
+
+
+def make_level_state(cart: Cartridge, level: str, max_frames: int = 4000) -> None:
+    """Boot the cartridge, start a 1-player game on `level`, and save the state on the first
+    frame Mario can move there.
+
+    START is tapped every 40 frames: on the two-game cartridge it picks Super Mario Bros on the
+    menu, then starts a game once the title screen is listening. From the title screen on, the
+    level is written into the game's memory every frame, before the game looks up which map to
+    load, and the pre-level pause is skipped. (Writing it only after START is too late: the
+    level number changes but 1-1's map is drawn.)"""
     import numpy as np
 
     from . import ram
 
+    world, stage = (int(n) for n in level.split("-"))
     retro = _retro()
     env = retro.make(
         cart.game,
@@ -116,22 +144,42 @@ def make_start_state(cart: Cartridge, max_frames: int = 3000) -> None:
     )
     try:
         env.reset()
+        mem = env.data.memory
         start = np.array([1 if b == "START" else 0 for b in env.buttons], np.int8)
         idle = np.zeros(len(env.buttons), np.int8)
         for frame in range(max_frames):
             r = env.get_ram()
-            in_level = r[ram.OPER_MODE] == 1 and r[ram.OPER_TASK] == 3 and r[ram.PLAYER_STATE] == 0x08
-            if in_level:
-                state = env.em.get_state()
-                with gzip.open(game_dir(cart) / f"{START_STATE}.state", "wb") as f:
-                    f.write(state)
+            in_level = r[ram.OPER_MODE] == 1 and r[ram.OPER_TASK] == 3
+            if in_level and r[ram.PLAYER_STATE] == 0x08:
+                st = ram.read_state(r)
+                if st.level != level:
+                    raise RuntimeError(f"Asked for {level}, the game started {st.level}.")
+                with gzip.open(game_dir(cart) / f"{state_name(level)}.state", "wb") as f:
+                    f.write(env.em.get_state())
                 return
-            # Tap START every 40 frames: it moves the game menu on to Super Mario Bros, then
-            # starts a 1-player game once the title screen is listening.
+            if frame > 60 and not in_level and level != "1-1":
+                mem.assign(ram.WORLD, "|u1", world - 1)
+                mem.assign(ram.STAGE, "|u1", stage - 1)
+                mem.assign(ram.AREA, "|u1", area_for(world, stage))
+                mem.assign(ram.PRELEVEL_TIMER, "|u1", 0)
             env.step(start if frame % 40 < 2 else idle)
-        raise RuntimeError("Could not reach level 1-1 from the cartridge's menu.")
+        raise RuntimeError(f"Could not reach level {level} from the cartridge's menu.")
     finally:
         env.close()
+
+
+def make_start_state(cart: Cartridge) -> None:
+    make_level_state(cart, "1-1")
+
+
+def make_route_states(cart: Cartridge) -> list[str]:
+    """Make any missing route start points. Uses an emulator: run it in a process that has none
+    open (the server runs `python -m mario.romcheck` for this before its own opens)."""
+    made = []
+    for level in missing_route_states(cart):
+        make_level_state(cart, level)
+        made.append(level)
+    return made
 
 
 def check(roms_dir: Path = ROMS_DIR) -> RomStatus:
@@ -156,6 +204,10 @@ def check(roms_dir: Path = ROMS_DIR) -> RomStatus:
 def main() -> int:
     status = check()
     print(status.message)
+    if status.ok:
+        made = make_route_states(status.cartridge)
+        if made:
+            print("Start points made for " + ", ".join(made) + ".")
     return 0 if status.ok else 1
 
 

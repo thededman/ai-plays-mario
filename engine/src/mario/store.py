@@ -55,10 +55,11 @@ class Store:
         )
         self.db.commit()
 
-    def recent_full_run_deaths(self, run: str, n: int = 2000) -> list[int]:
+    def recent_full_run_deaths(self, run: str, level: str = "1-1", n: int = 2000) -> list[int]:
         rows = self.db.execute(
-            "SELECT end_x FROM episodes WHERE run = ? AND reason = 'death' AND practice = 0 ORDER BY id DESC LIMIT ?",
-            (run, n),
+            "SELECT end_x FROM episodes WHERE run = ? AND level = ? AND reason = 'death' AND practice = 0"
+            " ORDER BY id DESC LIMIT ?",
+            (run, level, n),
         ).fetchall()
         return [r[0] for r in reversed(rows)]
 

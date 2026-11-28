@@ -9,6 +9,8 @@ on screen as it happens.
 from __future__ import annotations
 
 import io
+import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -159,6 +161,10 @@ class Game:
             if not self.check_cartridge().ok:
                 self._stop.wait(2.0)  # wait for David to drop a ROM in roms/
                 continue
+            if romcheck.missing_route_states(self.cartridge.cartridge):
+                # Start points for the route's levels are made with an emulator of their own,
+                # in a child process: this process's one emulator is the screen's.
+                subprocess.run([sys.executable, "-m", "mario.romcheck"], check=False, capture_output=True)
             self._play()
 
     def _play(self) -> None:

@@ -1,0 +1,62 @@
+from mario.route import FRONTIER_SHARE, UNLOCK_MIN, Curriculum
+from mario.train import Trainer
+
+
+def test_starts_on_1_1_only():
+    c = Curriculum()
+    assert c.unlocked == ["1-1"] and c.weights() == [["1-1", 1.0]]
+
+
+def test_unlocks_the_next_level_once_mastered():
+    c = Curriculum()
+    for i in range(UNLOCK_MIN):
+        c.note("1-1", "flag" if i % 10 < 5 else "death")  # 50%: not yet
+    assert c.maybe_unlock({"1-2"}) is None
+    for _ in range(UNLOCK_MIN):
+        c.note("1-1", "flag")
+    assert c.maybe_unlock(set()) is None  # no start point for 1-2: wait
+    assert c.maybe_unlock({"1-2"}) == "1-2"
+    assert c.frontier == "1-2"
+    w = dict(c.weights())
+    assert w["1-2"] == FRONTIER_SHARE and abs(sum(w.values()) - 1) < 1e-9
+
+
+def test_off_route_exit_is_not_a_clear():
+    c = Curriculum(["1-1", "1-2"])
+    for _ in range(UNLOCK_MIN):
+        c.note("1-2", "exit")  # finishing 1-2 by its flagpole goes to 1-3, not world 4
+    assert c.clear_rate("1-2") == 0.0 and c.maybe_unlock({"4-1"}) is None
+
+
+def test_trainer_keeps_numbers_per_level(tmp_path):
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    t.route = Curriculum(["1-1", "1-2"])
+    eps = [
+        {"level": "1-1", "distance": 3161, "end_x": 3161, "reward": 1, "steps": 9, "reason": "flag"},
+        {"level": "1-2", "distance": 900, "end_x": 900, "reward": 1, "steps": 9, "reason": "death"},
+        {"level": "1-2", "distance": 3000, "end_x": 40, "reward": 1, "steps": 9, "reason": "warp"},
+        {"level": "1-2", "distance": 2900, "end_x": 2900, "reward": 1, "steps": 9, "reason": "exit"},
+    ]
+    t._record(eps, 1000.0)
+    p = t.progress
+    assert p.frontier == "1-2" and p.unlocked == ["1-1", "1-2"]
+    assert p.levels["1-2"]["attempts"] == 3 and p.levels["1-2"]["warps"] == 1 and p.levels["1-2"]["exits"] == 1
+    assert p.levels["1-2"]["clears"] == 1 and p.clears == 2
+    assert p.death_x == {"1-2": [900]}
+    assert p.history == p.levels["1-2"]["history"] and p.best_distance == 3000
+
+
+def test_old_checkpoint_becomes_1_1(tmp_path):
+    import torch
+
+    from mario.agent import MODEL_VERSION
+
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    ck_progress = {"generation": 600, "episodes": 5000, "clears": 900, "best_distance": 3161,
+                   "avg_distance": 2900.0, "history": [[600, 2900.0, 3161, 80.0]]}
+    t.run_dir.mkdir(parents=True)
+    torch.save({"model_version": MODEL_VERSION, "model": t.model.state_dict(),
+                "optimizer": t.optimizer.state_dict(), "progress": ck_progress}, t.checkpoint_path)
+    p = Trainer(run_dir=tmp_path / "Level1-1").progress
+    assert p.generation == 600 and p.frontier == "1-1"
+    assert p.levels["1-1"]["clears"] == 900 and p.history == [[600, 2900.0, 3161, 80.0]]
