@@ -24,4 +24,7 @@ Train without the viewer (say, overnight):
 
     cd engine && uv run python -m mario.train --minutes 480
 
-Training history and checkpoints are kept in `runs/` (never committed).
+Every run that reaches a flag is recorded. Play it again from the **Hall of Fame** panel,
+or press **MAKE MP4** to save it as a video.
+
+Training history, checkpoints, recordings and videos are kept in `runs/` (never committed).

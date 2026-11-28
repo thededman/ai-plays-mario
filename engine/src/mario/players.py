@@ -123,3 +123,33 @@ class PolicyPlayer:
             self._held = ACTIONS[action]
         self._frame_count += 1
         return self._held
+
+
+class ReplayPlayer:
+    """Plays a recording back: the same buttons on the same frames, then a few idle seconds
+    so the flag slide and the walk to the castle show."""
+
+    name = "replay"
+
+    def __init__(self, rec: dict, tail: int = 360):
+        from .replay import expand
+
+        self.rec = rec
+        self.total = rec["frame_count"] + tail
+        self.played = 0
+        self._held = expand(rec["frames"])
+
+    @property
+    def done(self) -> bool:
+        return self.played >= self.total
+
+    @property
+    def progress(self) -> float:
+        return min(1.0, self.played / self.total)
+
+    def reset(self, frame: np.ndarray) -> None:
+        pass
+
+    def act(self, state: MarioState | None, frame: np.ndarray | None = None) -> frozenset[str]:
+        self.played += 1
+        return next(self._held, frozenset())

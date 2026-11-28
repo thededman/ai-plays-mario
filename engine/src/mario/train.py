@@ -23,7 +23,7 @@ import gymnasium as gym
 import numpy as np
 import torch
 
-from . import romcheck
+from . import replay, romcheck
 from .agent import ActorCritic, pick_device
 from .env import make_env
 from .store import RUNS_DIR, Store
@@ -58,6 +58,7 @@ class Progress:
     steps_per_sec: float = 0.0
     episodes: int = 0
     clears: int = 0  # attempts that reached the flag
+    recordings: int = 0  # flag runs recorded this session (the best are kept in runs/replays)
     best_distance: int = 0
     avg_distance: float = 0.0  # over the last 100 attempts
     # one point per generation: [generation, average distance, best distance this gen, clear %]
@@ -159,12 +160,15 @@ class Trainer:
                     self._go.wait()
                     continue
                 p.status, p.message = "training", ""
+                envs.set_attr("generation", p.generation + 1)
                 t0 = time.perf_counter()
                 obs, episodes = self._generation(envs, obs)
                 dt = time.perf_counter() - t0
                 with self._lock:
                     self._record(episodes, self.cfg.n_envs * self.cfg.n_steps / dt)
                 store.add_episodes(self.state, p.generation, episodes)
+                if any(e.get("replay") for e in episodes):
+                    replay.prune(self.state)
                 if self.on_weights:
                     self.on_weights(self.cpu_weights())
                 if p.generation % self.cfg.checkpoint_every == 0:
@@ -192,6 +196,8 @@ class Trainer:
             p.best_distance = max(p.best_distance, e["distance"])
             if e["reason"] == "flag":
                 p.clears += 1
+            if e.get("replay"):
+                p.recordings += 1
             if e["reason"] == "death":
                 self._deaths.append(e["end_x"])
         p.avg_distance = round(float(np.mean(self._recent)), 1) if self._recent else 0.0

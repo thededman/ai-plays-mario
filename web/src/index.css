@@ -648,3 +648,90 @@ button {
     animation: none;
   }
 }
+
+/* --- recordings: hall of fame ------------------------------------------------------- */
+
+.fame {
+  margin-top: 16px;
+}
+
+.fame .empty {
+  margin: 0;
+  padding: 18px 0;
+  text-align: center;
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: var(--ink-dim);
+}
+
+.runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.runs li {
+  display: grid;
+  grid-template-columns: 36px 80px 70px 70px 90px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  font-size: 20px;
+  color: var(--ink);
+  background: var(--bezel);
+  border: 2px solid var(--cabinet-edge);
+}
+
+.runs li.playing {
+  border-color: var(--cyan);
+}
+
+.runs .who {
+  color: var(--amber);
+}
+
+.runs .src,
+.runs .when {
+  color: var(--ink-dim);
+}
+
+.runs .play {
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  color: var(--void);
+  background: var(--phosphor);
+  border: 0;
+  font-size: 14px;
+}
+
+.runs .vid {
+  font-family: var(--pixel);
+  font-size: 8px;
+  padding: 6px 8px;
+  color: var(--ink);
+  background: var(--cabinet-edge);
+  border: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.runs .vid.ready {
+  color: var(--void);
+  background: var(--amber);
+}
+
+.runs .vid.making {
+  color: var(--amber);
+  background: none;
+  animation: blink 1.1s steps(1) infinite;
+}
+
+.runs .play:focus-visible,
+.runs .vid:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}

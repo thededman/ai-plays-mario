@@ -4,7 +4,12 @@
 
 WebSocket /ws/live sends binary PNG frames and JSON status messages; it receives
 {"type": "buttons", "buttons": [...]}, {"type": "mode", "mode": "watch"|"takeover"},
-{"type": "speed", "value": n}, {"type": "reset"} and {"type": "train", "action": "start"|"pause"}.
+{"type": "speed", "value": n}, {"type": "reset"}, {"type": "train", "action": "start"|"pause"}
+and {"type": "replay", "id": ...}.
+
+Recordings: GET /api/replays lists them; POST /api/replays/{id}/video makes an MP4 in a child
+process (the server's one emulator belongs to the live screen); GET /api/replays/{id}/video
+downloads it.
 
 Training runs in the same process (a background thread driving worker processes). After each
 generation the new weights go straight to the showcase game's network player.
@@ -14,13 +19,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from . import replay
 from .game import Game
 from .train import Trainer
 
@@ -60,6 +68,56 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     @app.get("/api/status")
     def status():
         return snapshot()
+
+    videos: dict[str, str] = {}  # recording id -> making, error (ready ones are on disk)
+
+    def known(rid: str) -> dict:
+        try:
+            return replay.load(rid)
+        except (ValueError, OSError):
+            raise HTTPException(404, "No such recording.")
+
+    @app.get("/api/replays")
+    def replays():
+        recs = replay.listing()
+        for r in recs:
+            r["video_status"] = "ready" if r["video"] else videos.get(r["id"], "none")
+        return recs
+
+    @app.post("/api/replays/{rid}/play")
+    def play(rid: str):
+        known(rid)
+        return game.play_replay(rid)
+
+    @app.post("/api/replays/{rid}/video")
+    async def make_video(rid: str):
+        known(rid)
+        if (replay.VIDEOS_DIR / f"{rid}.mp4").exists():
+            return {"status": "ready"}
+        if videos.get(rid) == "making":
+            return {"status": "making"}
+        videos[rid] = "making"
+
+        async def run():
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "mario.replay", "video", rid,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+            )
+            _, err = await proc.communicate()
+            videos[rid] = "ready" if proc.returncode == 0 else "error"
+            if proc.returncode != 0:
+                print(f"video {rid} failed: {err.decode(errors='replace')[-500:]}", flush=True)
+
+        asyncio.create_task(run())
+        return {"status": "making"}
+
+    @app.get("/api/replays/{rid}/video")
+    def get_video(rid: str):
+        known(rid)
+        path = replay.VIDEOS_DIR / f"{rid}.mp4"
+        if not path.exists():
+            raise HTTPException(404, "No video yet.")
+        return FileResponse(path, media_type="video/mp4", filename=f"ai-plays-mario-{rid}.mp4")
 
     @app.post("/api/cartridge/check")
     def cartridge_check():
@@ -115,6 +173,11 @@ def handle(game: Game, trainer: Trainer, msg: dict) -> None:
         game.set_speed(int(msg.get("value", 1)))
     elif kind == "reset":
         game.request_reset()
+    elif kind == "replay":
+        try:
+            game.play_replay(str(msg.get("id", "")))
+        except (ValueError, OSError):
+            pass
     elif kind == "train":
         if msg.get("action") == "start":
             if game.cartridge.ok:

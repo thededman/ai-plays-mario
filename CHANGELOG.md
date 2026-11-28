@@ -6,6 +6,23 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-11-27
+
+### Added
+- **Recordings: every run that reaches a flag is kept** (#6). That covers training's
+  background emulators and the live screen (the AI, you, or both taking turns). A recording is
+  the start point plus the buttons held on each frame, a few KB, and plays back exactly the
+  same every time.
+- **Hall of Fame** panel: the latest runs that reached a flag, with who played (generation
+  number or YOU), the level, how long it took, and when. **▶** plays a run on the CRT screen,
+  including the flag slide and the walk to the castle, then hands back to WATCH (any mode
+  button stops it early; the speed buttons work during playback).
+- **MAKE MP4** turns a recording into a video (60 fps, 4× size, sharp pixels) to keep or
+  share; **⬇ MP4** downloads it. Videos are in `runs/videos/`.
+- Training keeps its first flag run, its 10 fastest and its 10 latest; runs on the live
+  screen are all kept. From the terminal: `uv run python -m mario.replay list`, `video <id>`
+  and `check <id>`.
+
 ## [0.2.0] — 2026-11-27
 
 ### Added

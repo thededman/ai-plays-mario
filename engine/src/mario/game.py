@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
-from . import romcheck
-from .players import HumanPlayer, PolicyPlayer, RandomPlayer
+from . import replay, romcheck
+from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
 from .ram import MarioState, read_state
 
 FPS = 60
@@ -46,7 +46,7 @@ class Game:
         self.random = RandomPlayer()
         self.human = HumanPlayer()
         self.policy = PolicyPlayer()
-        self.mode = "watch"  # watch: the AI plays; takeover: David plays
+        self.mode = "watch"  # watch: the AI plays; takeover: David plays; replay: a recording
         self.speed = 1
         self.stats = Stats()
         self.state: MarioState | None = None
@@ -63,6 +63,12 @@ class Game:
         self._since_best = 0
         self._start_level: str | None = None
         self._on_flag = False
+        self._episode_start_level: str | None = None
+        self.recorder = replay.Recorder()  # every frame of the attempt on screen
+        self._players_used: set[str] = set()
+        self.replaying: ReplayPlayer | None = None
+        self._mode_before_replay = "watch"
+        self.last_recording: str | None = None
 
     # --- control from the server -------------------------------------------------
 
@@ -77,9 +83,26 @@ class Game:
 
     def set_mode(self, mode: str) -> None:
         if mode in ("watch", "takeover"):
+            if self.mode == "replay":
+                self._end_replay(to=mode)
             self.mode = mode
             if mode == "watch":
                 self.human.set_buttons(())
+
+    def play_replay(self, rid: str) -> dict:
+        """Show a recording on the screen. Any mode button (or its end) goes back."""
+        rec = replay.load(rid)
+        if self.mode != "replay":
+            self._mode_before_replay = self.mode
+        self.replaying = ReplayPlayer(rec)
+        self.mode = "replay"
+        self._reset_requested = True
+        return {k: v for k, v in rec.items() if k != "frames"}
+
+    def _end_replay(self, to: str | None = None) -> None:
+        self.replaying = None
+        self.mode = to or self._mode_before_replay
+        self._reset_requested = True
 
     def set_speed(self, speed: int) -> None:
         if speed in SPEEDS:
@@ -94,6 +117,8 @@ class Game:
 
     @property
     def player(self):
+        if self.mode == "replay" and self.replaying:
+            return self.replaying
         if self.mode == "takeover":
             return self.human
         return self.policy if self.policy.ready else self.random
@@ -116,7 +141,16 @@ class Game:
             "clears": s.clears,
             "best_x": s.best_x,
             "death_x": s.death_x.get(level, [])[-50:] if level else [],
+            "replay": self._replay_snapshot(),
+            "last_recording": self.last_recording,
         }
+
+    def _replay_snapshot(self) -> dict | None:
+        r = self.replaying
+        if not r:
+            return None
+        info = {k: r.rec.get(k) for k in ("id", "level", "end_level", "source", "player", "generation", "seconds")}
+        return {**info, "progress": round(r.progress, 3)}
 
     # --- the loop ------------------------------------------------------------------
 
@@ -138,23 +172,43 @@ class Game:
             render_mode="rgb_array",
         )
         buttons = env.buttons  # this core's order, e.g. B, None, SELECT, START, UP, ...
+        loaded_state = self.start_state
+
+        def reset():
+            # A recording starts from its own start point; everything else from ours.
+            nonlocal loaded_state
+            want = self.replaying.rec["state"] if self.mode == "replay" and self.replaying else self.start_state
+            if want != loaded_state:
+                env.load_state(want, romcheck.inttype())
+                loaded_state = want
+            return env.reset()
+
         try:
-            frame, _ = env.reset()
+            frame, _ = reset()
             self._new_episode(frame)
             tick = time.perf_counter()
             frames, fps_t0 = 0, tick
             while not self._stop.is_set():
                 if self._reset_requested:
                     self._reset_requested = False
-                    frame, _ = env.reset()
+                    frame, _ = reset()
                     self._new_episode(frame)
                 for _ in range(self.speed):
-                    held = self.player.act(self.state, frame)
+                    player = self.player
+                    held = player.act(self.state, frame)
+                    if self.mode != "replay":
+                        self.recorder.add(held)
+                        self._players_used.add(player.name)
                     action = np.array([1 if b in held else 0 for b in buttons], dtype=np.int8)
                     frame, _, terminated, truncated, _ = env.step(action)
                     self.state = read_state(env.get_ram())
+                    if self.mode == "replay":
+                        if self.replaying is None or self.replaying.done:
+                            self._end_replay()
+                            break
+                        continue
                     if self._track() or terminated or truncated:
-                        frame, _ = env.reset()
+                        frame, _ = reset()
                         self._new_episode(frame)
                         break
                 self.frame_png = encode_png(frame)
@@ -180,9 +234,29 @@ class Game:
         self._since_best = 0
         self._start_level = None
         self._on_flag = False
+        self._episode_start_level = None
+        self.recorder.clear()
+        self._players_used = set()
         self.state = None
         for p in (self.policy, self.random, self.human):
             p.reset(frame)
+
+    def _record_flag(self, st: MarioState) -> None:
+        """A run on screen reached a flag: keep it, from the start of the attempt."""
+        players = self._players_used - {"replay"}
+        player = "human" if players == {"human"} else "network" if players == {"network"} else "+".join(sorted(players))
+        self.last_recording = replay.save(
+            cartridge=self.cartridge.cartridge.game,
+            state=self.start_state,
+            recorder=self.recorder,
+            level=self._episode_start_level or st.level,
+            end_level=st.level,
+            distance=st.x,
+            reason="flag",
+            source="screen",
+            player=player,
+            generation=self.policy.generation if "network" in players else None,
+        )
 
     def _track(self) -> bool:
         """Record progress and deaths. True when the AI's attempt should restart."""
@@ -192,11 +266,14 @@ class Game:
         level = st.level
         if self._start_level is None:
             self._start_level = level
+        if self._episode_start_level is None:
+            self._episode_start_level = level
         watching = self.mode == "watch"
         if st.on_flagpole:
             if not self._on_flag:
                 self.stats.clears += 1
                 self._on_flag = True
+                self._record_flag(st)
             return False
         self._on_flag = False
         if level != self._start_level:
