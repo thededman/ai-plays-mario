@@ -201,6 +201,13 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
     return "\n".join(lines)
 
 
+def trained_shots(death_shots, unlocked: list[str], n: int = MAX_SHOTS) -> list[dict]:
+    """The latest screenshots from levels training is working on. The live screen follows the
+    AI wherever it goes, off the route too (after 1-2's normal exit, into 1-3), and pictures
+    from there misled the coach ("it is trying to advance before being ready")."""
+    return [s for s in death_shots if s["level"] in unlocked][-n:]
+
+
 class Ollama:
     def __init__(self, url: str = OLLAMA, model: str = MODEL):
         self.url, self.model = url, model
@@ -302,7 +309,7 @@ class Coach:
 
             training = self.trainer.snapshot()
             current = self.trainer.coach_settings()
-            shots = list(self.game.death_shots)[-MAX_SHOTS:]
+            shots = trained_shots(self.game.death_shots, training.get("unlocked", []))
             text = facts(training, shots, lessons.listing(), current)
             t0 = time.time()
             answer = self.client.ask(SYSTEM, text, [s["png"] for s in shots], SCHEMA)
