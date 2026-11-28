@@ -6,6 +6,13 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.11.2] — 2026-11-27
+
+### Added
+- **Double-click the game for full screen** (#26). Just the game fills the screen, sharp,
+  with its scanlines and banners and black bars at the sides. Double-click again or press
+  Esc to go back. The controller keeps working.
+
 ## [0.11.1] — 2026-11-27
 
 ### Changed

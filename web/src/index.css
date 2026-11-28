@@ -1209,3 +1209,28 @@ button {
   background: var(--cabinet-edge);
   border: 0;
 }
+
+/* --- the game alone, full screen (double-click) --------------------------------------------- */
+
+.crt {
+  cursor: zoom-in;
+}
+
+.crt:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: #000;
+  cursor: zoom-out;
+}
+
+.crt:fullscreen canvas {
+  object-fit: contain; /* the game's own shape, black bars at the sides */
+}
+
+.crt:fullscreen .overlay .blink,
+.crt:fullscreen .teach-banner,
+.crt:fullscreen .off-banner {
+  font-size: 18px;
+}
