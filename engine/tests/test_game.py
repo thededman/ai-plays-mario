@@ -45,3 +45,53 @@ def test_replay_mode_and_back(monkeypatch, tmp_path):
     assert g.snapshot()["replay"]["id"] == rid
     g.set_mode("watch")  # any mode button ends the replay
     assert g.mode == "watch" and g.replaying is None
+
+
+def _game_at_1_1():
+    import numpy as np
+
+    g = Game()
+    g.cartridge = romcheck.RomStatus(True, "", romcheck.COMBO)
+    g._new_episode(frame=np.zeros((224, 240, 3), "uint8"))
+    g.state = st(100)
+    assert g._track() is False
+    return g
+
+
+def test_ai_carries_on_into_the_next_level(monkeypatch):
+    monkeypatch.setattr(game_mod.replay, "save", lambda **kw: "rid")
+    monkeypatch.setattr(game_mod.replay, "prune", lambda *a, **kw: 0)
+    g = _game_at_1_1()
+    g.state = st(3160, flag=True)
+    assert g._track() is False
+    g.state = st(40, level=(1, 2))  # the next level: no restart, the screen goes on
+    assert g._track() is False
+    assert g._start_level == "1-2"
+    g.state = MarioState(1, 2, 300, 0, 2, 0, 300, 0, 0, True, False, False)  # dies in 1-2
+    assert g._track() is True  # the caller restarts the level Mario is on, 1-2
+
+
+def test_off_route_level_asks_for_a_start_point(tmp_path, monkeypatch):
+    monkeypatch.setattr(romcheck, "game_dir", lambda cart: tmp_path)
+    g = _game_at_1_1()
+    g.state = st(40, level=(1, 3))  # no Level1-3.state there
+    g._track()
+    assert g._capture_pending == "1-3"
+
+
+def test_screen_prune_keeps_davids_runs(tmp_path):
+    from mario import replay
+
+    def save(player, frames):
+        r = replay.Recorder()
+        for _ in range(frames):
+            r.add({"RIGHT"})
+        return replay.save(cartridge="X", state="Level1-1", recorder=r, level="1-1", distance=1, reason="flag",
+                           source="screen", player=player, generation=1, replays_dir=tmp_path)
+
+    mine = [save("human", 500 + i) for i in range(3)]
+    for i in range(30):
+        save("network", 100 + i)
+    removed = replay.prune("Level1-1", tmp_path, source="screen")
+    left = {r["id"] for r in replay.listing(tmp_path)}
+    assert removed > 0 and set(mine) <= left

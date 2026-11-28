@@ -8,6 +8,7 @@ on screen as it happens.
 
 from __future__ import annotations
 
+import gzip
 import io
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from PIL import Image
 
 from . import replay, romcheck
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
+from . import ram as ram_map
 from .ram import MarioState, read_state
 
 FPS = 60
@@ -71,6 +73,8 @@ class Game:
         self.replaying: ReplayPlayer | None = None
         self._mode_before_replay = "watch"
         self.last_recording: str | None = None
+        self.episode_state = start_state  # the start point this attempt began from
+        self._capture_pending: str | None = None  # a new level reached that has no start point yet
 
     # --- control from the server -------------------------------------------------
 
@@ -180,14 +184,29 @@ class Game:
         buttons = env.buttons  # this core's order, e.g. B, None, SELECT, START, UP, ...
         loaded_state = self.start_state
 
-        def reset():
-            # A recording starts from its own start point; everything else from ours.
+        def load(name: str):
             nonlocal loaded_state
-            want = self.replaying.rec["state"] if self.mode == "replay" and self.replaying else self.start_state
-            if want != loaded_state:
-                env.load_state(want, romcheck.inttype())
-                loaded_state = want
+            if name != loaded_state:
+                env.load_state(name, romcheck.inttype())
+                loaded_state = name
             return env.reset()
+
+        def reset():
+            # A recording starts from its own start point; everything else from the run's (1-1).
+            if self.mode == "replay" and self.replaying:
+                return load(self.replaying.rec["state"])
+            self.episode_state = self.start_state
+            return load(self.start_state)
+
+        def restart_level():
+            """Back to the start of the level Mario is on (after a death, or a game over), so
+            the AI keeps working on the level it reached, not 1-1 again."""
+            level = self.state.level if self.state else None
+            name = romcheck.state_name(level) if level else self.start_state
+            if not (romcheck.game_dir(self.cartridge.cartridge) / f"{name}.state").exists():
+                name = self.start_state
+            self.episode_state = name
+            return load(name)
 
         try:
             frame, _ = reset()
@@ -213,8 +232,10 @@ class Game:
                             self._end_replay()
                             break
                         continue
-                    if self._track() or terminated or truncated:
-                        frame, _ = reset()
+                    restart = self._track()
+                    self._maybe_capture_level_start(env)
+                    if restart or terminated or truncated:
+                        frame, _ = restart_level()
                         self._new_episode(frame)
                         break
                 self.frame_png = encode_png(frame)
@@ -247,13 +268,29 @@ class Game:
         for p in (self.policy, self.random, self.human):
             p.reset(frame)
 
+    def _maybe_capture_level_start(self, env) -> None:
+        """A level reached on screen that has no start point yet (one off the route, like 1-3)
+        gets one, taken on its first playable frame, so it can be restarted and recorded."""
+        lv = self._capture_pending
+        st = self.state
+        if not lv or st is None or st.level != lv:
+            return
+        r = env.get_ram()
+        if r[ram_map.OPER_TASK] != 3 or st.dying or not st.on_ground:
+            return
+        path = romcheck.game_dir(self.cartridge.cartridge) / f"{romcheck.state_name(lv)}.state"
+        if not path.exists():
+            with gzip.open(path, "wb") as f:
+                f.write(env.em.get_state())
+        self._capture_pending = None
+
     def _record_flag(self, st: MarioState) -> None:
         """A run on screen reached a flag: keep it, from the start of the attempt."""
         players = self._players_used - {"replay"}
         player = "human" if players == {"human"} else "network" if players == {"network"} else "+".join(sorted(players))
         self.last_recording = replay.save(
             cartridge=self.cartridge.cartridge.game,
-            state=self.start_state,
+            state=self.episode_state,
             recorder=self.recorder,
             level=self._episode_start_level or st.level,
             end_level=st.level,
@@ -263,6 +300,8 @@ class Game:
             player=player,
             generation=self.policy.generation if "network" in players else None,
         )
+        if player != "human":  # the AI clears levels all the time now: keep its best, not all
+            replay.prune(self.episode_state, source="screen")
 
     def _track(self) -> bool:
         """Record progress and deaths. True when the AI's attempt should restart."""
@@ -283,9 +322,12 @@ class Game:
             return False
         self._on_flag = False
         if level != self._start_level:
-            if watching:
-                return True  # training is on one level for now: the AI goes back to its start
-            self._start_level, self._attempt_best, self._since_best = level, 0, 0  # David plays on
+            # On into the next level (a flagpole or a warp pipe): the screen carries on there,
+            # with the AI or with David, and a death from now on restarts this level.
+            self._start_level, self._attempt_best, self._since_best = level, 0, 0
+            self._was_dying = False
+            if not (romcheck.game_dir(self.cartridge.cartridge) / f"{romcheck.state_name(level)}.state").exists():
+                self._capture_pending = level
         if st.x > self._attempt_best:
             self._attempt_best, self._since_best = st.x, 0
         else:
