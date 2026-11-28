@@ -6,6 +6,22 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.13.1] — 2026-11-28
+
+### Fixed
+- **The screen no longer keeps going back to 1-1** (#43). From 1-1's flag to 1-2 takes
+  13.5 seconds, 10.8 of them with Mario not moving right (into the castle, the time count-down,
+  fireworks). The screen restarts an AI attempt after 10 seconds without new ground, so the
+  faster the AI cleared 1-1 (more time left, a longer count-down), the more often it was sent
+  back to the start of 1-1 just before 1-2 loaded. A level's ending now never counts as stuck.
+
+### Changed
+- **The screen shows the level being learned.** When the AI dies or gets stuck on a level
+  it has mastered (1-1) or one off the route (1-3, after 1-2's normal exit), the screen
+  restarts at the level training is learning (1-2 now). **RESET**, and the engine's start,
+  go there too. If the AI gets ahead of training (a warp to 4-1), the screen stays there.
+  Your own play (TAKE OVER, TEACH) still restarts the level you're on.
+
 ## [0.13.0] — 2026-11-28
 
 ### Added

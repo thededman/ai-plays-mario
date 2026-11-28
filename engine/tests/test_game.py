@@ -139,3 +139,35 @@ def test_sound_is_kept_at_1x_and_handed_out_in_order():
     g.speed = 4
     g._keep_audio(env)  # sped up: no sound kept
     assert g.audio_seq == 3
+
+
+def test_a_levels_ending_is_never_stuck():
+    from mario.game import STUCK_FRAMES
+
+    g = _game_at_1_1()
+    g.state = st(3160, flag=True)
+    g._track()
+    for _ in range(STUCK_FRAMES + 120):  # 12 s at the castle: the count-down and fireworks
+        g.state = st(3266)
+        assert g._track() is False
+    g.state = st(40, level=(1, 2))
+    assert g._track() is False and g._start_level == "1-2"
+
+
+def test_stuck_still_counts_before_the_flag():
+    from mario.game import STUCK_FRAMES
+
+    g = _game_at_1_1()
+    out = [g._track() for _ in range(STUCK_FRAMES + 1) if not setattr(g, "state", st(100))]
+    assert out[-1] is True
+
+
+def test_the_ai_restarts_at_the_level_being_learned():
+    g = Game()
+    g.focus = lambda: ("1-2", ["1-1", "1-2"])
+    assert g.restart_target("1-1") == "1-2"  # mastered: back to what's being learned
+    assert g.restart_target("1-3") == "1-2"  # off the route
+    assert g.restart_target("1-2") == "1-2"
+    assert g.restart_target("4-1") == "4-1"  # ahead of training (a warp): stay and watch
+    g.focus = None
+    assert g.restart_target("1-1") == "1-1"

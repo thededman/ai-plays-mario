@@ -48,6 +48,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     trainer = trainer or Trainer()
     coach = coach or Coach(trainer, game)
     trainer.on_weights = lambda weights: game.policy.set_weights(weights, trainer.progress.generation)
+    game.focus = lambda: (trainer.progress.frontier, list(trainer.progress.unlocked))
     if trainer.progress.generation > 0:  # a checkpoint was loaded: show what it has learned
         game.policy.set_weights(trainer.cpu_weights(), trainer.progress.generation)
 
