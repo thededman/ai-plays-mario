@@ -658,6 +658,13 @@ button {
   border: 2px solid var(--cabinet-edge);
 }
 
+.runs li > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .runs li.playing {
   border-color: var(--cyan);
 }
@@ -774,14 +781,15 @@ button {
   }
 }
 
-@media (min-width: 1700px) and (min-aspect-ratio: 3/2) {
+/* TV: a big wide screen, or any wide and short window (a TV with the browser zoomed in) */
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
   .cabinet {
     --gap: 14px;
     --marquee-h: 64px;
     /* the screen's height: the window less the marquee, the bezel and the gaps */
     --crt-h: calc(100vh - var(--marquee-h) - 2 * var(--gap) - 92px);
-    /* ...but never so wide that the side columns drop under 450px */
-    --crt-w: min(calc(var(--crt-h) * 256 / 224), calc(100vw - 2 * 450px - 2 * var(--gap) - 40px - 64px));
+    /* ...but never so wide that the side columns drop under 400px */
+    --crt-w: min(calc(var(--crt-h) * 256 / 224), calc(100vw - 2 * 400px - 2 * var(--gap) - 40px - 64px));
     max-width: none;
     height: 100vh;
     padding: var(--gap) 20px;
@@ -820,6 +828,7 @@ button {
   .col {
     gap: var(--gap);
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto; /* a short screen scrolls a side column, never the page */
     scrollbar-width: thin;
   }
@@ -866,8 +875,8 @@ button {
     height: 108px;
   }
 
-  .runs li:nth-child(n + 6) {
-    display: none; /* five fit; all of them are in runs/replays */
+  .runs li:nth-child(n + 4) {
+    display: none; /* three fit; all of them are in runs/replays */
   }
 
   .terminal {
@@ -914,5 +923,75 @@ button {
 
   .runs li {
     font-size: 24px;
+  }
+}
+
+/* TV, short window (a zoomed-in browser on a TV): tighter panels, the least-needed lines hidden */
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2) and (max-height: 900px),
+  (min-width: 1300px) and (min-aspect-ratio: 19/10) and (max-height: 900px) {
+  .cabinet {
+    --gap: 10px;
+    --marquee-h: 52px;
+    --crt-h: calc(100vh - var(--marquee-h) - 2 * var(--gap) - 78px);
+  }
+
+  .marquee h1 {
+    font-size: 24px;
+  }
+
+  .bezel {
+    padding: 14px 14px 8px;
+  }
+
+  .panel {
+    padding: 8px 12px 10px;
+  }
+
+  .panel h2 {
+    margin-bottom: 6px;
+  }
+
+  .scoreboard dl {
+    gap: 4px 12px;
+  }
+
+  .scoreboard dd {
+    margin-top: 2px;
+    font-size: 30px;
+  }
+
+  .scoreboard .note,
+  .pad .hint,
+  .route .legend,
+  .chart .legend {
+    display: none;
+  }
+
+  .deck {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .arcade {
+    padding: 10px 14px;
+  }
+
+  .stops {
+    margin-bottom: 8px;
+  }
+
+  .chart svg {
+    height: 70px;
+  }
+
+  .runs li:nth-child(n + 3) {
+    display: none;
+  }
+
+  .terminal {
+    padding: 6px 10px;
+    font-size: 20px;
+    max-height: 96px;
+    overflow: hidden;
   }
 }
