@@ -1,0 +1,29 @@
+# AI Plays Mario
+
+A local Ollama model (`qwen3.6:35b-a3b`) coaches a small reinforcement-learning network that
+learns Super Mario Bros, shown live in a retro CRT viewer. Personal project, runs on David's
+Mac (Apple Silicon).
+
+## Layout
+
+- `engine/`: Python 3.12 (uv). Emulator, training (PyTorch, MPS), the Qwen coach, and a
+  FastAPI server that streams the game to the viewer. Python here is a one-off exception to
+  the NestJS rule (David, Nov 27 2026): the emulator and training tools only exist in Python.
+- `web/`: the viewer, React + Vite + TypeScript. CRT arcade cabinet look. Our own art only:
+  no Nintendo logos or characters in the app's design; the game feed is the only game imagery.
+- `roms/`: David's own ROM. **Never commit, attach or upload it.**
+
+## How a change goes out
+
+- An issue for each request (who asked, when, their words, done when).
+- One request, one PR (`Closes #n`), one CHANGELOG entry, one tag `vX.Y.Z`.
+- David's approval recorded on the PR before merge (his comment, or his chat words copied
+  into a comment marked as recorded from the session, with the date).
+- The PR says how it was tested.
+- TIMELOG.md: one line per working day; cross-check at each release with
+  `python3 ~/.claude/scripts/claude-hours.py AI-Plays-Mario`.
+
+## Run it
+
+    cd engine && uv run python -m mario.server     # engine on http://localhost:8765
+    cd web && npm run dev                           # viewer on http://localhost:5173

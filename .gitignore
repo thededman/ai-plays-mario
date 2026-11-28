@@ -1,0 +1,27 @@
+# The game ROM is David's own copy: never committed
+roms/*
+!roms/README.md
+*.nes
+*.zip
+
+# Training output
+runs/
+checkpoints/
+demos/
+*.pt
+*.db
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Web
+node_modules/
+web/dist/
+
+# macOS / iCloud
+.DS_Store
+* [0-9].*
+* [0-9]
