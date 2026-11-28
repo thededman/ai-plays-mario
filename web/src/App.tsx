@@ -149,7 +149,7 @@ function playerLabel(status: Status | null) {
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : `${n}`)
 
 function TrainingPanel({ training: t }: { training?: Training }) {
-  const state = !t ? 'OFFLINE' : t.status === 'training' ? 'LEARNING' : t.status.toUpperCase()
+  const state = !t ? 'OFFLINE' : t.status === 'training' ? '● ON' : t.status.toUpperCase()
   const f = t ? t.levels[t.frontier] : undefined
   const rows: [string, string | number][] = [
     ['GENERATION', t?.generation ?? 0],
