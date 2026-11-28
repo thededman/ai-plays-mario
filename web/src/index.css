@@ -1330,3 +1330,20 @@ button {
     overflow-y: auto;
   }
 }
+
+/* --- the pad's jump button switch --------------------------------------------------------- */
+
+.pad h2 .swap {
+  float: right;
+  font-family: var(--pixel);
+  font-size: 8px;
+  padding: 3px 7px;
+  color: var(--void);
+  background: var(--amber);
+  border: 0;
+}
+
+.pad h2 .swap:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}

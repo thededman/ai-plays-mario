@@ -6,6 +6,16 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.12.4] — 2026-11-28
+
+### Changed
+- **Jump and run are swapped on the Xbox pad** (#39) to the NES layout. **B** (the right-hand
+  button) jumps, and **A** or **X** runs, as on the NES pad (A on the right, B on the left)
+  and as most NES emulators set it up. **JUMP ON B ⇄** in the controller panel switches back
+  to jump on A, and the choice is remembered. The keyboard keys don't change.
+- For testing, `MARIO_ENGINE` points a second viewer at another engine, for example
+  `MARIO_ENGINE=http://127.0.0.1:8766 npx vite --port 5174`.
+
 ## [0.12.3] — 2026-11-27
 
 ### Changed

@@ -188,11 +188,13 @@ This copies `runs/` into `~/AI-Plays-Mario-backups/runs-<date-time>/`. Add a fol
 | | Xbox controller | Keyboard |
 |---|---|---|
 | Move | D-pad or left stick | Arrows or WASD |
-| Jump (hold for higher) | A | X or K |
-| Run | X or B | Z or J |
+| Jump (hold for higher) | B | X or K |
+| Run | A or X | Z or J |
 | Start / Select | Menu / View | Enter / Shift |
 | Take over / hand back | Y | T |
 | Teach (play, saved as lessons) | View + Y | L |
+
+The pad uses the NES layout: jump on the right-hand button (B), run on the bottom and left ones (A, X), as on the NES pad. To jump on A instead, press **JUMP ON B ⇄** in the controller panel. The choice is remembered.
 
 ## What's inside
 

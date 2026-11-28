@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useController } from './controller'
 import { useLive, type Recording, type Status, type Training } from './live'
 import { GameSound } from './sound'
+import { JUMP_RUN_LABELS, loadLayout, saveLayout, type PadLayout } from './padmap'
 import { levelLength, ROUTE } from './route'
 
 const SPEEDS = [1, 2, 4, 8]
@@ -37,7 +38,17 @@ export default function App() {
     send({ type: 'mode', mode: teaching ? 'watch' : 'teach' })
   }, [send, teaching])
 
+  const [padLayout, setPadLayout] = useState<PadLayout>(loadLayout)
+  const swapPad = useCallback(() => {
+    setPadLayout((l) => {
+      const next = l === 'nes' ? 'xbox' : 'nes'
+      saveLayout(next)
+      return next
+    })
+  }, [])
+
   const { padName, held } = useController({
+    layout: padLayout,
     active: takeover,
     onButtons: (buttons) => send({ type: 'buttons', buttons }),
     onToggle: toggle,
@@ -81,7 +92,15 @@ export default function App() {
           <TrainingPanel training={status?.training} />
           <Scoreboard status={status} />
           <ControlDeck status={status} send={send} toggle={toggle} toggleTeach={toggleTeach} sound={sound} />
-          <PadPanel padName={padName} held={held} takeover={takeover} status={status} send={send} />
+          <PadPanel
+            padName={padName}
+            held={held}
+            takeover={takeover}
+            status={status}
+            send={send}
+            layout={padLayout}
+            swap={swapPad}
+          />
         </section>
 
         <section className="col col-right" aria-label="Progress">
@@ -325,19 +344,33 @@ function PadPanel({
   takeover,
   status,
   send,
+  layout,
+  swap,
 }: {
   padName: string | null
   held: string[]
   takeover: boolean
   status: Status | null
   send: ReturnType<typeof useLive>['send']
+  layout: PadLayout
+  swap: () => void
 }) {
+  const keys = JUMP_RUN_LABELS[layout]
   const pad = padName ? padName.replace(/\(.*?\)/g, '').trim().toUpperCase().slice(0, 28) : null
   const ls = status?.training.lessons ?? {}
   const teach = status?.teach
   return (
     <div className="panel pad">
-      <h2>CONTROLLER</h2>
+      <h2>
+        CONTROLLER
+        <button
+          className="swap"
+          onClick={swap}
+          title={layout === 'nes' ? 'Jump is on the pad\'s B (right) button, like the NES. Click to jump on A instead.' : 'Jump is on the pad\'s A button. Click for the NES layout (jump on B).'}
+        >
+          JUMP ON {layout === 'nes' ? 'B' : 'A'} ⇄
+        </button>
+      </h2>
       <p className={pad ? 'ok' : 'dim'}>{pad ?? 'NO PAD: PRESS A BUTTON ON IT'}</p>
       <div className="buttons-held">
         {['LEFT', 'RIGHT', 'UP', 'DOWN', 'B', 'A', 'SELECT', 'START'].map((b) => (
@@ -349,7 +382,7 @@ function PadPanel({
       <p className="hint">
         {takeover ? 'Y / T: HAND BACK TO THE AI' : 'Y / T: TAKE OVER · VIEW+Y / L: TEACH'}
         <br />
-        JUMP: PAD A · KEY X &nbsp; RUN: PAD X · KEY Z
+        JUMP: {keys.jump} · KEY X &nbsp; RUN: {keys.run} · KEY Z
       </p>
       <div className="lessons-line">
         <span className="lbl">LESSONS</span>
