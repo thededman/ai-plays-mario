@@ -56,3 +56,30 @@ class FrameStack:
 def button_array(held: frozenset[str], buttons) -> np.ndarray:
     """Buttons held -> the emulator's button array (in its core's order)."""
     return np.array([1 if b in held else 0 for b in buttons], dtype=np.int8)
+
+
+# What the network knows about its own hands: which move it made last (one-hot) and how long
+# it has been holding A. A jump goes higher the longer A is held, and a new jump needs A let
+# go first; pictures alone can't tell "still holding" from "pressed again".
+A_HOLD_MAX = 32  # frames; a full-height jump holds A about this long
+HELD_SIZE = len(ACTIONS) + 1
+
+
+class HeldTracker:
+    def __init__(self):
+        self.reset()
+
+    def reset(self) -> None:
+        self.prev_action = 0
+        self.a_frames = 0
+
+    def after(self, action: int, frames: int = FRAME_SKIP) -> None:
+        """Note the move just made, held for `frames` frames."""
+        self.a_frames = self.a_frames + frames if "A" in ACTIONS[action] else 0
+        self.prev_action = int(action)
+
+    def features(self) -> np.ndarray:
+        v = np.zeros(HELD_SIZE, dtype=np.float32)
+        v[self.prev_action] = 1.0
+        v[-1] = min(self.a_frames, A_HOLD_MAX) / A_HOLD_MAX
+        return v

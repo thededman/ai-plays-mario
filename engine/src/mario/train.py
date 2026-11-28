@@ -24,7 +24,7 @@ import numpy as np
 import torch
 
 from . import replay, romcheck
-from .agent import ActorCritic, pick_device
+from .agent import MODEL_VERSION, ActorCritic, pick_device
 from .env import make_env
 from .store import RUNS_DIR, Store
 
@@ -94,6 +94,14 @@ class Trainer:
         if not self.checkpoint_path.exists():
             return False
         ck = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
+        version = ck.get("model_version", 1)
+        if version != MODEL_VERSION:
+            # The network's shape changed: this checkpoint can't be loaded into it. Keep it to one
+            # side and start from generation 0; the episode history in runs/mario.db stays.
+            old = self.checkpoint_path.with_name(f"latest.v{version}.pt")
+            self.checkpoint_path.replace(old)
+            self.progress.message = f"New network (v{MODEL_VERSION}): training starts again. The old run is kept as {old.name}."
+            return False
         self.model.load_state_dict(ck["model"])
         self.optimizer.load_state_dict(ck["optimizer"])
         p = self.progress
@@ -106,7 +114,15 @@ class Trainer:
         self.run_dir.mkdir(parents=True, exist_ok=True)
         p = asdict(self.progress)
         tmp = self.checkpoint_path.with_suffix(".tmp")
-        torch.save({"model": self.model.state_dict(), "optimizer": self.optimizer.state_dict(), "progress": p}, tmp)
+        torch.save(
+            {
+                "model_version": MODEL_VERSION,
+                "model": self.model.state_dict(),
+                "optimizer": self.optimizer.state_dict(),
+                "progress": p,
+            },
+            tmp,
+        )
         tmp.replace(self.checkpoint_path)
 
     def cpu_weights(self) -> dict:
@@ -211,7 +227,8 @@ class Trainer:
         """Play N_STEPS in every worker, then one PPO update. Returns (next obs, finished attempts)."""
         cfg, dev, model = self.cfg, self.device, self.model
         n, T = cfg.n_envs, cfg.n_steps
-        obs_buf = torch.zeros((T, n, *obs.shape[1:]), dtype=torch.uint8, device=dev)
+        frames_buf = torch.zeros((T, n, *obs["frames"].shape[1:]), dtype=torch.uint8, device=dev)
+        held_buf = torch.zeros((T, n, *obs["held"].shape[1:]), dtype=torch.float32, device=dev)
         act_buf = torch.zeros((T, n), dtype=torch.long, device=dev)
         logp_buf = torch.zeros((T, n), device=dev)
         val_buf = torch.zeros((T, n), device=dev)
@@ -221,26 +238,28 @@ class Trainer:
 
         model.eval()
         for t in range(T):
-            o = torch.as_tensor(obs, device=dev)
+            f, h = torch.as_tensor(obs["frames"], device=dev), torch.as_tensor(obs["held"], device=dev)
             with torch.no_grad():
-                action, logp, value = model.act(o)
-            obs_buf[t], act_buf[t], logp_buf[t], val_buf[t] = o, action, logp, value
+                action, logp, value = model.act(f, h)
+            frames_buf[t], held_buf[t], act_buf[t], logp_buf[t], val_buf[t] = f, h, action, logp, value
             obs, reward, terminated, truncated, info = envs.step(action.cpu().numpy())
             reward = reward.astype(np.float32)
             # A cut-off attempt (stuck, too long) wasn't a failure: bootstrap from its last view.
             if truncated.any() and "final_obs" in info:
                 idx = np.where(truncated & ~terminated)[0]
                 if len(idx):
-                    final = torch.as_tensor(np.stack([info["final_obs"][i] for i in idx]), device=dev)
+                    finals = [info["final_obs"][i] for i in idx]
+                    ff = torch.as_tensor(np.stack([o["frames"] for o in finals]), device=dev)
+                    fh = torch.as_tensor(np.stack([o["held"] for o in finals]), device=dev)
                     with torch.no_grad():
-                        _, v_final = model(final)
+                        _, v_final = model(ff, fh)
                     reward[idx] += cfg.gamma * v_final.cpu().numpy()
             rew_buf[t] = torch.as_tensor(reward, device=dev)
             done_buf[t] = torch.as_tensor(terminated | truncated, dtype=torch.float32, device=dev)
             episodes += finished_attempts(info)
 
         with torch.no_grad():
-            _, next_value = model(torch.as_tensor(obs, device=dev))
+            _, next_value = model(torch.as_tensor(obs["frames"], device=dev), torch.as_tensor(obs["held"], device=dev))
         adv = torch.zeros_like(rew_buf)
         last = torch.zeros(n, device=dev)
         for t in reversed(range(T)):
@@ -251,7 +270,8 @@ class Trainer:
             adv[t] = last
         returns = adv + val_buf
 
-        b_obs = obs_buf.reshape(T * n, *obs_buf.shape[2:])
+        b_frames = frames_buf.reshape(T * n, *frames_buf.shape[2:])
+        b_held = held_buf.reshape(T * n, *held_buf.shape[2:])
         b_act, b_logp = act_buf.reshape(-1), logp_buf.reshape(-1)
         b_adv, b_ret = adv.reshape(-1), returns.reshape(-1)
         model.train()
@@ -261,7 +281,7 @@ class Trainer:
             perm = torch.randperm(batch, device=dev)
             for start in range(0, batch, mb):
                 i = perm[start : start + mb]
-                logp, entropy, value = model.evaluate(b_obs[i], b_act[i])
+                logp, entropy, value = model.evaluate(b_frames[i], b_held[i], b_act[i])
                 a = b_adv[i]
                 a = (a - a.mean()) / (a.std() + 1e-8)
                 ratio = torch.exp(logp - b_logp[i])

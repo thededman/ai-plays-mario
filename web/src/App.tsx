@@ -155,7 +155,7 @@ function TrainingPanel({ training: t }: { training?: Training }) {
         ))}
       </dl>
       <p className="note">
-        {t?.status === 'error'
+        {t?.message && t.status !== 'training'
           ? t.message
           : t
             ? `${t.workers} EMULATORS · ${t.device.toUpperCase()} · ${fmt(t.steps)} MOVES IN ALL`

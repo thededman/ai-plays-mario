@@ -1,12 +1,17 @@
-"""Training history on disk: one SQLite file, runs/mario.db (gitignored)."""
+"""Training history on disk: one SQLite file, runs/mario.db (gitignored).
+
+Everything training writes (history, checkpoints, recordings, videos) goes under RUNS_DIR:
+runs/ in the repo, or MARIO_RUNS_DIR if set (test runs use that to stay apart from David's).
+"""
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from pathlib import Path
 
-RUNS_DIR = Path(__file__).resolve().parents[3] / "runs"
+RUNS_DIR = Path(os.environ.get("MARIO_RUNS_DIR") or Path(__file__).resolve().parents[3] / "runs")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS episodes (
