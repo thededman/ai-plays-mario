@@ -6,6 +6,15 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.14.1] — 2026-11-28
+
+### Changed
+- **TV snow when the engine is off** (#50): instead of the NO SIGNAL text, the screen shows
+  moving static like an old set on a dead channel, with a dark band rolling down it and a
+  green CH 03 in the corner. How to start the engine is still shown, smaller, at the bottom.
+  The snow goes as soon as the game comes back. (With reduced motion turned on in the
+  Mac's settings, the snow stands still.)
+
 ## [0.14.0] — 2026-11-28
 
 ### Added

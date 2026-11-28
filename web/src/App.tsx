@@ -4,6 +4,7 @@ import { useLive, type Recording, type Status, type Training } from './live'
 import { GameSound } from './sound'
 import { JUMP_RUN_LABELS, loadLayout, saveLayout, type PadLayout } from './padmap'
 import { levelLength, ROUTE } from './route'
+import { Static } from './Static'
 
 const SPEEDS = [1, 2, 4, 8]
 
@@ -74,6 +75,7 @@ export default function App() {
               title="Double-click for full screen"
             >
               <canvas ref={canvas} width={240} height={224} aria-label="Live game" />
+              {(!connected || !hasFrame) && <Static />}
               <div className="scanlines" aria-hidden />
               <div className="vignette" aria-hidden />
               <ScreenOverlay status={status} connected={connected} />
@@ -116,11 +118,13 @@ export default function App() {
 
 function ScreenOverlay({ status, connected }: { status: Status | null; connected: boolean }) {
   if (!connected)
+    // Snow fills the screen (see Static); just a TV's channel number, and how to tune in.
     return (
-      <div className="overlay">
-        <p className="blink">NO SIGNAL</p>
-        <p className="small">START THE ENGINE:</p>
-        <code>cd engine && uv run python -m mario.server</code>
+      <div className="overlay snow" role="status" aria-label="No signal: the engine is not running">
+        <p className="osd">CH 03</p>
+        <p className="tune">
+          ENGINE OFF · START IT: <code>cd engine && uv run python -m mario.server</code>
+        </p>
       </div>
     )
   if (status && !status.cartridge.ok)
