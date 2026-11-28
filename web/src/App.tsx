@@ -51,7 +51,11 @@ export default function App() {
       <main className="body">
         <section className="col col-center" aria-label="Game screen">
           <div className="bezel">
-            <div className={`crt ${hasFrame && status?.cartridge.ok ? 'on' : ''}`}>
+            <div
+              className={`crt ${hasFrame && status?.cartridge.ok ? 'on' : ''}`}
+              onDoubleClick={toggleGameFullScreen}
+              title="Double-click for full screen"
+            >
               <canvas ref={canvas} width={240} height={224} aria-label="Live game" />
               <div className="scanlines" aria-hidden />
               <div className="vignette" aria-hidden />
@@ -103,6 +107,14 @@ function ScreenOverlay({ status, connected }: { status: Status | null; connected
       </div>
     )
   return null
+}
+
+// Double-click the game: just the game, full screen (scanlines and banners come along).
+// Double-click again, or Esc, to go back.
+function toggleGameFullScreen(e: React.MouseEvent<HTMLDivElement>) {
+  if (!document.fullscreenEnabled) return
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else void e.currentTarget.requestFullscreen()
 }
 
 function FullScreenButton() {
