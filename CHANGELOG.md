@@ -6,6 +6,17 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-11-27
+
+### Changed
+- **The repo's front page** (#20): a header in the viewer's style, a clip of the AI clearing
+  1-1 in 21.6 seconds, screenshots of the viewer on a TV, a plain-words diagram of how it
+  learns, how far it has got, how to run it, and a clear note that it isn't affiliated with
+  Nintendo and includes no ROM.
+- Viewer polish found while taking the screenshots: legends wrap between items instead of
+  mid-label, Hall of Fame rows always show the whole generation number ("GEN 1350", not "G…"),
+  and the training panel says **● ON** instead of repeating "LEARNING".
+
 ## [0.9.0] — 2026-11-27
 
 ### Changed

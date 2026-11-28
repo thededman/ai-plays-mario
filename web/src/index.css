@@ -1129,3 +1129,28 @@ button {
 .stops li.here .tile small {
   color: var(--void);
 }
+
+/* --- polish for the README screenshots -------------------------------------------------- */
+
+.legend {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.legend span {
+  white-space: nowrap;
+}
+
+.runs li > .who {
+  min-width: max-content; /* "GEN 1335" whole, never "G…" */
+}
+
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
+  .runs li {
+    grid-template-columns: 32px auto 1fr auto auto;
+  }
+
+  .runs .when {
+    display: none; /* the clock time is in the row's tooltip */
+  }
+}
