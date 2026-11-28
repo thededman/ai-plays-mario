@@ -12,7 +12,7 @@
 <p align="center">
   <img src="docs/images/ai-clears-1-1.gif" alt="The AI clearing World 1-1 in 21.6 seconds" width="480">
   <br>
-  <sub>The AI clearing World 1-1 in 21.6 seconds at generation 928. It learned this from nothing in under an hour of training.</sub>
+  <sub>The AI cleared World 1-1 in 21.6 seconds at generation 928. It learned this from nothing in under an hour of training.</sub>
 </p>
 
 ---
@@ -32,7 +32,7 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 | **Coach** | Qwen's latest note in plain words, the problems it sees, what it changed (✓) or wasn't allowed to (✗), and any lesson it asks you for. **ASK** for a look now. |
 | **Hall of Fame** | Every run that reaches a flag is recorded. Press ▶ to replay it on the CRT, or **MAKE MP4** to save a video. |
 | **Take over** | Press **Y** on an Xbox controller (or **T**) and play yourself. Hand back the same way. |
-| **Teach** | Press **TEACH** (or **View + Y**, or **L**) and show it how. Your play is saved as lessons; it learns to copy them, then practises from where you began. |
+| **Teach** | Press **TEACH** (or **View + Y**, or **L**) and show it how. Your play is saved as lessons; it learns to copy them, then practices from where you began. |
 
 <p align="center">
   <img src="docs/images/training-panels.png" alt="Training, on-screen and controller panels" width="300">
@@ -68,7 +68,7 @@ flowchart LR
 
 | Level | Status | Runs | Clears | Best |
 |---|---|---:|---:|---:|
-| 1-1 | ✅ learnt | 7,993 | 85% (fastest 21.6 s) | flag |
+| 1-1 | ✅ learned | 7,993 | 85% (fastest 21.6 s) | flag |
 | 1-2 | 🟢 learning now: next goal, the warp to world 4 | 762 | not yet | x 1,203 |
 | 4-1 → 8-4 | 🔒 unlock in turn | | | |
 
