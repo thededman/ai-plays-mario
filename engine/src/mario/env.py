@@ -56,6 +56,7 @@ class MarioEnv(gym.Env):
         self._reset_counters()
 
     def _reset_counters(self):
+        self.furthest: dict[int, int] = {}  # map (area pointer) -> furthest x this attempt
         self.steps = 0
         self.best_x = 0
         self.since_best = 0
@@ -118,12 +119,17 @@ class MarioEnv(gym.Env):
         buttons = ACTIONS[int(action)]
         held = button_array(buttons, self.buttons)
         reward, done, reason, frame = 0.0, False, None, None
+        new_ground = False
         for _ in range(FRAME_SKIP):
             self.recorder.add(buttons)
             frame, _, terminated, truncated, _ = self.retro_env.step(held)
             cur = read_state(self.retro_env.get_ram())
             self._capture(cur)
-            out = score_step(self.state, cur, self.weights, self.start_level)
+            furthest = self.furthest.get(cur.area_ptr, cur.x if cur.area_ptr != self.state.area_ptr else self.state.x)
+            out = score_step(self.state, cur, self.weights, self.start_level, furthest)
+            if cur.x > furthest:
+                new_ground = True
+            self.furthest[cur.area_ptr] = max(furthest, cur.x)
             self.state = cur
             reward += out.reward
             if out.done or terminated or truncated:
@@ -133,13 +139,18 @@ class MarioEnv(gym.Env):
         self.steps += 1
         self.total_reward += reward
         x = self.state.x
-        if x > self.best_x:
-            self.best_x, self.since_best = x, 0
-        else:
-            self.since_best += 1
+        self.best_x = max(self.best_x, x)  # furthest on any map, for the numbers
+        # "Stuck" counts from the last new ground on the map Mario is on, so a bonus room or a
+        # level's later part (where x starts again) isn't mistaken for standing still.
+        self.since_best = 0 if new_ground else self.since_best + 1
         truncated = False
         if not done and self.since_best >= STUCK_STEPS:
-            truncated, reason = True, "stuck"
+            # Stuck: no new ground for 10 s. It ends the attempt and costs, so the network learns
+            # that standing against a wall is worse than backing up to find a way round.
+            done, reason = True, "stuck"
+            penalty = self.weights.stuck / self.weights.scale
+            reward -= penalty
+            self.total_reward -= penalty
         elif not done and self.steps >= MAX_STEPS:
             truncated, reason = True, "timeout"
         info = {}

@@ -1,7 +1,10 @@
 """How a training attempt is scored, step by step.
 
-Getting farther right is good, standing around costs a little, dying costs a lot, and
-finishing a level pays a bonus. Finishing the way the warp route goes pays most:
+Reaching new ground is good: only getting further right than the attempt has been before pays,
+so backing up to get round a wall costs nothing but time. Standing around costs a little,
+getting stuck costs, dying costs a lot. A mushroom or flower (getting bigger) pays, getting hit
+and shrinking costs, and points (bricks broken, coins, enemies) pay a little. Finishing a level
+pays a bonus, and finishing the way the warp route goes pays most:
 
 - "flag":  the level is cleared towards the next level on the route (the flagpole, or 8-4's
            axe), the normal way;
@@ -37,10 +40,15 @@ def warps_after(level: str) -> bool:
 
 @dataclass
 class RewardWeights:
-    progress: float = 1.0  # per pixel moved right (clipped per step)
+    progress: float = 1.0  # per pixel of new ground (beyond the attempt's furthest), clipped per step
     progress_clip: float = 15.0
     time_penalty: float = 0.1  # per decision, so standing still is never free
     death: float = 25.0
+    stuck: float = 15.0  # no new ground for 10 s: the attempt ends, and that costs
+    powerup: float = 30.0  # a mushroom or a flower: bigger Mario survives a hit and breaks bricks
+    hurt: float = 10.0  # hit and shrunk
+    score: float = 0.01  # per game point (a brick 50, a coin 200, an enemy 100+), clipped per step
+    score_clip: float = 1000.0
     flag: float = 50.0
     warp: float = 150.0  # on top of the flag bonus, for taking the route's warp zone
     scale: float = 10.0  # everything is divided by this, keeping rewards near 1
@@ -53,13 +61,24 @@ class StepOutcome:
     reason: str | None  # "death", "flag", "warp", "exit", or None
 
 
-def score_step(prev: MarioState, cur: MarioState, w: RewardWeights, start_level: str) -> StepOutcome:
-    dx = max(-w.progress_clip, min(w.progress_clip, float(cur.x - prev.x)))
-    # When the level changes (flagpole, or a warp pipe) x jumps back to the start: no penalty.
+def score_step(
+    prev: MarioState, cur: MarioState, w: RewardWeights, start_level: str, furthest: int | None = None
+) -> StepOutcome:
+    """`furthest` is how far right this attempt has been on the map Mario is on now (None: count
+    every step right, the old way)."""
     level_changed = cur.level != start_level
+    if furthest is None:
+        gain = float(cur.x - prev.x)
+    else:
+        gain = float(max(0, cur.x - furthest))  # only new ground pays; going back costs nothing
     if level_changed:
-        dx = 0.0
-    r = w.progress * dx - w.time_penalty
+        gain = 0.0  # x starts again in the next level
+    r = w.progress * max(-w.progress_clip, min(w.progress_clip, gain)) - w.time_penalty
+    if cur.powerup > prev.powerup:
+        r += w.powerup
+    elif cur.powerup < prev.powerup and not level_changed:
+        r -= w.hurt
+    r += w.score * max(0.0, min(w.score_clip, float(cur.score - prev.score)))
     nxt = route_next(start_level)
     reason = None
     if level_changed:

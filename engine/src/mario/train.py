@@ -41,7 +41,7 @@ class PPOConfig:
     epochs: int = 4
     minibatches: int = 8
     lr: float = 1e-4
-    gamma: float = 0.9
+    gamma: float = 0.95  # looks a little further ahead: backing out of a trap pays off seconds later
     gae_lambda: float = 0.95
     clip: float = 0.2
     entropy: float = 0.01
@@ -110,15 +110,25 @@ class Trainer:
             return False
         ck = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
         version = ck.get("model_version", 1)
-        if version != MODEL_VERSION:
+        if version == 2 and MODEL_VERSION == 3:
+            # Seven moves to twelve: grow the network, keep what it learnt. The optimizer's memory
+            # doesn't fit the new shapes, so it starts fresh.
+            from .agent import grow_v2
+
+            self.model.load_state_dict(grow_v2(ck["model"]))
+            ck["optimizer"] = None
+            self.progress.message = "The network grew to 12 moves (backing up, jumping left, ducking, climbing); what it learnt is kept."
+        elif version != MODEL_VERSION:
             # The network's shape changed: this checkpoint can't be loaded into it. Keep it to one
             # side and start from generation 0; the episode history in runs/mario.db stays.
             old = self.checkpoint_path.with_name(f"latest.v{version}.pt")
             self.checkpoint_path.replace(old)
             self.progress.message = f"New network (v{MODEL_VERSION}): training starts again. The old run is kept as {old.name}."
             return False
-        self.model.load_state_dict(ck["model"])
-        self.optimizer.load_state_dict(ck["optimizer"])
+        if version == MODEL_VERSION:
+            self.model.load_state_dict(ck["model"])
+        if ck["optimizer"] is not None:
+            self.optimizer.load_state_dict(ck["optimizer"])
         p = self.progress
         saved = ck["progress"]
         for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked"):
@@ -338,7 +348,7 @@ class Trainer:
                 st["exits"] += 1
             if e.get("replay"):
                 p.recordings += 1
-            if e["reason"] == "death":
+            if e["reason"] in ("death", "stuck"):
                 self._deaths.setdefault(level, deque(maxlen=200)).append(e["end_x"])
         for level, full in by_level.items():
             st = self._level(level)

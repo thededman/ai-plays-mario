@@ -7,6 +7,6 @@ def test_constructing_opens_no_emulator():
     env = MarioEnv()
     assert env.retro_env is None
     assert env.observation_space["frames"].shape == (4, 84, 84)
-    assert env.observation_space["held"].shape == (8,)
-    assert env.action_space.n == 7
+    assert env.observation_space["held"].shape == (13,)
+    assert env.action_space.n == 12
     env.close()

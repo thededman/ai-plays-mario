@@ -15,7 +15,9 @@ SIZE = 84  # the network sees an 84x84 grayscale picture
 STACK = 4  # ...the last 4 of them, so it can tell which way things move
 FRAME_SKIP = 4  # one decision every 4 frames (15 a second)
 
-# Button combinations the network chooses from (the classic "simple movement" set).
+# Button combinations the network chooses from. The first seven are the original set (and stay
+# in this order, so a network trained on them keeps its meaning); the rest let it back up,
+# jump back over or off things, duck into pipes and climb vines.
 ACTIONS: tuple[frozenset[str], ...] = (
     frozenset(),
     frozenset({"RIGHT"}),
@@ -24,8 +26,17 @@ ACTIONS: tuple[frozenset[str], ...] = (
     frozenset({"RIGHT", "A", "B"}),
     frozenset({"A"}),
     frozenset({"LEFT"}),
+    frozenset({"LEFT", "A"}),
+    frozenset({"LEFT", "B"}),
+    frozenset({"LEFT", "A", "B"}),
+    frozenset({"DOWN"}),
+    frozenset({"UP"}),
 )
-ACTION_NAMES = ("NOOP", "RIGHT", "JUMP RIGHT", "RUN RIGHT", "RUN JUMP RIGHT", "JUMP", "LEFT")
+ACTION_NAMES = (
+    "NOOP", "RIGHT", "JUMP RIGHT", "RUN RIGHT", "RUN JUMP RIGHT", "JUMP", "LEFT",
+    "JUMP LEFT", "RUN LEFT", "RUN JUMP LEFT", "DOWN", "UP",
+)
+V2_ACTIONS = 7  # how many moves the v2 network had (the first seven above)
 
 
 def to_small_gray(frame: np.ndarray) -> np.ndarray:
