@@ -27,7 +27,7 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 |---|---|
 | **The live game** | The newest network plays on the CRT screen. It is swapped in after every round of training, so you see it improve as it happens. |
 | **Training** | Generation, the level it is learning, how often it clears it, average distance, flags reached, and moves per second across 8 emulators. |
-| **Warp route** | The way to the end: 1-1 › 1-2 ⇒ 4-1 › 4-2 ⇒ 8-1 › 8-2 › 8-3 › 8-4. Each level shows as locked, open with its clear rate, or being learnt. The bar marks where training dies (red) and the hard spots it is practicing (▼). |
+| **Warp route** | The way to the end: 1-1 › 1-2 ⇒ 4-1 › 4-2 ⇒ 8-1 › 8-2 › 8-3 › 8-4. Each level shows as locked, open with its clear rate, or being learned. The bar marks where training dies (red) and the hard spots it is practicing (▼). |
 | **Learning chart** | Average distance per generation, with each generation's best run and the flagpole. |
 | **Coach** | Qwen's latest note in plain words, the problems it sees, what it changed (✓) or wasn't allowed to (✗), and any lesson it asks you for. **ASK** for a look now. |
 | **Hall of Fame** | Every run that reaches a flag is recorded. Press ▶ to replay it on the CRT, or **MAKE MP4** to save a video. |
@@ -47,7 +47,7 @@ flowchart LR
     E["8 emulators<br/>play in the background"] -->|"what they saw, what they did,<br/>what it earned"| N["Neural network<br/>on the Mac's GPU"]
     N -->|"a better network,<br/>every ~2 seconds"| E
     N -->|"the newest network"| S["The CRT screen<br/>you watch"]
-    D["Where runs keep dying"] -->|"practise there"| E
+    D["Where runs keep dying"] -->|"practice there"| E
     R["The warp route"] -->|"unlock the next level"| E
     T["Your lessons<br/>(Teach mode)"] -->|"copy these moves"| N
     T -->|"start attempts here"| E
@@ -57,20 +57,24 @@ flowchart LR
 
 - **It learns by trying.** It's rewarded for getting further right and for reaching the flag (most of all for taking a warp zone), and penalised for dying. Nobody tells it how to play. It uses PPO, a standard reinforcement-learning method.
 - **It sees what you see**, the last four frames of the screen, plus its own hands: the move it just made, and how long it has held jump. The second part is how it learned that holding A longer makes it jump higher.
-- **It practises the hard parts.** It saves the game as it plays, notices where runs keep dying, and starts half of its attempts just before those spots.
+- **It practices the hard parts.** It saves the game as it plays, notices where runs keep dying, and starts half of its attempts just before those spots.
 - **It follows the route.** When it clears a level reliably (60% of runs), the next level on the warp route unlocks. It keeps playing the earlier levels so it doesn't forget them.
 - **You can teach it.** In Teach mode, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull towards your moves while it trains, and starts some attempts exactly where your lessons began. Show it a warp once, and it gets hundreds of tries from there.
-- **A coach keeps an eye on it.A local **Qwen 3.6** model (through [Ollama](https://ollama.com)) checks training every 5 minutes, or when you press ASK. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or ask you for a lesson. Every change is checked against fixed limits, and anything outside them is refused and shown.
+- **A coach keeps an eye on it.** A local **Qwen 3.6** model (through [Ollama](https://ollama.com)) checks training every 5 minutes, or when you press ASK. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or ask you for a lesson. Every change is checked against fixed limits, and anything outside them is refused and shown.
 
 ## How far it has got
 
-*Updated Nov 27, 2026, on an Apple M5 Pro.*
+*Updated Nov 27, 2026, 22:30 (generation 3,410, about two hours of training on an Apple M5 Pro).*
 
-| Level | Status | Runs | Clears | Best |
-|---|---|---:|---:|---:|
-| 1-1 | ✅ learned | 7,993 | 85% (fastest 21.6 s) | flag |
-| 1-2 | 🟢 learning now: next goal, the warp to world 4 | 762 | not yet | x 1,203 |
-| 4-1 → 8-4 | 🔒 unlock in turn | | | |
+| Level | Status | Runs | Clears | Best · average | What the coach says |
+|---|---|---:|---:|---|---|
+| 1-1 | ✅ learned | 11,208 | 93% (fastest 21.6 s) | flag · x 3,090 | Mastered. |
+| 1-2 | 🟢 learning now | 5,529 | not yet | x 3,161 · x 2,926 | Stuck at the moving lifts around x 2,600, never passed: *asks David for a lesson there.* |
+| 4-1 → 8-4 | 🔒 unlock in turn | | | | |
+
+- **1-2's warp zone:** the AI found it by itself once, over the ceiling, and took the world-2 pipe. The route needs the **left-most pipe, to world 4**, which now pays four times as much.
+- **Taught:** 4 lessons (1.3 minutes of play). It picks the same move as David 85% of the time.
+- **Coach:** Qwen 3.6 looks at training every 5 minutes and writes its notes in the COACH panel.
 
 Every release is in the [changelog](CHANGELOG.md), and what's planned is in the [issues](../../issues).
 
@@ -78,33 +82,90 @@ Every release is in the [changelog](CHANGELOG.md), and what's planned is in the 
 
 **You need:** a Mac with Apple Silicon, [uv](https://docs.astral.sh/uv/), Node 20+, and your own copy of the Super Mario Bros. NES ROM. That can be the plain release or the *Super Mario Bros. + Duck Hunt* two-game cartridge. [Ollama](https://ollama.com) with `qwen3.6:35b-a3b` is only needed for the coach. An Xbox controller paired over Bluetooth is optional.
 
+### The first time
+
 ```bash
 git clone https://github.com/thededman/ai-plays-mario.git
 cd ai-plays-mario
 cp "/path/to/your/Super Mario Bros.nes" roms/
 ```
 
-Start the engine (emulators, training, live stream):
+### Start
+
+Use two Terminal windows, in this order.
+
+**1. The engine:** the emulators, training, the coach, and the live stream.
 
 ```bash
-cd engine && uv sync && uv run python -m mario.server
+cd ai-plays-mario/engine && uv sync && uv run python -m mario.server
 ```
 
-Start the viewer in a second terminal:
+**2. The viewer:**
 
 ```bash
-cd web && npm install && npm run dev
+cd ai-plays-mario/web && npm install && npm run dev
 ```
 
-Open **http://localhost:5173** and press **TRAIN**.
+Then open **http://localhost:5173**.
 
-The engine recognizes your cartridge and makes a start point for every level on the route. Training remembers where it left off and switches itself back on after a restart. To train without the viewer, overnight, for example:
+- **First start ever:** the engine recognizes your cartridge and makes a start point for every level on the route. Press **TRAIN** once.
+- **Every start after that:** training picks up exactly where it stopped, and switches itself back on if it was on. You don't need to press anything. If the screen says **TRAINING IS OFF**, it was paused, so press TRAIN.
+- **For a long run** (overnight), stop the Mac from sleeping, since sleep pauses training. Start the engine like this instead:
+
+  ```bash
+  cd ai-plays-mario/engine && caffeinate -i uv run python -m mario.server
+  ```
+
+- **To train without the viewer:**
+
+  ```bash
+  cd ai-plays-mario/engine && uv run python -m mario.train --minutes 480
+  ```
+
+  Run it while the engine isn't running. Only one can train at a time, and a second one is refused.
+
+### Stop without losing anything
+
+- **Press Ctrl+C in the engine's window.** It saves the network and its history, remembers whether training was on, and stops within a few seconds. Tested: stopped at generation 3,398, it saved generation 3,399.
+- **PAUSE TRAINING** in the viewer saves too.
+- **It also saves on its own every 5 generations** (every 10–15 seconds), so a crash or power cut loses only the last few seconds.
+- **Closing the viewer is harmless.** Training runs in the engine.
+- **If the engine was started from Claude Code** (its preview), it stops when that session closes, and it saves as it stops. To keep training independent of Claude Code, start it in your own Terminal as above.
+
+**What does lose progress:**
+- Deleting the `runs/` folder.
+- `git clean -x`, which deletes ignored folders, and `runs/` is ignored on purpose.
+- Copying `runs/` back over itself while the engine is running.
+
+A force quit (`kill -9`) loses at most the last 10–15 seconds.
+
+### Where the progress is
+
+Everything is in `runs/` on your Mac. It is never put in git, so **back it up**.
+
+| In `runs/` | What it is |
+|---|---|
+| `Level1-1/latest.pt` | **the network**: everything it has learned, plus training's numbers and the coach's settings |
+| `Level1-1/training.json` | whether training was on (so it switches back on after a restart) |
+| `Level1-1/latest.v1.pt`, `latest.v2.pt` | older networks, kept when the network changed shape |
+| `mario.db` | every run's result (where it died, how far it got) |
+| `lessons/` | your Teach mode lessons |
+| `replays/`, `videos/` | Hall of Fame recordings and MP4s |
+| `coach.jsonl` | the coach's notes |
+
+### Back up and restore
 
 ```bash
-cd engine && uv run python -m mario.train --minutes 480
+cd ai-plays-mario && scripts/backup.sh
 ```
 
-Checkpoints, history, recordings, and videos stay in `runs/` on your Mac.
+This copies `runs/` into `~/AI-Plays-Mario-backups/runs-<date-time>/`. Add a folder to back up elsewhere, for example `scripts/backup.sh /Volumes/MyDrive`. It's safe while training runs. Time Machine also covers it if you use it.
+
+**To restore:**
+1. Stop the engine (Ctrl+C).
+2. Rename `runs/` to keep it, for example `mv runs runs-old`.
+3. Copy the backup in, for example `cp -R ~/AI-Plays-Mario-backups/runs-2026-11-27-2232 runs`.
+4. Start the engine.
 
 **Controls when you take over:**
 
@@ -124,7 +185,7 @@ engine/   Python: the emulator (stable-retro), training (PyTorch on the Mac's GP
           recordings, and a FastAPI server that streams the game to the viewer
 web/      React + TypeScript: the CRT cabinet viewer
 roms/     your own ROM (never committed)
-runs/     training progress, recordings and videos (never committed)
+runs/     training progress, recordings, and videos (never committed)
 ```
 
 ## Credits and notes

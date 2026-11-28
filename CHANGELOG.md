@@ -6,6 +6,18 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.12.1] — 2026-11-27
+
+### Added
+- **`scripts/backup.sh`** (#33) copies everything training has learnt (`runs/`) into a dated
+  folder, `~/AI-Plays-Mario-backups/` by default. It's safe while training runs.
+
+### Changed
+- **README:** the progress table has today's numbers and what the coach says about each level.
+  A new guide covers how to start and stop without losing progress: where it's kept, how
+  often it's saved (Ctrl+C saves, PAUSE saves, and it saves every 5 generations on its own),
+  what loses it, keeping the Mac awake for long runs, and how to back up and restore.
+
 ## [0.12.0] — 2026-11-27
 
 ### Added
