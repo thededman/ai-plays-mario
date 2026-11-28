@@ -1347,3 +1347,21 @@ button {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
+
+/* --- the warp drill ---------------------------------------------------------------------- */
+
+.drill-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  margin: 8px 0 0;
+  font-size: 20px;
+  color: var(--phosphor);
+}
+
+.drill-line .lbl {
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: var(--ink-dim);
+}

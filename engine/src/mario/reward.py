@@ -15,8 +15,10 @@ pays a bonus, and finishing the way the warp route goes pays most:
            1-2's warp zone by itself on Nov 27 and took the world-2 pipe; this makes world 4
            the clear choice once it is there.
 - "exit":  the level was finished off the route the normal way (1-2's flagpole leads to 1-3):
-           half a flag. (Costing as much as dying was tried: it set 1-2 back from ~2,360 to
-           ~800 average distance, so it isn't used.)
+           nothing. It used to pay half a flag, and the network settled for it (1,464 exits and
+           no warps in an hour from David's lesson). Like dgriff777/SuperMarioRL, whose agent
+           went for warps by itself, only new ground pays on the way. (Costing as much as dying
+           was tried too: it set 1-2 back from ~2,360 to ~800 average distance.)
 
 The weights are kept in one place so the coach can nudge them within limits.
 """
@@ -55,6 +57,7 @@ class RewardWeights:
     score: float = 0.01  # per game point (a brick 50, a coin 200, an enemy 100+), clipped per step
     score_clip: float = 1000.0
     flag: float = 50.0
+    exit: float = 0.0  # finishing a warp level the normal way, off the route
     warp: float = 150.0  # on top of the flag bonus, for taking the route's warp zone
     scale: float = 10.0  # everything is divided by this, keeping rewards near 1
 
@@ -105,7 +108,7 @@ def score_step(
     elif reason == "other_warp":
         r += w.flag
     elif reason == "exit":
-        r += w.flag / 2
+        r += w.exit
     elif reason == "death":
         r -= w.death
     return StepOutcome(r / w.scale, reason is not None, reason)

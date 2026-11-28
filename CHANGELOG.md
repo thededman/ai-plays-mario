@@ -6,6 +6,29 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-11-28
+
+### Added
+- **The warp drill** (#45): it learns a hard route from your lessons by starting at its
+  end. From each lesson that ends in the route's warp (1-2 to world 4), save points are taken
+  counting back from the warp: 1 second before (on the pipe), 2, 3.5, 5, 7, 9.5, 12.5
+  seconds and on back to the lesson's start. A quarter of the attempts on that level start
+  at the current step, and some start one step closer so what's learned there stays. Once at
+  least half of the last 20 attempts from the current step take the world-4 warp, the drill
+  moves one step back. The route panel shows **WARP DRILL: step, seconds before the warp,
+  warp rate**, and the coach is told about it.
+
+  Why: trial and error never found the warp. From a lesson start 15 seconds before it,
+  1,464 attempts in an hour took the normal exit and none warped, so the warp's reward was
+  never seen. OpenAI solved Montezuma's Revenge from one demonstration the same way:
+  start near the end, then move back (Salimans & Chen 2018; "Backplay", Edwards et al.).
+
+### Changed
+- **The normal exit on a warp level pays nothing** (it paid half a flag), so the network
+  stops settling for it. Only new ground pays on the way, as in dgriff777/SuperMarioRL,
+  whose agent went for warps by itself. It is not a penalty: that was tried and it set 1-2
+  back.
+
 ## [0.13.1] — 2026-11-28
 
 ### Fixed

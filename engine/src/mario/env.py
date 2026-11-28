@@ -43,6 +43,8 @@ class MarioEnv(gym.Env):
         self._starts: dict[str, bytes] = {}  # each level's start point, read once
         self.lesson_starts: dict[str, list] | None = None  # set by the trainer: {level: [[x, state], ...]}
         self.from_lesson = False
+        self.drill: dict | None = None  # set by the trainer: the warp drill's starts (see drill.py)
+        self.drill_step: float | None = None  # seconds before the warp this attempt started
         self.practice_spot = 0  # the hard spot this attempt practises (0: a full run)
         self.start_x = 0
         self.recorder = replay.Recorder()
@@ -110,8 +112,11 @@ class MarioEnv(gym.Env):
         self.recorder.clear()
         self.practice_spot = 0
         self.from_lesson = False
-        frame = self._maybe_start_at_lesson(frame)
-        if not self.from_lesson:
+        self.drill_step = None
+        frame = self._maybe_drill(frame)
+        if self.drill_step is None:
+            frame = self._maybe_start_at_lesson(frame)
+        if self.drill_step is None and not self.from_lesson:
             frame = self._maybe_practise(frame)
         self.state = read_state(self.retro_env.get_ram())
         self.start_x = self.state.x
@@ -184,10 +189,28 @@ class MarioEnv(gym.Env):
                 "replay": rid,
                 "practice": self.practice_spot,
                 "from_lesson": self.from_lesson,
+                "drill": self.drill_step,
                 "start_x": self.start_x,
             }
         obs = {"frames": self.stack.push(frame), "held": self.held.features()}
         return obs, reward, done, truncated, info
+
+    def _maybe_drill(self, frame):
+        """The warp drill: now and then, start just before the route's warp in one of David's
+        lessons (see drill.py)."""
+        level = read_state(self.retro_env.get_ram()).level
+        plan = (self.drill or {}).get(level)
+        if not plan or not plan.get("starts") or self.np_random.random() >= plan.get("share", 0):
+            return frame
+        pool = plan["starts"]
+        if plan.get("closer") and self.np_random.random() < plan.get("closer_share", 0):
+            pool = plan["closer"]
+        before, x, state = pool[self.np_random.integers(len(pool))]
+        self.retro_env.em.set_state(state)
+        frame, *_ = self.retro_env.step(np.zeros(len(self.buttons), np.int8))
+        self.practice_spot = max(1, int(x))  # counted apart from full runs, like practice
+        self.drill_step = float(before)
+        return frame
 
     def _maybe_start_at_lesson(self, frame):
         """Start where one of David's lessons on this level began, now and then: what he showed
