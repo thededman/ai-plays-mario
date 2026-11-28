@@ -58,3 +58,39 @@ def test_warp_to_another_world_counts_as_a_clear_not_a_step_back():
     w = RewardWeights()
     out = score_step(st(3000, level=(1, 2)), st(40, level=(4, 1)), w, "1-2")
     assert out.reason == "flag" and out.reward > 0
+
+
+def test_held_tracker_counts_how_long_a_is_held():
+    from mario.preprocess import ACTIONS, HeldTracker
+
+    jump_right = ACTIONS.index(frozenset({"RIGHT", "A"}))
+    right = ACTIONS.index(frozenset({"RIGHT"}))
+    h = HeldTracker()
+    assert h.features()[-1] == 0 and h.features()[0] == 1  # nothing held yet
+    for _ in range(3):
+        h.after(jump_right)
+    f = h.features()
+    assert f[jump_right] == 1 and f.sum() == 1 + f[-1]
+    assert f[-1] == 12 / 32  # three moves of 4 frames
+    for _ in range(20):
+        h.after(jump_right)
+    assert h.features()[-1] == 1.0  # capped: a full jump
+    h.after(right)
+    assert h.features()[-1] == 0  # let go
+
+
+def test_old_checkpoint_is_set_aside_not_loaded(tmp_path):
+    import torch
+
+    from mario.train import Trainer
+
+    run = tmp_path / "Level1-1"
+    run.mkdir()
+    torch.save({"model": {}, "optimizer": {}, "progress": {"generation": 105}}, run / "latest.pt")  # a v1 file
+    t = Trainer(run_dir=run)
+    assert t.progress.generation == 0
+    assert (run / "latest.v1.pt").exists() and not (run / "latest.pt").exists()
+    assert "starts again" in t.progress.message
+    t.progress.generation = 3
+    t.save()
+    assert Trainer(run_dir=run).progress.generation == 3  # a v2 file loads

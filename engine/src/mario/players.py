@@ -13,7 +13,7 @@ import threading
 
 import numpy as np
 
-from .preprocess import ACTIONS, FRAME_SKIP, FrameStack
+from .preprocess import ACTIONS, FRAME_SKIP, FrameStack, HeldTracker
 from .ram import MarioState
 
 NES_BUTTONS = ("A", "B", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT")
@@ -94,6 +94,7 @@ class PolicyPlayer:
         self.ready = False  # no weights until training has run once (or a checkpoint loads)
         self.generation = 0
         self.stack = FrameStack()
+        self.held = HeldTracker()
         self._lock = threading.Lock()
         self._frame_count = 0
         self._held: frozenset[str] = frozenset()
@@ -107,6 +108,7 @@ class PolicyPlayer:
 
     def reset(self, frame: np.ndarray) -> None:
         self.stack.reset(frame)
+        self.held.reset()
         self._frame_count = 0
         self._held = frozenset()
 
@@ -114,10 +116,12 @@ class PolicyPlayer:
         if frame is None:
             return self._held
         if self._frame_count % FRAME_SKIP == 0:
-            obs = self.stack.push(frame)
+            if self._frame_count:
+                self.held.after(self.last_action)  # the move just finished its 4 frames
+            frames = self.stack.push(frame)
             torch = self._torch
             with self._lock, torch.no_grad():
-                logits, _ = self.model(torch.as_tensor(obs).unsqueeze(0))
+                logits, _ = self.model(torch.as_tensor(frames).unsqueeze(0), torch.as_tensor(self.held.features()).unsqueeze(0))
                 action = int(torch.distributions.Categorical(logits=logits).sample())
             self.last_action = action
             self._held = ACTIONS[action]

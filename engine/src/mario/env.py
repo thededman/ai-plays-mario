@@ -14,7 +14,7 @@ import gymnasium as gym
 import numpy as np
 
 from . import replay, romcheck
-from .preprocess import ACTIONS, FRAME_SKIP, SIZE, STACK, FrameStack, button_array
+from .preprocess import ACTIONS, FRAME_SKIP, HELD_SIZE, SIZE, STACK, FrameStack, HeldTracker, button_array
 from .ram import read_state
 from .reward import RewardWeights, score_step
 
@@ -35,8 +35,14 @@ class MarioEnv(gym.Env):
         self.recorder = replay.Recorder()
         self.weights = weights or RewardWeights()
         self.stack = FrameStack()
+        self.held = HeldTracker()
         self.action_space = gym.spaces.Discrete(len(ACTIONS))
-        self.observation_space = gym.spaces.Box(0, 255, (STACK, SIZE, SIZE), np.uint8)
+        self.observation_space = gym.spaces.Dict(
+            {
+                "frames": gym.spaces.Box(0, 255, (STACK, SIZE, SIZE), np.uint8),
+                "held": gym.spaces.Box(0.0, 1.0, (HELD_SIZE,), np.float32),
+            }
+        )
         self._reset_counters()
 
     def _reset_counters(self):
@@ -72,7 +78,8 @@ class MarioEnv(gym.Env):
         self.recorder.clear()
         self.state = read_state(self.retro_env.get_ram())
         self.start_level = self.state.level
-        return self.stack.reset(frame), {}
+        self.held.reset()
+        return {"frames": self.stack.reset(frame), "held": self.held.features()}, {}
 
     def step(self, action: int):
         buttons = ACTIONS[int(action)]
@@ -88,6 +95,7 @@ class MarioEnv(gym.Env):
             if out.done or terminated or truncated:
                 done, reason = True, out.reason or "death"
                 break
+        self.held.after(int(action))
         self.steps += 1
         self.total_reward += reward
         x = self.state.x
@@ -124,7 +132,8 @@ class MarioEnv(gym.Env):
                 "reason": reason,
                 "replay": rid,
             }
-        return self.stack.push(frame), reward, done, truncated, info
+        obs = {"frames": self.stack.push(frame), "held": self.held.features()}
+        return obs, reward, done, truncated, info
 
     def close(self):
         if self.retro_env is not None:

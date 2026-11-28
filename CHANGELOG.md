@@ -6,6 +6,21 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-11-27
+
+### Changed
+- **The AI now feels its own hands** (#5). Besides the last 4 pictures, the network sees
+  which move it made last and how long it has been holding jump. It can now learn "keep
+  holding A to go higher" and "let go of A to jump again", which pictures alone can't show.
+  In a 6-minute test it reached the 1-1 flag 52 times (2 for the old network in the same
+  time), and its average distance rose from ~790 to ~1,730.
+- Because the network has a new shape, training starts a new run. The old checkpoint is
+  kept beside it as `latest.v1.pt`, and the viewer says so.
+
+### Added
+- `MARIO_RUNS_DIR` puts everything training writes in another folder, so test runs stay
+  apart from the real one.
+
 ## [0.4.0] — 2026-11-27
 
 ### Changed
