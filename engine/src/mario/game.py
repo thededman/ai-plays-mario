@@ -24,10 +24,12 @@ from . import lessons, replay, romcheck
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
 from . import ram as ram_map
 from .ram import MarioState, read_state
-from .reward import is_warp
+from .reward import ROUTE, is_warp
 
 FPS = 60
 STUCK_FRAMES = 600  # watch mode: restart an attempt after 10 s without getting farther
+# (never during a level's ending: from 1-1's flag to 1-2 takes 13.5 s, 10.8 s of it with no new
+# ground, and counting that as stuck sent fast clears back to the start of 1-1)
 SPEEDS = (1, 2, 4, 8)
 
 
@@ -71,6 +73,10 @@ class Game:
         self._since_best = 0
         self._start_level: str | None = None
         self._on_flag = False
+        self._level_done = False  # the flag (or the axe) was reached: the ending plays out
+        # Set by the server: () -> (level being learned, levels unlocked). The screen shows the
+        # level training is learning, not ones it has mastered or ones off the route.
+        self.focus = None
         self._episode_start_level: str | None = None
         self.recorder = replay.Recorder()  # every frame of the attempt on screen
         self._players_used: set[str] = set()
@@ -220,19 +226,28 @@ class Game:
                 loaded_state = name
             return env.reset()
 
+        def have(name: str) -> bool:
+            return (romcheck.game_dir(self.cartridge.cartridge) / f"{name}.state").exists()
+
         def reset():
-            # A recording starts from its own start point; everything else from the run's (1-1).
+            # A recording starts from its own start point; RESET and the first start go to the
+            # start of the level training is learning.
             if self.mode == "replay" and self.replaying:
                 return load(self.replaying.rec["state"])
-            self.episode_state = self.start_state
-            return load(self.start_state)
+            focus = self._focus_level()
+            name = romcheck.state_name(focus) if focus else self.start_state
+            self.episode_state = name if have(name) else self.start_state
+            return load(self.episode_state)
 
         def restart_level():
-            """Back to the start of the level Mario is on (after a death, or a game over), so
-            the AI keeps working on the level it reached, not 1-1 again."""
+            """After a death, getting stuck or a game over: the start of the level Mario is on,
+            or, for the AI, the level being learned if Mario is on one already mastered or off
+            the route (see restart_target)."""
             level = self.state.level if self.state else None
+            if self.mode == "watch":
+                level = self.restart_target(level)
             name = romcheck.state_name(level) if level else self.start_state
-            if not (romcheck.game_dir(self.cartridge.cartridge) / f"{name}.state").exists():
+            if not have(name):
                 name = self.start_state
             self.episode_state = name
             return load(name)
@@ -297,6 +312,7 @@ class Game:
         self._since_best = 0
         self._start_level = None
         self._on_flag = False
+        self._level_done = False
         self._episode_start_level = None
         self.recorder.clear()
         self._players_used = set()
@@ -418,6 +434,20 @@ class Game:
         if player != "human":  # the AI clears levels all the time now: keep its best, not all
             replay.prune(self.episode_state, source="screen")
 
+    def _focus_level(self) -> str | None:
+        f = self.focus() if self.focus else None
+        return f[0] if f else None
+
+    def restart_target(self, level: str | None) -> str | None:
+        """Where the AI starts again: the level it's on if that's the one being learned or one
+        ahead of it on the route (a warp got it there), else the level being learned."""
+        frontier = self._focus_level()
+        if not frontier or not level:
+            return level
+        if level in ROUTE and frontier in ROUTE and ROUTE.index(level) >= ROUTE.index(frontier):
+            return level
+        return frontier
+
     def _track(self) -> bool:
         """Record progress and deaths. True when the AI's attempt should restart."""
         st = self.state
@@ -429,11 +459,12 @@ class Game:
         if self._episode_start_level is None:
             self._episode_start_level = level
         watching = self.mode == "watch"
-        if st.on_flagpole:
+        if st.on_flagpole or st.victory:
             if not self._on_flag:
                 self.stats.clears += 1
                 self._on_flag = True
                 self._record_flag(st)
+            self._level_done = True
             return False
         self._on_flag = False
         if level != self._start_level:
@@ -443,13 +474,14 @@ class Game:
             # with the AI or with David, and a death from now on restarts this level.
             self._start_level, self._attempt_best, self._since_best = level, 0, 0
             self._was_dying = False
+            self._level_done = False
             if not (romcheck.game_dir(self.cartridge.cartridge) / f"{romcheck.state_name(level)}.state").exists():
                 self._capture_pending = level
         if st.x > self._attempt_best:
             self._attempt_best, self._since_best = st.x, 0
         else:
             self._since_best += 1
-            if watching and self._since_best >= STUCK_FRAMES:
+            if watching and not self._level_done and self._since_best >= STUCK_FRAMES:
                 return True
         if st.x > self.stats.best_x.get(level, 0):
             self.stats.best_x[level] = st.x
