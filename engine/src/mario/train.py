@@ -24,6 +24,7 @@ import numpy as np
 import torch
 
 from . import replay, romcheck
+from .practice import PracticePlan
 from .agent import MODEL_VERSION, ActorCritic, pick_device
 from .env import make_env
 from .store import RUNS_DIR, Store
@@ -43,6 +44,8 @@ class PPOConfig:
     value_coef: float = 0.5
     max_grad_norm: float = 0.5
     checkpoint_every: int = 5  # generations
+    practice_share: float = 0.5  # share of attempts started just before a hard spot
+    practice_every: int = 10  # generations between choosing the hard spots again
 
 
 @dataclass
@@ -56,14 +59,15 @@ class Progress:
     generation: int = 0
     steps: int = 0  # decisions taken across all workers, all time
     steps_per_sec: float = 0.0
-    episodes: int = 0
-    clears: int = 0  # attempts that reached the flag
+    episodes: int = 0  # full runs from the level's start (practice attempts are counted apart)
+    clears: int = 0  # full runs that reached the flag
     recordings: int = 0  # flag runs recorded this session (the best are kept in runs/replays)
     best_distance: int = 0
     avg_distance: float = 0.0  # over the last 100 attempts
     # one point per generation: [generation, average distance, best distance this gen, clear %]
     history: list = field(default_factory=list)
-    death_x: list = field(default_factory=list)  # where recent training attempts died
+    death_x: list = field(default_factory=list)  # where recent full runs died
+    practice: dict = field(default_factory=dict)  # hard spots being practised and their pass rates
 
 
 class Trainer:
@@ -77,6 +81,7 @@ class Trainer:
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.cfg.lr, eps=1e-5)
         self.on_weights = None  # callback(state_dict on CPU) after each generation
         self._recent = deque(maxlen=100)
+        self.plan = PracticePlan(share=self.cfg.practice_share)
         self._deaths = deque(maxlen=200)
         self._go = threading.Event()  # set while training should run
         self._stop = threading.Event()
@@ -160,6 +165,7 @@ class Trainer:
         p = self.progress
         p.status, p.running, p.message = "starting", True, f"Starting {self.cfg.n_envs} emulators..."
         store = Store()
+        self.plan.full_run_deaths.extend(store.recent_full_run_deaths(self.state))  # practice can start at once
         envs = None
         try:
             envs = gym.vector.AsyncVectorEnv(
@@ -177,6 +183,9 @@ class Trainer:
                     continue
                 p.status, p.message = "training", ""
                 envs.set_attr("generation", p.generation + 1)
+                if p.generation % self.cfg.practice_every == 0:
+                    self.plan.refresh()
+                    envs.set_attr("practice", self.plan.for_workers())
                 t0 = time.perf_counter()
                 obs, episodes = self._generation(envs, obs)
                 dt = time.perf_counter() - t0
@@ -207,6 +216,9 @@ class Trainer:
         p.steps += self.cfg.n_envs * self.cfg.n_steps
         p.steps_per_sec = round(sps, 1)
         for e in episodes:
+            self.plan.note(e)
+            if e.get("practice"):
+                continue  # practice attempts don't start at the level's start: kept apart
             p.episodes += 1
             self._recent.append(e["distance"])
             p.best_distance = max(p.best_distance, e["distance"])
@@ -217,11 +229,13 @@ class Trainer:
             if e["reason"] == "death":
                 self._deaths.append(e["end_x"])
         p.avg_distance = round(float(np.mean(self._recent)), 1) if self._recent else 0.0
-        gen_best = max((e["distance"] for e in episodes), default=0)
-        clear_pct = round(100 * sum(e["reason"] == "flag" for e in episodes) / len(episodes), 1) if episodes else 0
+        full = [e for e in episodes if not e.get("practice")]
+        gen_best = max((e["distance"] for e in full), default=0)
+        clear_pct = round(100 * sum(e["reason"] == "flag" for e in full) / len(full), 1) if full else 0
         p.history.append([p.generation, p.avg_distance, gen_best, clear_pct])
         p.history = p.history[-2000:]
         p.death_x = list(self._deaths)
+        p.practice = self.plan.snapshot()
 
     def _generation(self, envs, obs):
         """Play N_STEPS in every worker, then one PPO update. Returns (next obs, finished attempts)."""
@@ -334,6 +348,10 @@ def main() -> None:
                 f"attempts {s.episodes:6d}  avg {s.avg_distance:7.1f}  best {s.best_distance:5d}  clears {s.clears}",
                 flush=True,
             )
+            pr = s.practice or {}
+            if pr.get("spots"):
+                spots = "  ".join(f"x{sp['x']}:{sp['pass_rate']}%" for sp in pr["spots"])
+                print(f"           practice {pr['attempts']:6d} attempts   {spots}", flush=True)
     finally:
         trainer.stop()
 

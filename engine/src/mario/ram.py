@@ -16,7 +16,7 @@ OPER_TASK = 0x0772  # 3 once a level is running
 LIVES = 0x075A
 COINS = 0x075E
 PLAYER_STATE = 0x000E  # 0x06 dying, 0x0B dying (after hit), 0x08 normal play
-PLAYER_FLOAT = 0x001D  # 0x03 sliding down the flagpole
+PLAYER_FLOAT = 0x001D  # 0x00 on the ground, 0x01 jumping, 0x02 falling, 0x03 sliding down the flagpole
 PAGE = 0x006D  # which 256-pixel screen Mario is on
 X_ON_PAGE = 0x0086
 Y_VIEWPORT = 0x00B5  # > 1 means Mario is below the bottom of the screen (a pit)
@@ -50,6 +50,7 @@ class MarioState:
     dying: bool
     in_pit: bool
     on_flagpole: bool
+    on_ground: bool = False
 
     @property
     def level(self) -> str:
@@ -75,4 +76,5 @@ def read_state(ram) -> MarioState:
         dying=int(ram[PLAYER_STATE]) in STATE_DYING,
         in_pit=int(ram[Y_VIEWPORT]) > 1,
         on_flagpole=int(ram[PLAYER_FLOAT]) == FLOAT_FLAGPOLE,
+        on_ground=int(ram[PLAYER_FLOAT]) == 0,
     )

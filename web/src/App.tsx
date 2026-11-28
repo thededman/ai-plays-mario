@@ -158,7 +158,9 @@ function TrainingPanel({ training: t }: { training?: Training }) {
         {t?.message && t.status !== 'training'
           ? t.message
           : t
-            ? `${t.workers} EMULATORS · ${t.device.toUpperCase()} · ${fmt(t.steps)} MOVES IN ALL`
+            ? `${t.workers} EMULATORS · ${t.device.toUpperCase()} · ${fmt(t.steps)} MOVES${
+                t.practice?.spots?.length ? ` · ${fmt(t.practice.attempts ?? 0)} PRACTICE TRIES` : ''
+              }`
             : ''}
       </p>
     </div>
@@ -247,6 +249,7 @@ function RouteStrip({ status }: { status: Status | null }) {
   const fromTraining = !!training?.death_x.length && level === '1-1'
   const deaths = fromTraining ? training!.death_x : (status?.death_x ?? [])
   const bestHere = Math.max((level && best[level]) || 0, fromTraining ? training!.best_distance : 0)
+  const spots = level === '1-1' ? (training?.practice?.spots ?? []) : []
   return (
     <div className="panel route">
       <h2>WARP ROUTE</h2>
@@ -265,6 +268,9 @@ function RouteStrip({ status }: { status: Status | null }) {
         {deaths.map((d, i) => (
           <span key={i} className="death" style={{ left: pct(d, length) }} />
         ))}
+        {spots.map((sp) => (
+          <span key={sp.x} className="spot" style={{ left: pct(sp.x, length) }} title={`Hard spot x≈${sp.x}`} />
+        ))}
         <span className="flag">⚑</span>
       </div>
       <div className="legend">
@@ -277,7 +283,22 @@ function RouteStrip({ status }: { status: Status | null }) {
         <span>
           <i className="sw death" /> {fromTraining ? 'WHERE TRAINING DIES' : 'DEATHS'}
         </span>
+        <span>
+          <i className="sw spot" /> PRACTISED
+        </span>
       </div>
+      {spots.length > 0 && (
+        <p className="practice-line" aria-label="Hard spots being practised and how often each is passed">
+          <span className="lbl">PRACTICE</span>
+          {[...spots]
+            .sort((a, b) => a.x - b.x)
+            .map((sp) => (
+              <span key={sp.x} className={`spot-chip ${(sp.pass_rate ?? 0) >= 90 ? 'good' : ''}`}>
+                ▼{sp.x} {sp.pass_rate === null ? '…' : `${Math.round(sp.pass_rate)}%`}
+              </span>
+            ))}
+        </p>
+      )}
     </div>
   )
 }
