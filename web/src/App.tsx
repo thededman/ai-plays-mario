@@ -4,6 +4,7 @@ import { useLive, type Recording, type Status, type Training } from './live'
 import { GameSound } from './sound'
 import { JUMP_RUN_LABELS, loadLayout, saveLayout, type PadLayout } from './padmap'
 import { levelLength, ROUTE } from './route'
+import { PadView } from './Pad'
 import { Static } from './Static'
 
 const SPEEDS = [1, 2, 4, 8]
@@ -376,13 +377,7 @@ function PadPanel({
         </button>
       </h2>
       <p className={pad ? 'ok' : 'dim'}>{pad ?? 'NO PAD: PRESS A BUTTON ON IT'}</p>
-      <div className="buttons-held">
-        {['LEFT', 'RIGHT', 'UP', 'DOWN', 'B', 'A', 'SELECT', 'START'].map((b) => (
-          <span key={b} className={held.includes(b) ? 'down' : ''}>
-            {b === 'LEFT' ? '◀' : b === 'RIGHT' ? '▶' : b === 'UP' ? '▲' : b === 'DOWN' ? '▼' : b.slice(0, 3)}
-          </span>
-        ))}
-      </div>
+      <PadView fallback={held} />
       <p className="hint">
         {takeover ? 'Y / T: HAND BACK TO THE AI' : 'Y / T: TAKE OVER · VIEW+Y / L: TEACH'}
         <br />

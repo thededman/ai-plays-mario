@@ -1,6 +1,6 @@
 // The live link to the engine: PNG frames and status messages in, controls out.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 export type MarioState = {
   world: number
@@ -120,11 +120,30 @@ export type Recording = {
   video_status: 'none' | 'making' | 'ready' | 'error'
 }
 
+// The buttons the game is getting (whoever presses them), sent when they change: up to 30 times
+// a second, so it is kept out of React state and read by the pad panel alone.
+export type PadInput = {
+  type: 'input'
+  player: string // network, random, human, replay
+  held: string[] // LEFT RIGHT UP DOWN B A SELECT START, in that order
+  frame: number // frames into the attempt on screen
+  log: { frame: number; held: string[]; x: number }[] // the latest changes, oldest first
+}
+
+let padInput: PadInput | null = null
+const padListeners = new Set<() => void>()
+const subscribePad = (fn: () => void) => {
+  padListeners.add(fn)
+  return () => padListeners.delete(fn)
+}
+export const usePadInput = () => useSyncExternalStore(subscribePad, () => padInput)
+
 export type Control =
   | { type: 'buttons'; buttons: string[] }
   | { type: 'mode'; mode: 'watch' | 'takeover' | 'teach' }
   | { type: 'lesson'; action: 'discard_last' }
   | { type: 'sound'; on: boolean }
+  | { type: 'pad'; on: boolean }
   | { type: 'coach'; action: 'ask' }
   | { type: 'speed'; value: number }
   | { type: 'reset' }
@@ -150,10 +169,17 @@ export function useLive(onFrame: (frame: ImageBitmap) => void, onSound?: (pcm: I
       const sock = new WebSocket(`${proto}://${location.host}/ws/live`)
       sock.binaryType = 'arraybuffer'
       ws.current = sock
-      sock.onopen = () => setConnected(true)
+      sock.onopen = () => {
+        setConnected(true)
+        sock.send(JSON.stringify({ type: 'pad', on: true })) // ask for the pad's changes too
+      }
       sock.onmessage = async (ev) => {
         if (typeof ev.data === 'string') {
-          setStatus(JSON.parse(ev.data))
+          const msg = JSON.parse(ev.data)
+          if (msg.type === 'input') {
+            padInput = msg
+            padListeners.forEach((fn) => fn())
+          } else setStatus(msg)
           return
         }
         const buf = ev.data as ArrayBuffer

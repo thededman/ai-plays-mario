@@ -288,27 +288,114 @@ button {
   line-height: 1.3;
 }
 
-.buttons-held {
+/* the pad as the game sees it (whoever is playing) */
+.pad-view {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
-  margin-top: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); /* the stream drops below when narrow */
+  gap: 6px 12px;
+  align-items: start;
+  margin-top: 8px;
 }
 
-.buttons-held span {
-  text-align: center;
-  padding: 4px 0;
+.pad-svg {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  height: auto;
+}
+
+.pad-svg .body {
+  fill: var(--bezel);
+  stroke: var(--cabinet-edge);
+  stroke-width: 2;
+}
+
+.pad-svg .key {
+  fill: #2b2834;
+  stroke: #0005;
+  stroke-width: 1;
+}
+
+.pad-svg .btn {
+  fill: #4a2027;
+}
+
+.pad-svg .key.lit {
+  fill: var(--phosphor);
+  filter: drop-shadow(0 0 3px rgb(77 255 166 / 0.8));
+}
+
+.pad-svg .btn.lit,
+.pad-svg .pill.lit {
+  fill: var(--red);
+  filter: drop-shadow(0 0 3px rgb(255 77 94 / 0.8));
+}
+
+.pad-svg text {
+  font-family: var(--pixel);
+  font-size: 5.5px;
+  fill: var(--ink-dim);
+  text-anchor: middle;
+}
+
+.pad-svg text.does {
+  fill: var(--amber-dim);
+}
+
+.pad .holding {
+  margin-top: 4px;
+  font-size: 19px;
+  color: var(--phosphor);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pad .holding .who {
   font-family: var(--pixel);
   font-size: 8px;
-  color: var(--ink-dim);
-  background: var(--bezel);
-  border: 2px solid var(--cabinet-edge);
-}
-
-.buttons-held span.down {
   color: var(--void);
   background: var(--amber);
-  border-color: var(--amber);
+  padding: 2px 4px;
+  margin-right: 4px;
+  vertical-align: 2px;
+}
+
+.frame-stream {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1.15;
+  color: var(--ink-dim);
+}
+
+.frame-stream li {
+  display: grid;
+  grid-template-columns: 4.2em minmax(4.5em, 1fr) 3.6em 2.4em;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.frame-stream li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.frame-stream .b {
+  color: var(--ink);
+}
+
+.frame-stream .d {
+  text-align: right;
+}
+
+.frame-stream li.now {
+  color: var(--phosphor);
+}
+
+.frame-stream li.now .b {
+  color: var(--phosphor);
 }
 
 /* --- route ------------------------------------------------------------------------ */

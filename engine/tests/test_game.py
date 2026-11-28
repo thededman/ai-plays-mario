@@ -171,3 +171,33 @@ def test_the_ai_restarts_at_the_level_being_learned():
     assert g.restart_target("4-1") == "4-1"  # ahead of training (a warp): stay and watch
     g.focus = None
     assert g.restart_target("1-1") == "1-1"
+
+
+def test_pad_changes_are_logged_for_the_viewer():
+    g = Game()
+    g.state = st(40)
+    for held in ({"RIGHT"}, {"RIGHT"}, {"RIGHT", "B", "A"}, {"A", "B", "RIGHT"}, set()):
+        g._note_input(frozenset(held), "network")
+    v = g.input_snapshot()
+    assert v["type"] == "input" and v["player"] == "network" and v["frame"] == 5
+    assert [e["frame"] for e in v["log"]] == [1, 3, 5]  # changes only
+    assert v["log"][1]["held"] == ["RIGHT", "B", "A"]  # the viewer's order
+    assert v["held"] == [] and g.input_seq == 3
+
+
+def test_pad_log_keeps_the_latest_changes():
+    g = Game()
+    for i in range(game_mod.INPUT_LOG + 5):
+        g._note_input(frozenset({"A"} if i % 2 else set()), "human")
+    log = g.input_snapshot()["log"]
+    assert len(log) == game_mod.INPUT_LOG and log[-1]["frame"] == game_mod.INPUT_LOG + 5
+
+
+def test_pad_frames_count_from_each_attempt():
+    g = Game()
+    g.cartridge = romcheck.RomStatus(True, "", romcheck.COMBO)
+    g._note_input(frozenset({"RIGHT"}), "network")
+    g._new_episode(frame=__import__("numpy").zeros((224, 240, 3), "uint8"))
+    assert g.input_snapshot()["log"] == [] and g.frame_no == 0
+    g._note_input(frozenset({"RIGHT"}), "network")  # held across the restart: still logged as the first change
+    assert [e["frame"] for e in g.input_snapshot()["log"]] == [1]
