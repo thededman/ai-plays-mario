@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useController } from './controller'
-import { useLive, type Status, type Training } from './live'
+import { useLive, type Recording, type Status, type Training } from './live'
 import { levelLength, ROUTE } from './route'
 
 const SPEEDS = [1, 2, 4, 8]
@@ -60,6 +60,7 @@ export default function App() {
           <ControlDeck status={status} send={send} toggle={toggle} />
           <RouteStrip status={status} />
           <LearningChart training={status?.training} />
+          <HallOfFame status={status} send={send} />
         </section>
 
         <aside className="side">
@@ -95,6 +96,11 @@ function ScreenOverlay({ status, connected }: { status: Status | null; connected
 
 function playerLabel(status: Status | null) {
   if (!status) return ''
+  if (status.mode === 'replay' && status.replay) {
+    const r = status.replay
+    const who = r.player === 'human' ? 'YOUR RUN' : r.generation ? `GEN ${r.generation}` : 'AI RUN'
+    return `▶ REPLAY · ${who} · ${Math.round(r.progress * 100)}%`
+  }
   if (status.mode === 'takeover') return '● YOU HAVE CONTROL'
   if (status.player === 'network') return `● AI PLAYING · GEN ${status.generation_playing ?? 0}`
   return '● AI PLAYING · UNTRAINED'
@@ -274,7 +280,10 @@ function ControlDeck({
       >
         {training ? 'PAUSE TRAINING' : 'TRAIN'}
       </button>
-      <button className={`arcade ${!takeover ? 'pressed' : ''}`} onClick={() => takeover && toggle()}>
+      <button
+        className={`arcade ${status?.mode === 'watch' ? 'pressed' : ''}`}
+        onClick={() => status?.mode !== 'watch' && send({ type: 'mode', mode: 'watch' })}
+      >
         WATCH AI
       </button>
       <button className={`arcade red ${takeover ? 'pressed' : ''}`} onClick={() => !takeover && toggle()}>
@@ -335,6 +344,71 @@ function LearningChart({ training: t }: { training?: Training }) {
           <i className="sw flagsw" /> FLAGPOLE
         </span>
       </div>
+    </div>
+  )
+}
+
+function HallOfFame({ status, send }: { status: Status | null; send: ReturnType<typeof useLive>['send'] }) {
+  const [recs, setRecs] = useState<Recording[]>([])
+  const refresh = useCallback(async () => {
+    try {
+      const r = await fetch('/api/replays')
+      if (r.ok) setRecs(await r.json())
+    } catch {
+      // engine not up yet; the next refresh tries again
+    }
+  }, [])
+  const making = recs.some((r) => r.video_status === 'making')
+  const marker = `${status?.last_recording ?? ''}|${status?.training.recordings ?? 0}`
+  useEffect(() => {
+    const first = window.setTimeout(refresh, 0)
+    const t = window.setInterval(refresh, making ? 1500 : 8000)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(t)
+    }
+  }, [refresh, marker, making])
+
+  const makeVideo = async (id: string) => {
+    await fetch(`/api/replays/${id}/video`, { method: 'POST' })
+    void refresh()
+  }
+  const playing = status?.replay?.id
+  const shown = recs.slice(0, 8)
+  return (
+    <div className="panel fame">
+      <h2>
+        HALL OF FAME <span className="sub">EVERY RUN THAT REACHED A FLAG</span>
+      </h2>
+      {shown.length === 0 ? (
+        <p className="empty">NO FLAGS YET. THE FIRST ONE IS RECORDED HERE.</p>
+      ) : (
+        <ol className="runs">
+          {shown.map((r) => (
+            <li key={r.id} className={r.id === playing ? 'playing' : ''}>
+              <button className="play" onClick={() => send({ type: 'replay', id: r.id })} aria-label={`Play run ${r.id}`}>
+                ▶
+              </button>
+              <span className="who">{r.player === 'human' ? 'YOU' : r.generation ? `GEN ${r.generation}` : 'AI'}</span>
+              <span className="lvl">{r.end_level && r.end_level !== r.level ? `${r.level}→${r.end_level}` : r.level}</span>
+              <span className="time">{r.seconds.toFixed(1)}S</span>
+              <span className="src">{r.source === 'screen' ? 'ON SCREEN' : 'TRAINING'}</span>
+              <span className="when">{new Date(r.at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+              {r.video_status === 'ready' ? (
+                <a className="vid ready" href={`/api/replays/${r.id}/video`} download>
+                  ⬇ MP4
+                </a>
+              ) : r.video_status === 'making' ? (
+                <span className="vid making">MAKING…</span>
+              ) : (
+                <button className="vid" onClick={() => makeVideo(r.id)}>
+                  {r.video_status === 'error' ? 'RETRY' : 'MAKE MP4'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   )
 }

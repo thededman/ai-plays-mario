@@ -28,6 +28,7 @@ export type Training = {
   steps_per_sec: number
   episodes: number
   clears: number
+  recordings: number
   best_distance: number
   avg_distance: number
   history: [number, number, number, number][] // generation, avg distance, best this gen, clear %
@@ -39,8 +40,8 @@ export type Training = {
 export type Status = {
   type: 'status'
   cartridge: { ok: boolean; message: string }
-  mode: 'watch' | 'takeover'
-  player: 'network' | 'random' | 'human'
+  mode: 'watch' | 'takeover' | 'replay'
+  player: 'network' | 'random' | 'human' | 'replay'
   generation_playing: number | null
   speed: number
   fps: number
@@ -51,6 +52,26 @@ export type Status = {
   best_x: Record<string, number>
   death_x: number[]
   training: Training
+  replay: (Omit<Recording, 'at' | 'distance' | 'reason' | 'cartridge' | 'state' | 'frame_count' | 'video' | 'video_status'> & { progress: number }) | null
+  last_recording: string | null
+}
+
+export type Recording = {
+  id: string
+  at: number
+  cartridge: string
+  state: string
+  level: string
+  end_level: string
+  distance: number
+  reason: string
+  source: 'training' | 'screen'
+  player: string
+  generation: number | null
+  frame_count: number
+  seconds: number
+  video: boolean
+  video_status: 'none' | 'making' | 'ready' | 'error'
 }
 
 export type Control =
@@ -59,6 +80,7 @@ export type Control =
   | { type: 'speed'; value: number }
   | { type: 'reset' }
   | { type: 'train'; action: 'start' | 'pause' }
+  | { type: 'replay'; id: string }
 
 export function useLive(onFrame: (frame: ImageBitmap) => void) {
   const [status, setStatus] = useState<Status | null>(null)
