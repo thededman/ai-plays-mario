@@ -10,13 +10,15 @@ An episode ends when Mario dies, reaches the flagpole, stops making progress, or
 
 from __future__ import annotations
 
+import gzip
+
 import gymnasium as gym
 import numpy as np
 
 from . import practice, replay, romcheck
 from .preprocess import ACTIONS, FRAME_SKIP, HELD_SIZE, SIZE, STACK, FrameStack, HeldTracker, button_array
 from .ram import read_state
-from .reward import RewardWeights, score_step
+from .reward import RewardWeights, cleared, score_step
 
 STUCK_STEPS = 150  # decisions (10 s of game time) without beating the attempt's best x
 MAX_STEPS = 4000  # decisions per attempt (~4.5 min of game time)
@@ -32,8 +34,12 @@ class MarioEnv(gym.Env):
         self.buttons = None
         self.cartridge_game = None
         self.generation: int | None = None  # set by the trainer, stamped on recordings
-        self.practice: dict | None = None  # set by the trainer: {"spots": [[x, deaths]...], "share": 0.5}
-        self.waypoints: dict[int, bytes] = {}  # save points: 64-px stretch -> emulator state
+        # Set by the trainer: which route levels to start attempts on, with weights, and the
+        # hard spots to practise in each: {"1-2": {"spots": [[x, deaths]...], "share": 0.5}}.
+        self.levels: list[list] | None = None
+        self.practice: dict | None = None
+        self.waypoints: dict[tuple[str, int], bytes] = {}  # save points: (level, 64-px stretch) -> state
+        self._starts: dict[str, bytes] = {}  # each level's start point, read once
         self.practice_spot = 0  # the hard spot this attempt practises (0: a full run)
         self.start_x = 0
         self.recorder = replay.Recorder()
@@ -73,10 +79,28 @@ class MarioEnv(gym.Env):
         self.buttons = self.retro_env.buttons
         self.cartridge_game = status.cartridge.game
 
+    def _pick_start(self) -> None:
+        """Choose this attempt's level from the trainer's list (weighted), or stay on ours."""
+        if not self.levels:
+            return
+        names = [lv for lv, _ in self.levels]
+        weights = np.array([w for _, w in self.levels], dtype=np.float64)
+        level = names[self.np_random.choice(len(names), p=weights / weights.sum())]
+        name = romcheck.state_name(level)
+        if name == self.start_state:
+            return
+        if level not in self._starts:
+            path = romcheck.game_dir(romcheck.check().cartridge) / f"{name}.state"
+            with gzip.open(path, "rb") as f:
+                self._starts[level] = f.read()
+        self.retro_env.initial_state = self._starts[level]
+        self.start_state = name
+
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         if self.retro_env is None:
             self._open()
+        self._pick_start()
         frame, _ = self.retro_env.reset()
         self._reset_counters()
         self.recorder.clear()
@@ -84,8 +108,9 @@ class MarioEnv(gym.Env):
         frame = self._maybe_practise(frame)
         self.state = read_state(self.retro_env.get_ram())
         self.start_x = self.state.x
-        self._captured = {self.state.x // practice.WAYPOINT}
         self.start_level = self.state.level
+        self._start_area = self.state.area_ptr
+        self._captured = {self.state.x // practice.WAYPOINT}
         self.held.reset()
         return {"frames": self.stack.reset(frame), "held": self.held.features()}, {}
 
@@ -120,7 +145,7 @@ class MarioEnv(gym.Env):
         info = {}
         if done or truncated:
             rid = ""
-            if reason == "flag" and not self.practice_spot:  # made it: keep the run so it can be watched again
+            if cleared(reason) and not self.practice_spot:  # made it: keep the run so it can be watched again
                 rid = replay.save(
                     cartridge=self.cartridge_game,
                     state=self.start_state,
@@ -149,28 +174,32 @@ class MarioEnv(gym.Env):
     def _maybe_practise(self, frame):
         """Start this attempt before a hard spot, if the trainer asked for practice and the dice
         say so. Returns the frame to start from."""
-        plan = self.practice
+        plan = (self.practice or {}).get(read_state(self.retro_env.get_ram()).level)
         if not plan or not plan.get("spots") or self.np_random.random() >= plan.get("share", 0):
             return frame
         spots = plan["spots"]
         weights = np.array([n for _, n in spots], dtype=np.float64)
         spot_x = int(spots[self.np_random.choice(len(spots), p=weights / weights.sum())][0])
-        w = practice.pick_waypoint(self.waypoints.keys(), spot_x)
+        level = read_state(self.retro_env.get_ram()).level
+        w = practice.pick_waypoint([b for lv, b in self.waypoints if lv == level], spot_x)
         if w is None:
             return frame  # no save point there yet: a full run, which will make some
-        self.retro_env.em.set_state(self.waypoints[w])
+        self.retro_env.em.set_state(self.waypoints[(level, w)])
         frame, *_ = self.retro_env.step(np.zeros(len(self.buttons), np.int8))
         self.practice_spot = spot_x
         return frame
 
     def _capture(self, st) -> None:
-        """Keep a save point for each 64-px stretch, taken alive and on the ground. The newest
-        one wins, so save points follow wherever the network is playing now."""
+        """Keep a save point for each 64-px stretch of a level's main map, taken alive and on the
+        ground. The newest one wins, so save points follow wherever the network is playing now.
+        (Bonus rooms and a level's later maps restart x, so they are left out.)"""
         w = st.x // practice.WAYPOINT
-        if w in self._captured or st.dying or st.in_pit or not st.on_ground or st.level != self.start_level:
+        if w in self._captured or st.dying or st.in_pit or not st.on_ground:
+            return
+        if st.level != self.start_level or st.area_ptr != self._start_area:
             return
         self._captured.add(w)
-        self.waypoints[w] = self.retro_env.em.get_state()
+        self.waypoints[(st.level, w)] = self.retro_env.em.get_state()
 
     def close(self):
         if self.retro_env is not None:

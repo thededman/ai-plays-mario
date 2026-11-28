@@ -57,7 +57,7 @@ def test_death_and_flag_end_the_attempt():
 def test_warp_to_another_world_counts_as_a_clear_not_a_step_back():
     w = RewardWeights()
     out = score_step(st(3000, level=(1, 2)), st(40, level=(4, 1)), w, "1-2")
-    assert out.reason == "flag" and out.reward > 0
+    assert out.reason == "warp" and out.reward > 0
 
 
 def test_held_tracker_counts_how_long_a_is_held():
@@ -110,3 +110,20 @@ def test_only_one_engine_trains_a_run(tmp_path):
     again = b._claim()
     assert again is not None
     again.close()
+
+
+def test_route_scoring():
+    from mario.reward import cleared, route_next, warps_after
+
+    assert route_next("1-1") == "1-2" and route_next("1-2") == "4-1" and route_next("8-4") is None
+    assert warps_after("1-2") and warps_after("4-2") and not warps_after("1-1") and not warps_after("8-1")
+    w = RewardWeights()
+    # 1-1's flagpole is the route's way on
+    assert score_step(st(), st(flag=True), w, "1-1").reason == "flag"
+    # 1-2: the warp pipe to world 4 beats the flagpole (which leads off the route, to 1-3)
+    warp = score_step(st(3000, level=(1, 2)), st(40, level=(4, 1)), w, "1-2")
+    exit_ = score_step(st(3000, level=(1, 2)), st(3000, level=(1, 2), flag=True), w, "1-2")
+    off = score_step(st(3000, level=(1, 2)), st(40, level=(1, 3)), w, "1-2")
+    assert warp.reason == "warp" and exit_.reason == "exit" and off.reason == "exit"
+    assert warp.reward > exit_.reward > 0
+    assert cleared("warp") and cleared("flag") and not cleared("exit")

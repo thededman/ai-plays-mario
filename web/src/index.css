@@ -1092,3 +1092,35 @@ button {
   box-shadow: 0 2px 0 var(--amber-dim);
   z-index: 2;
 }
+
+/* --- the route: unlocked levels, clear rates, the level being learnt ---------------------- */
+
+.stops li.locked .tile {
+  opacity: 0.45;
+}
+
+.stops li.open .tile {
+  color: var(--amber);
+  border-color: var(--amber-dim);
+}
+
+.stops li.frontier .tile {
+  border-color: var(--phosphor);
+  box-shadow: 0 0 0 2px var(--phosphor-dim);
+}
+
+.stops li.here .tile {
+  color: var(--void);
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.tile small {
+  margin-left: 6px;
+  font-size: 0.85em;
+  color: var(--phosphor);
+}
+
+.stops li.here .tile small {
+  color: var(--void);
+}

@@ -29,13 +29,26 @@ export type Training = {
   episodes: number
   clears: number
   recordings: number
-  best_distance: number
-  avg_distance: number
-  history: [number, number, number, number][] // generation, avg distance, best this gen, clear %
-  death_x: number[]
-  practice: Practice
+  unlocked: string[]
+  frontier: string
+  levels: Record<string, LevelStats>
+  best_distance: number // the frontier's
+  avg_distance: number // the frontier's
+  history: [number, number, number, number][] // the frontier's: generation, avg distance, best this gen, clear %
+  death_x: Record<string, number[]>
+  practice: Record<string, Practice>
   device: string
   workers: number
+}
+
+export type LevelStats = {
+  attempts: number
+  clears: number
+  warps: number
+  exits: number
+  best: number
+  avg: number
+  clear_rate: number | null
 }
 
 export type Practice = {

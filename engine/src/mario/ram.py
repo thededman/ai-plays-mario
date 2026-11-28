@@ -11,8 +11,10 @@ from dataclasses import asdict, dataclass
 WORLD = 0x075F  # 0-based world number
 STAGE = 0x075C  # 0-based stage within the world
 AREA = 0x0760  # 0-based area (differs from STAGE in levels with a pipe intro)
+AREA_POINTER = 0x0750  # which map is loaded: changes for bonus rooms and a level's later parts
 OPER_MODE = 0x0770  # 0 title screen, 1 playing, 2 victory, 3 game over
 OPER_TASK = 0x0772  # 3 once a level is running
+PRELEVEL_TIMER = 0x07A0  # counts down on the "WORLD 1-1" screen before a level
 LIVES = 0x075A
 COINS = 0x075E
 PLAYER_STATE = 0x000E  # 0x06 dying, 0x0B dying (after hit), 0x08 normal play
@@ -51,6 +53,8 @@ class MarioState:
     in_pit: bool
     on_flagpole: bool
     on_ground: bool = False
+    victory: bool = False  # the game is won (Bowser beaten in 8-4)
+    area_ptr: int = 0
 
     @property
     def level(self) -> str:
@@ -77,4 +81,6 @@ def read_state(ram) -> MarioState:
         in_pit=int(ram[Y_VIEWPORT]) > 1,
         on_flagpole=int(ram[PLAYER_FLOAT]) == FLOAT_FLAGPOLE,
         on_ground=int(ram[PLAYER_FLOAT]) == 0,
+        victory=int(ram[OPER_MODE]) == 2,
+        area_ptr=int(ram[AREA_POINTER]),
     )

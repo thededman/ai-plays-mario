@@ -6,6 +6,30 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-11-27
+
+### Added
+- **Training moves along the warp route** (#17): 1-1, 1-2, 4-1, 4-2, 8-1, 8-2, 8-3, 8-4.
+  Once training clears the newest level (the one being learnt) in 60% of its last 100 full
+  runs, the next route level unlocks. Attempts then start mostly on the new level (60%), the
+  rest on the levels already learnt, so they aren't forgotten. 1-2 unlocked on David's run
+  at generation 1,154, with 1-1 cleared 91% of the time.
+- **Start points for every route level**, made from your cartridge at startup: the game is
+  told which level to load as it starts (1-2 and 4-2 open underground, after the pipe
+  scene).
+- **The warp pays.** Reaching the next route level by the warp zone earns the flag bonus plus
+  a warp bonus three times as big. Finishing a level off the route (1-2's flagpole leads to
+  1-3, not world 4) earns half a flag bonus and doesn't count as a clear.
+- Hard-spot practice and save points are kept per level.
+- The route panel shows each level as locked, open (with its clear rate) or being learnt
+  (green outline); hover a level for its runs, clears, best, warps and off-route exits. The
+  training panel shows the level being learnt, how often it is cleared, and warps taken.
+  The learning chart follows the level being learnt.
+
+### Changed
+- Training's headline numbers are per level; FLAGS counts clears along the route on all
+  levels.
+
 ## [0.7.0] — 2026-11-27
 
 ### Added
