@@ -95,3 +95,16 @@ def test_screen_prune_keeps_davids_runs(tmp_path):
     removed = replay.prune("Level1-1", tmp_path, source="screen")
     left = {r["id"] for r in replay.listing(tmp_path)}
     assert removed > 0 and set(mine) <= left
+
+
+def test_a_warp_on_screen_is_recorded(monkeypatch):
+    saved = []
+    monkeypatch.setattr(game_mod.replay, "save", lambda **kw: saved.append(kw) or "rid")
+    monkeypatch.setattr(game_mod.replay, "prune", lambda *a, **kw: 0)
+    g = _game_at_1_1()
+    g._start_level = "1-2"
+    g.state = st(3000, level=(1, 2))
+    g._track()
+    g.state = st(40, level=(2, 1))  # down the world-2 pipe in 1-2's warp zone
+    g._track()
+    assert len(saved) == 1 and saved[0]["reason"] == "warp" and saved[0]["end_level"] == "2-1"

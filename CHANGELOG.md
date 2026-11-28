@@ -6,6 +6,24 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.11.1] — 2026-11-27
+
+### Changed
+- **World 4 is the warp worth taking** (#25). The AI found 1-2's warp zone by itself and went
+  down the world-2 pipe (the three pipes go to worlds 4, 3 and 2). Now, from 1-2's warp zone:
+  - world 4, the route's warp: a flag plus the warp bonus (200), and it counts as clearing 1-2;
+  - worlds 2 or 3: a flag's worth (50), not a clear;
+  - the normal exit to 1-3: half a flag (25), as before.
+
+  (Costing the normal exit as much as dying was tried first. In a 12-minute test it nearly
+  stopped the exits but set 1-2 back from ~2,360 to ~800 average distance, so it was
+  dropped.)
+- The route's tooltip counts warps on the route, warps elsewhere and normal exits.
+
+### Added
+- **Warps on screen are recorded**, like flagpole finishes, so a warp can be replayed from the
+  Hall of Fame. The first warp, on Nov 27, wasn't kept, since only flagpoles were recorded.
+
 ## [0.11.0] — 2026-11-27
 
 ### Added

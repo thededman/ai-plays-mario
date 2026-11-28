@@ -125,7 +125,9 @@ def test_route_scoring():
     exit_ = score_step(st(3000, level=(1, 2)), st(3000, level=(1, 2), flag=True), w, "1-2")
     off = score_step(st(3000, level=(1, 2)), st(40, level=(1, 3)), w, "1-2")
     assert warp.reason == "warp" and exit_.reason == "exit" and off.reason == "exit"
-    assert warp.reward > exit_.reward > 0
+    world2 = score_step(st(3000, level=(1, 2)), st(40, level=(2, 1)), w, "1-2")
+    assert world2.reason == "other_warp"
+    assert warp.reward > world2.reward > exit_.reward > 0  # world 4 pays most, the wrong pipe less, the exit least
     assert cleared("warp") and cleared("flag") and not cleared("exit")
 
 
@@ -176,3 +178,10 @@ def test_new_ground_powerups_hits_and_points():
     assert score_step(big, small, w, "1-1", furthest=500).reward < -0.5  # hit and shrunk
     brick = MarioState(1, 1, 500, 0, 2, 0, 400, 50, 1, False, False, False)
     assert score_step(big, brick, w, "1-1", furthest=500).reward > 0  # a brick broken: points
+
+
+def test_warp_zone_pipes_are_told_apart_from_the_normal_way_on():
+    from mario.reward import is_warp
+
+    assert is_warp("1-2", "2-1") and is_warp("1-2", "3-1") and is_warp("4-2", "6-1")
+    assert not is_warp("1-2", "1-3") and not is_warp("1-1", "1-2")

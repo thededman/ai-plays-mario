@@ -370,6 +370,8 @@ class Trainer:
                 st["warps"] += 1
             if e["reason"] == "exit":
                 st["exits"] += 1
+            if e["reason"] == "other_warp":
+                st["other_warps"] = st.get("other_warps", 0) + 1
             if e.get("replay"):
                 p.recordings += 1
             if e["reason"] in ("death", "stuck"):

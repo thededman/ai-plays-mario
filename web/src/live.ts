@@ -47,6 +47,7 @@ export type LevelStats = {
   clears: number
   warps: number
   exits: number
+  other_warps?: number
   best: number
   avg: number
   clear_rate: number | null
