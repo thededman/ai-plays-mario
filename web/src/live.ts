@@ -67,6 +67,7 @@ export type Status = {
   generation_playing: number | null
   speed: number
   fps: number
+  audio_rate: number
   state: MarioState | null
   episodes: number
   deaths: number
@@ -101,19 +102,22 @@ export type Control =
   | { type: 'buttons'; buttons: string[] }
   | { type: 'mode'; mode: 'watch' | 'takeover' | 'teach' }
   | { type: 'lesson'; action: 'discard_last' }
+  | { type: 'sound'; on: boolean }
   | { type: 'speed'; value: number }
   | { type: 'reset' }
   | { type: 'train'; action: 'start' | 'pause' }
   | { type: 'replay'; id: string }
 
-export function useLive(onFrame: (frame: ImageBitmap) => void) {
+export function useLive(onFrame: (frame: ImageBitmap) => void, onSound?: (pcm: Int16Array) => void) {
   const [status, setStatus] = useState<Status | null>(null)
   const [connected, setConnected] = useState(false)
   const ws = useRef<WebSocket | null>(null)
   const frameCb = useRef(onFrame)
+  const soundCb = useRef(onSound)
   useEffect(() => {
     frameCb.current = onFrame
-  }, [onFrame])
+    soundCb.current = onSound
+  }, [onFrame, onSound])
 
   useEffect(() => {
     let closed = false
@@ -121,14 +125,20 @@ export function useLive(onFrame: (frame: ImageBitmap) => void) {
     const open = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws'
       const sock = new WebSocket(`${proto}://${location.host}/ws/live`)
-      sock.binaryType = 'blob'
+      sock.binaryType = 'arraybuffer'
       ws.current = sock
       sock.onopen = () => setConnected(true)
       sock.onmessage = async (ev) => {
         if (typeof ev.data === 'string') {
           setStatus(JSON.parse(ev.data))
+          return
+        }
+        const buf = ev.data as ArrayBuffer
+        if (new Uint8Array(buf, 0, 1)[0] === 0x41) {
+          // "A": the game's sound, mono 16-bit samples after the tag byte
+          soundCb.current?.(new Int16Array(buf.slice(1)))
         } else {
-          frameCb.current(await createImageBitmap(ev.data as Blob))
+          frameCb.current(await createImageBitmap(new Blob([buf], { type: 'image/png' })))
         }
       }
       sock.onclose = () => {

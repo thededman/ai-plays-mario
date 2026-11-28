@@ -6,6 +6,15 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.11.3] — 2026-11-27
+
+### Added
+- **The game's sound** (#27). A **SOUND** button plays the game's own music and effects in the
+  viewer, in time with the screen. It starts off (browsers need a click before playing sound)
+  and remembers your choice. When remembered on, it starts with your first click or key
+  press. Sound plays at 1× speed only; sped up it would just be noise, so the button says
+  SOUND AT 1X. The engine only sends sound to a viewer that has it on.
+
 ## [0.11.2] — 2026-11-27
 
 ### Added

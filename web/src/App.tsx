@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useController } from './controller'
 import { useLive, type Recording, type Status, type Training } from './live'
+import { GameSound } from './sound'
 import { levelLength, ROUTE } from './route'
 
 const SPEEDS = [1, 2, 4, 8]
@@ -21,7 +22,12 @@ export default function App() {
     setHasFrame(true)
   }, [])
 
-  const { status, connected, send } = useLive(draw)
+  const [sound] = useState(() => new GameSound())
+  const playSound = useCallback((pcm: Int16Array) => sound.push(pcm), [sound])
+  const { status, connected, send } = useLive(draw, playSound)
+  useEffect(() => {
+    if (status?.audio_rate) sound.setRate(status.audio_rate)
+  }, [status?.audio_rate, sound])
   const takeover = status?.mode === 'takeover' || status?.mode === 'teach' // David has the pad
   const toggle = useCallback(() => {
     send({ type: 'mode', mode: takeover ? 'watch' : 'takeover' })
@@ -74,7 +80,7 @@ export default function App() {
         <section className="col col-left" aria-label="Numbers and controls">
           <TrainingPanel training={status?.training} />
           <Scoreboard status={status} />
-          <ControlDeck status={status} send={send} toggle={toggle} toggleTeach={toggleTeach} />
+          <ControlDeck status={status} send={send} toggle={toggle} toggleTeach={toggleTeach} sound={sound} />
           <PadPanel padName={padName} held={held} takeover={takeover} status={status} send={send} />
         </section>
 
@@ -404,12 +410,51 @@ function ControlDeck({
   send,
   toggle,
   toggleTeach,
+  sound,
 }: {
   status: Status | null
   send: ReturnType<typeof useLive>['send']
   toggle: () => void
   toggleTeach: () => void
+  sound: GameSound
 }) {
+  // Sound: off at first (browsers need a click before playing it), remembered after that.
+  const [wantSound, setWantSound] = useState(() => localStorage.getItem('sound') === 'on')
+  const [soundPlaying, setSoundPlaying] = useState(false)
+  const connected = !!status
+  useEffect(() => {
+    send({ type: 'sound', on: wantSound && soundPlaying })
+  }, [send, wantSound, soundPlaying, connected])
+  useEffect(() => {
+    if (!wantSound || soundPlaying) return
+    // Remembered as on: start on the first click or key press anywhere.
+    const go = () => void sound.start().then(setSoundPlaying)
+    window.addEventListener('pointerdown', go, { once: true })
+    window.addEventListener('keydown', go, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', go)
+      window.removeEventListener('keydown', go)
+    }
+  }, [wantSound, soundPlaying, sound])
+  const toggleSound = async () => {
+    if (wantSound) {
+      await sound.stop()
+      setSoundPlaying(false)
+      setWantSound(false)
+      localStorage.setItem('sound', 'off')
+    } else {
+      setSoundPlaying(await sound.start())
+      setWantSound(true)
+      localStorage.setItem('sound', 'on')
+    }
+  }
+  const soundLabel = !wantSound
+    ? '🔇 SOUND'
+    : !soundPlaying
+      ? '🔈 CLICK TO HEAR'
+      : (status?.speed ?? 1) > 1
+        ? '🔈 SOUND AT 1X'
+        : '🔊 SOUND ON'
   const takeover = status?.mode === 'takeover'
   const speed = status?.speed ?? 1
   const training = status?.training.running && status.training.status !== 'paused'
@@ -434,6 +479,14 @@ function ControlDeck({
       </button>
       <button className={`arcade teach ${status?.mode === 'teach' ? 'pressed' : ''}`} onClick={toggleTeach}>
         {status?.mode === 'teach' ? 'STOP TEACHING' : 'TEACH'}
+      </button>
+      <button
+        className={`arcade sound ${wantSound ? 'on' : ''}`}
+        onClick={() => void toggleSound()}
+        aria-pressed={wantSound}
+        title="The game's sound (1x speed only)"
+      >
+        {soundLabel}
       </button>
       <button className="arcade grey" onClick={() => send({ type: 'reset' })}>
         RESET
