@@ -27,17 +27,25 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 |---|---|
 | **The live game** | The newest network plays on the CRT screen. It is swapped in after every round of training, so you see it improve as it happens. |
 | **Training** | Generation, the level it is learning, how often it clears it, average distance, flags reached, and moves per second across 8 emulators. |
-| **Warp route** | The way to the end: 1-1 › 1-2 ⇒ 4-1 › 4-2 ⇒ 8-1 › 8-2 › 8-3 › 8-4. Each level shows as locked, open with its clear rate, or being learned. The bar marks where training dies (red) and the hard spots it is practicing (▼). |
+| **Controller** | A pad that lights up with the buttons the game is getting right now, whoever is playing (the AI, you, or a replay), and what they do: **AI · RUN-JUMP RIGHT**, **DUCK / DOWN A PIPE**. Beside it, a frame stream of the latest presses: the frame, the buttons, Mario's x, and how many frames they were held. |
+| **Warp route** | The way to the end: 1-1 › 1-2 ⇒ 4-1 › 4-2 ⇒ 8-1 › 8-2 › 8-3 › 8-4. Each level shows as locked, open with its clear rate, or being learned. The bar marks where training dies (red) and the hard spots it is practicing (▼). On a warp level, **WARP DRILL** shows how far back from the warp pipe it is rehearsing and how often it makes it. |
 | **Learning chart** | Average distance per generation, with each generation's best run and the flagpole. |
 | **Coach** | Qwen's latest note in plain words, the problems it sees, what it changed (✓) or wasn't allowed to (✗), and any lesson it asks you for. **ASK** for a look now. |
 | **Hall of Fame** | Every run that reaches a flag is recorded. Press ▶ to replay it on the CRT, or **MAKE MP4** to save a video. |
+| **Claude tokens** | What Claude has spent building this project, read from the Claude Code session logs on the Mac and priced at Claude's API rates. It also shows the latest release's share and the Qwen coach's tokens, which are free. Hover for the breakdown. On a Mac without the logs, it says so. |
 | **Take over** | Press **Y** on an Xbox controller (or **T**) and play yourself. Hand back the same way. |
 | **Teach** | Press **TEACH** (or **View + Y**, or **L**) and show it how. Your play is saved as lessons; it learns to copy them, then practices from where you began. |
+| **Engine off** | The screen turns to snow, like an old TV on a dead channel, with the command to start the engine. |
 
 <p align="center">
-  <img src="docs/images/training-panels.png" alt="Training, on-screen and controller panels" width="300">
-  &nbsp;&nbsp;
-  <img src="docs/images/progress-panels.png" alt="Warp route, practice spots, learning chart, Hall of Fame and coach panels" width="300">
+  <img src="docs/images/pad-panel.png" alt="The controller panel: a pad with the D-pad's right and B lit, AI RUN RIGHT, and a frame stream of the latest presses" width="400">
+  &nbsp;
+  <img src="docs/images/route-panel.png" alt="The warp route panel: 1-1 at 93%, 1-2 being learned, the warp drill at step 7 of 13, and the practice spots" width="400">
+</p>
+<p align="center">
+  <img src="docs/images/tokens-panel.png" alt="The Claude tokens panel: 350,061,884 tokens, about $100.34 at API prices" width="400">
+  &nbsp;
+  <img src="docs/images/tv-snow.jpg" alt="The screen with the engine off: TV snow, CH 03, and the command to start the engine" width="400">
 </p>
 
 ## How it learns
@@ -55,26 +63,28 @@ flowchart LR
     Q -.->|"asks you for a lesson"| T
 ```
 
-- **It learns by trying.** It's rewarded for getting further right and for reaching the flag (most of all for taking a warp zone), and penalised for dying. Nobody tells it how to play. It uses PPO, a standard reinforcement-learning method.
+- **It learns by trying.** It's rewarded for getting further right and for reaching the flag (most of all for taking a warp zone), and penalized for dying. Nobody tells it how to play. It uses PPO, a standard reinforcement-learning method.
 - **It sees what you see**, the last four frames of the screen, plus its own hands: the move it just made, and how long it has held jump. The second part is how it learned that holding A longer makes it jump higher.
 - **It practices the hard parts.** It saves the game as it plays, notices where runs keep dying, and starts half of its attempts just before those spots.
 - **It follows the route.** When it clears a level reliably (60% of runs), the next level on the warp route unlocks. It keeps playing the earlier levels so it doesn't forget them.
-- **You can teach it.** In Teach mode, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull towards your moves while it trains, and starts some attempts exactly where your lessons began. Show it a warp once, and it gets hundreds of tries from there.
+- **You can teach it.** In Teach mode, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull toward your moves while it trains, and starts some attempts exactly where your lessons began. Show it a warp once, and it gets hundreds of tries from there.
+- **It rehearses the warps backward.** On its own it always took 1-2's nearer normal exit and never found the warp, so the warp's reward was never learned. Now, as OpenAI did for *Montezuma's Revenge* from a single demonstration, some attempts start at the end of your warp lessons, one second before the pipe. Once it warps from there half the time, the start moves a step further back, until it plays the whole stretch. The normal exit on a warp level earns nothing extra.
 - **A coach keeps an eye on it.** A local **Qwen 3.6** model (through [Ollama](https://ollama.com)) checks training every 5 minutes, or when you press ASK. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or ask you for a lesson. Every change is checked against fixed limits, and anything outside them is refused and shown.
 
 ## How far it has got
 
-*Updated Nov 27, 2026, 22:30 (generation 3,410, about two hours of training on an Apple M5 Pro).*
+*Updated Nov 28, 2026, noon (generation 7,841 on an Apple M5 Pro).*
 
 | Level | Status | Runs | Clears | Best · average | What the coach says |
 |---|---|---:|---:|---|---|
-| 1-1 | ✅ learned | 11,208 | 93% (fastest 21.6 s) | flag · x 3,090 | Mastered. |
-| 1-2 | 🟢 learning now | 5,529 | not yet | x 3,161 · x 2,926 | Stuck at the moving lifts around x 2,600, never passed: *asks David for a lesson there.* |
+| 1-1 | ✅ learned | 18,370 | 93% | flag · x 3,040 | Mastered. |
+| 1-2 | 🟢 learning now | 14,490 | 3 warps to world 4 | x 3,161 · x 2,995 | Still loses runs at x 928 and x 2,592 on the way to the warp: *practice those spots.* |
 | 4-1 → 8-4 | 🔒 unlock in turn | | | | |
 
-- **1-2's warp zone:** the AI found it by itself once, over the ceiling, and took the world-2 pipe. The route needs the **left-most pipe, to world 4**, which now pays four times as much.
-- **Taught:** 4 lessons (1.3 minutes of play). It picks the same move as David 85% of the time.
+- **1-2's warp:** whole runs from the start of 1-2 have now taken the world-4 pipe 3 times; 7,428 runs took the normal exit instead. The warp drill is at step 7 of 13: it starts 12.5 seconds before the pipe and warps 20% of the time from there. 4-1 unlocks at 60% warps.
+- **Taught:** 32 lessons (12 minutes of play). It picks the same move as David 93% of the time. 5 of the lessons end in the world-4 warp and feed the drill.
 - **Coach:** Qwen 3.6 looks at training every 5 minutes and writes its notes in the COACH panel.
+- **Built with Claude:** 353 million Claude tokens so far, over two days, about $101 at API prices. The CLAUDE TOKENS panel keeps the live count, and each release's share is at `/api/cost`.
 
 Every release is in the [changelog](CHANGELOG.md), and what's planned is in the [issues](../../issues).
 

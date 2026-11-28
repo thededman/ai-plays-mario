@@ -6,6 +6,15 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.18.1] — 2026-11-29
+
+### Changed
+- **The README shows the new panels** (#54): the controller's pad and frame stream, the
+  warp drill line, the CLAUDE TOKENS panel, and the TV snow, each with a close-up, plus a
+  fresh TV screenshot. "How it learns" explains the warp drill, and "How far it has got" is
+  brought up to generation 7,841 (1-2's first warps from whole runs, 32 lessons, and what
+  Claude has spent so far).
+
 ## [0.19.0] — 2026-11-29
 
 ### Added
