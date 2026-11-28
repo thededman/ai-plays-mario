@@ -88,7 +88,7 @@ export default function App() {
           <RouteStrip status={status} />
           <LearningChart training={status?.training} />
           <HallOfFame status={status} send={send} />
-          <CoachPanel />
+          <CoachPanel status={status} send={send} />
         </section>
       </main>
     </div>
@@ -251,24 +251,69 @@ function Scoreboard({ status }: { status: Status | null }) {
   )
 }
 
-function CoachPanel() {
-  const lines = [
-    '> COACH: QWEN3.6 35B',
-    '> JOINS SOON. IT WILL:',
-    '>  WATCH THE SCREEN,',
-    '>  EXPLAIN EACH DEATH,',
-    '>  PICK THE WARP ROUTE.',
-  ]
+function CoachPanel({ status, send }: { status: Status | null; send: ReturnType<typeof useLive>['send'] }) {
+  const c = status?.coach
+  const note = c?.notes.at(-1)
+  const ask = c?.lesson_requests.at(-1) // the engine sends only the last half hour's
+  const state = !c
+    ? 'OFFLINE'
+    : c.status === 'thinking'
+      ? 'THINKING…'
+      : c.status === 'offline' || c.status === 'error'
+        ? 'OFFLINE'
+        : c.next_in != null
+          ? `NEXT IN ${clock(c.next_in)}`
+          : 'READY'
   return (
     <div className="panel coach">
-      <h2>COACH</h2>
-      <div className="terminal">
-        {lines.map((l, i) => (
-          <div key={l}>
-            {l}
-            {i === lines.length - 1 && <span className="cursor"> _</span>}
+      <h2>
+        COACH <span className="sub">{(c?.model ?? 'QWEN').toUpperCase()}</span>
+        <button
+          className="ask"
+          onClick={() => send({ type: 'coach', action: 'ask' })}
+          disabled={c?.status === 'thinking'}
+          title="Ask Qwen to look at training now"
+        >
+          ASK
+        </button>
+        <span className={`state ${c?.status ?? ''}`}>{state}</span>
+      </h2>
+      <div className="terminal" aria-live="polite">
+        {c && (c.status === 'offline' || c.status === 'error') && <div className="warn">&gt; {c.message}</div>}
+        {ask && (
+          <div className="request">
+            ★ ASKS YOU: TEACH {ask.level} AT X {ask.x}. {ask.reason}
           </div>
-        ))}
+        )}
+        {note ? (
+          <>
+            <div className="note">&gt; {note.note}</div>
+            {note.problems.map((p, i) => (
+              <div key={`p${i}`} className="problem">
+                ▸ {p.level} x {p.x}: {p.what}
+              </div>
+            ))}
+            {note.actions
+              .filter((a) => a.type !== 'none')
+              .map((a, i) => (
+                <div key={`a${i}`} className={a.ok ? 'done' : 'refused'} title={a.reason}>
+                  {a.ok ? '✓' : '✗'} {a.result}
+                </div>
+              ))}
+            <div className="when">
+              GEN {note.generation} · {new Date(note.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {' · '}
+              {note.seconds}S TO THINK<span className="cursor"> _</span>
+            </div>
+          </>
+        ) : (
+          c?.status !== 'offline' && (
+            <div className="note">
+              &gt; THE COACH LOOKS AT TRAINING EVERY 5 MINUTES WHILE IT RUNS. PRESS ASK FOR A LOOK NOW.
+              <span className="cursor"> _</span>
+            </div>
+          )
+        )}
       </div>
     </div>
   )

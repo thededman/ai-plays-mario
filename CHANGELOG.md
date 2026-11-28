@@ -6,6 +6,31 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-11-27
+
+### Added
+- **The Qwen coach** (#31). Qwen 3.6, running locally in Ollama, looks at training every 5
+  minutes while it runs, or when you press **ASK** in the COACH panel.
+  - It sees training's numbers (each level's clear rate, best and average, how recent runs
+    ended, the hard spots and how often each is passed, your lessons, the settings) and
+    screenshots from the live screen taken just before recent deaths.
+  - It writes a short, plain-words note: what's going wrong, where, and what it's doing
+    about it.
+  - It may change training, within fixed limits only:
+    - practise a spot
+    - the share of attempts that practise (0.2–0.7)
+    - exploration (0.005–0.03)
+    - how much the newest level is played (0.4–0.85)
+    - a reward nudge (each within its own range, and at most 2× up or down at a time)
+    - **asking you for a lesson** at a spot
+  - Anything else is refused. The panel shows each change as ✓ done or ✗ refused, and a
+    lesson request stands out for half an hour. Notes are kept in `runs/coach.jsonl`.
+    Changed settings are saved with training and survive a restart.
+  - If Ollama isn't running, the panel says so and training carries on without it.
+  - Its first look at the live run, in 4 seconds: stuck in 1-2 around x 2,600 (the moving
+    lifts), never passed. It asked for a lesson there.
+- The live screen keeps a picture from just before each of the AI's deaths, for the coach.
+
 ## [0.11.3] — 2026-11-27
 
 ### Added

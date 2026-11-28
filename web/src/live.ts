@@ -78,6 +78,27 @@ export type Status = {
   replay: (Omit<Recording, 'at' | 'distance' | 'reason' | 'cartridge' | 'state' | 'frame_count' | 'video' | 'video_status'> & { progress: number }) | null
   last_recording: string | null
   teach: { recording: boolean; seconds: number; level: string | null; saved: number; last: string | null; building: string }
+  coach?: Coach
+}
+
+export type CoachNote = {
+  at: number
+  generation: number
+  asked: boolean
+  seconds: number
+  note: string
+  problems: { level: string; x: number; what: string }[]
+  actions: { type: string; result: string; ok: boolean; reason: string }[]
+}
+
+export type Coach = {
+  status: 'waiting' | 'thinking' | 'offline' | 'error'
+  message: string
+  model: string
+  last_at: number | null
+  next_in: number | null
+  notes: CoachNote[]
+  lesson_requests: { at: number; level: string; x: number; reason: string }[]
 }
 
 export type Recording = {
@@ -103,6 +124,7 @@ export type Control =
   | { type: 'mode'; mode: 'watch' | 'takeover' | 'teach' }
   | { type: 'lesson'; action: 'discard_last' }
   | { type: 'sound'; on: boolean }
+  | { type: 'coach'; action: 'ask' }
   | { type: 'speed'; value: number }
   | { type: 'reset' }
   | { type: 'train'; action: 'start' | 'pause' }
