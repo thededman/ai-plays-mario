@@ -1074,3 +1074,21 @@ button {
     font-size: 22px;
   }
 }
+
+/* --- training off ------------------------------------------------------------------- */
+
+.off-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 8px 12px;
+  text-align: center;
+  font-family: var(--pixel);
+  font-size: clamp(9px, 1vw, 13px);
+  letter-spacing: 1px;
+  color: var(--void);
+  background: var(--amber);
+  box-shadow: 0 2px 0 var(--amber-dim);
+  z-index: 2;
+}

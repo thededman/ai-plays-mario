@@ -46,9 +46,14 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        resume = None
         if start:
             game.start()
+            if trainer.wanted:
+                resume = asyncio.create_task(resume_training(game, trainer))
         yield
+        if resume:
+            resume.cancel()
         trainer.stop()
         game.stop()
 
@@ -161,6 +166,18 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     if WEB_DIST.is_dir():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="viewer")
     return app
+
+
+async def resume_training(game: Game, trainer: Trainer, wait: float = 30.0) -> bool:
+    """Training was on when the engine last stopped: turn it back on once the cartridge is in."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + wait
+    while loop.time() < end:
+        if game.cartridge.ok:
+            trainer.start(remember=False)
+            return True
+        await asyncio.sleep(0.5)
+    return False
 
 
 def handle(game: Game, trainer: Trainer, msg: dict) -> None:

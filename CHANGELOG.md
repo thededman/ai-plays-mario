@@ -6,6 +6,20 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-11-27
+
+### Added
+- **The screen says when training is off** (#14). A banner across the game screen reads
+  TRAINING IS OFF (or PAUSED, or STOPPED) · THIS NETWORK IS NOT LEARNING · PRESS TRAIN, and
+  the tag under the screen adds NOT LEARNING. A frozen network repeats the same mistakes,
+  which looked like the AI never learns.
+- **Training comes back after an engine restart** if it was on when the engine stopped.
+  TRAIN and PAUSE TRAINING are remembered (`runs/<start>/training.json`).
+- **Only one engine trains a run at a time.** A second one (another engine, or
+  `mario.train` while the viewer's engine is training) is refused with a message, instead of
+  overwriting the checkpoint as happened once on Nov 27. `mario.train` doesn't change the
+  viewer's TRAIN / PAUSE choice.
+
 ## [0.6.0] — 2026-11-27
 
 ### Added

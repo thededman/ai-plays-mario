@@ -51,6 +51,7 @@ export default function App() {
               <div className="scanlines" aria-hidden />
               <div className="vignette" aria-hidden />
               <ScreenOverlay status={status} connected={connected} />
+              <TrainingOffBanner status={status} />
             </div>
             <div className="bezel-foot">
               <span className={`led ${connected ? 'lit' : ''}`} />
@@ -117,6 +118,19 @@ function FullScreenButton() {
   )
 }
 
+function TrainingOffBanner({ status }: { status: Status | null }) {
+  // Watching a network that isn't training looks like "it never learns": say so.
+  if (!status?.cartridge.ok || status.mode !== 'watch') return null
+  const t = status.training
+  if (t.status === 'training' || t.status === 'starting') return null
+  const why = t.status === 'error' ? 'TRAINING STOPPED' : t.status === 'paused' ? 'TRAINING PAUSED' : 'TRAINING IS OFF'
+  return (
+    <div className="off-banner" role="status">
+      {why} · THIS NETWORK IS NOT LEARNING · PRESS TRAIN
+    </div>
+  )
+}
+
 function playerLabel(status: Status | null) {
   if (!status) return ''
   if (status.mode === 'replay' && status.replay) {
@@ -125,7 +139,10 @@ function playerLabel(status: Status | null) {
     return `▶ REPLAY · ${who} · ${Math.round(r.progress * 100)}%`
   }
   if (status.mode === 'takeover') return '● YOU HAVE CONTROL'
-  if (status.player === 'network') return `● AI PLAYING · GEN ${status.generation_playing ?? 0}`
+  if (status.player === 'network') {
+    const frozen = status.training.status !== 'training' && status.training.status !== 'starting'
+    return `● AI PLAYING · GEN ${status.generation_playing ?? 0}${frozen ? ' · NOT LEARNING' : ''}`
+  }
   return '● AI PLAYING · UNTRAINED'
 }
 
