@@ -317,7 +317,7 @@ function RouteStrip({ status }: { status: Status | null }) {
           <i className="sw best" /> BEST
         </span>
         <span>
-          <i className="sw death" /> {fromTraining ? 'WHERE TRAINING DIES' : 'DEATHS'}
+          <i className="sw death" /> {fromTraining ? 'WHERE TRAINING DIES OR STICKS' : 'DEATHS'}
         </span>
         <span>
           <i className="sw spot" /> PRACTISED

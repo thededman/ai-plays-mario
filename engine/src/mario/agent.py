@@ -12,10 +12,10 @@ import numpy as np
 import torch
 from torch import nn
 
-from .preprocess import ACTIONS, HELD_SIZE, SIZE, STACK
+from .preprocess import ACTIONS, HELD_SIZE, SIZE, STACK, V2_ACTIONS
 
 # Bumped whenever the network's shape changes; an older checkpoint can't be loaded into it.
-MODEL_VERSION = 2
+MODEL_VERSION = 3  # 3: twelve moves (back up, jump left, duck, climb); 2: seven moves
 
 
 def pick_device() -> torch.device:
@@ -64,3 +64,36 @@ class ActorCritic(nn.Module):
         logits, value = self(frames, held)
         dist = torch.distributions.Categorical(logits=logits)
         return dist.log_prob(actions), dist.entropy(), value
+
+
+def grow_v2(old: dict) -> dict:
+    """Turn a v2 network (7 moves) into a v3 one (12 moves) without losing what it learnt.
+
+    Everything it knew keeps its weights. Two parts change shape:
+    - its hands input (the last move, one-hot, then how long A is held) grows from 7+1 to 12+1:
+      the old columns move to their places, the new moves' columns start at zero;
+    - its move scores grow from 7 to 12: jump-left, run-left and run-jump-left start as copies of
+      LEFT and DOWN/UP as copies of NOOP, each a little less likely than the one it copies, so
+      they get tried without upsetting what already works."""
+    new = ActorCritic().state_dict()
+    out = {k: v.clone() for k, v in old.items() if k in new and v.shape == new[k].shape}
+
+    w_old = old["body.0.weight"]  # (512, 3136 + 8)
+    n_eyes = w_old.shape[1] - (V2_ACTIONS + 1)
+    w = torch.zeros_like(new["body.0.weight"])
+    w[:, :n_eyes] = w_old[:, :n_eyes]
+    w[:, n_eyes : n_eyes + V2_ACTIONS] = w_old[:, n_eyes : n_eyes + V2_ACTIONS]
+    w[:, -1] = w_old[:, -1]  # how long A is held
+    out["body.0.weight"] = w
+    out["body.0.bias"] = old["body.0.bias"].clone()
+
+    aw, ab = old["actor.weight"], old["actor.bias"]
+    w = torch.zeros_like(new["actor.weight"])
+    b = torch.zeros_like(new["actor.bias"])
+    w[:V2_ACTIONS], b[:V2_ACTIONS] = aw, ab
+    copies = {7: 6, 8: 6, 9: 6, 10: 0, 11: 0}  # new move -> the old move it starts from
+    for new_i, old_i in copies.items():
+        w[new_i] = aw[old_i]
+        b[new_i] = ab[old_i] - 1.5  # about a fifth as likely as the move it copies, to begin with
+    out["actor.weight"], out["actor.bias"] = w, b
+    return out

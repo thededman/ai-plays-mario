@@ -6,6 +6,33 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-11-27
+
+### Fixed
+- **No longer stuck in 1-2's U-shaped wall** (#22). Mario kept walking onto a brick ledge
+  inside a U of bricks (x ≈ 980) and jumping at the wall. The way on is back left, off the
+  ledge and under it. 1,104 of 1,500 runs ended there. In a 10-minute test with the changes
+  below, runs trapped there fell from 92% to 1%, runs getting past it rose from 2% to 90%,
+  and the average distance in 1-2 rose from ~970 to ~1,700. 1-1 stayed at 95%.
+
+### Added
+- **Five new moves:** jump left, run left, run-jump left, down (pipes) and up (vines), 12 in
+  all. The network was grown to fit, not restarted: it keeps everything it had learnt, and
+  the new moves start as quieter copies of LEFT and NOOP.
+- **Getting big pays.** A mushroom or flower earns a bonus, getting hit and shrinking costs,
+  and game points (bricks broken, coins, enemies, a high flagpole grab) earn a little.
+
+### Changed
+- **Only new ground pays.** Progress is rewarded for getting further right than the attempt
+  has been before on that map. Backing up to get round a wall costs nothing but time.
+- **Getting stuck costs.** An attempt with no new ground for 10 seconds ends with a penalty
+  (it used to end with none). "Stuck" now counts from new ground on the map Mario is on, so
+  bonus rooms and a level's later parts aren't mistaken for standing still.
+- **Hard-spot practice includes stuck spots**, not only deaths. The route bar's red marks now
+  show where training dies or gets stuck.
+- Training looks a little further ahead (γ 0.9 → 0.95), so backing out of a trap that pays
+  off seconds later is worth learning.
+
 ## [0.9.1] — 2026-11-27
 
 ### Changed

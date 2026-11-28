@@ -127,3 +127,52 @@ def test_route_scoring():
     assert warp.reason == "warp" and exit_.reason == "exit" and off.reason == "exit"
     assert warp.reward > exit_.reward > 0
     assert cleared("warp") and cleared("flag") and not cleared("exit")
+
+
+def test_growing_a_v2_network_keeps_what_it_learnt():
+    import torch
+
+    from mario.agent import ActorCritic, grow_v2
+    from mario.preprocess import ACTIONS, V2_ACTIONS
+
+    torch.manual_seed(0)
+    # a stand-in v2 network: seven moves, 3136 + 8 inputs to its body
+    v3 = ActorCritic()
+    old = {k: v.clone() for k, v in v3.state_dict().items()}
+    old["body.0.weight"] = torch.randn(512, 3136 + V2_ACTIONS + 1) * 0.01
+    old["actor.weight"] = torch.randn(V2_ACTIONS, 512) * 0.1
+    old["actor.bias"] = torch.randn(V2_ACTIONS)
+    grown = grow_v2(old)
+    m = ActorCritic()
+    m.load_state_dict(grown)
+    # Same picture and same hands (last move RIGHT, A held 8 frames) as the old network saw them:
+    frames = torch.randint(0, 255, (1, 4, 84, 84), dtype=torch.uint8)
+    held_old = torch.zeros(1, V2_ACTIONS + 1)
+    held_old[0, 1], held_old[0, -1] = 1, 0.25
+    held_new = torch.zeros(1, len(ACTIONS) + 1)
+    held_new[0, 1], held_new[0, -1] = 1, 0.25
+    seen = m.eyes(frames.float() / 255)
+    h_old = torch.relu(torch.cat([seen, held_old], 1) @ old["body.0.weight"].T + old["body.0.bias"])
+    logits_old = h_old @ old["actor.weight"].T + old["actor.bias"]
+    logits_new, _ = m(frames, held_new)
+    assert torch.allclose(logits_new[0, :V2_ACTIONS], logits_old[0], atol=1e-4)  # old moves unchanged
+    left, jump_left = logits_new[0, 6], logits_new[0, 7]
+    assert torch.isclose(jump_left, left - 1.5, atol=1e-4)  # new moves start as quieter copies
+
+
+def test_new_ground_powerups_hits_and_points():
+    w = RewardWeights()
+    base = st(500)
+    # backing up costs only time; coming back over old ground pays nothing until new ground
+    back = score_step(base, st(480), w, "1-1", furthest=500)
+    assert back.reward == -w.time_penalty / w.scale
+    again = score_step(st(480), st(495), w, "1-1", furthest=500)
+    assert again.reward == -w.time_penalty / w.scale
+    new = score_step(st(500), st(505), w, "1-1", furthest=500)
+    assert new.reward > 0
+    big = MarioState(1, 1, 500, 0, 2, 0, 400, 0, 1, False, False, False)
+    small = MarioState(1, 1, 500, 0, 2, 0, 400, 0, 0, False, False, False)
+    assert score_step(small, big, w, "1-1", furthest=500).reward > 2  # a mushroom
+    assert score_step(big, small, w, "1-1", furthest=500).reward < -0.5  # hit and shrunk
+    brick = MarioState(1, 1, 500, 0, 2, 0, 400, 50, 1, False, False, False)
+    assert score_step(big, brick, w, "1-1", furthest=500).reward > 0  # a brick broken: points

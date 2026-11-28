@@ -80,7 +80,7 @@ class PracticePlan:
         if spot:
             self.attempts += 1
             self.records.setdefault(spot, SpotRecord()).add(passed(spot, episode["distance"]))
-        elif episode["reason"] == "death":
+        elif episode["reason"] in ("death", "stuck"):  # stuck spots need practice as much as deaths
             self.full_run_deaths.append(episode["end_x"])
 
     def refresh(self) -> None:
