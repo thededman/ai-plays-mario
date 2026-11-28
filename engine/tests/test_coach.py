@@ -140,3 +140,23 @@ def test_only_screenshots_from_levels_being_trained_are_sent(tmp_path, monkeypat
     assert fake.asked[1] == [b"1-2", b"1-1", b"1-2"]
     shot_line = [line for line in fake.asked[0].splitlines() if line.startswith("Screenshots")][0]
     assert "1-3" not in shot_line and all(s["level"] != "1-3" for s in note["shots"])
+
+
+def test_ollama_answer_counts_its_tokens(monkeypatch):
+    import io
+    import json as _json
+
+    from mario import coach as coach_mod
+
+    class Reply(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    body = {"message": {"content": _json.dumps({"note": "ok"})}, "prompt_eval_count": 1200, "eval_count": 80}
+    monkeypatch.setattr(coach_mod.urllib.request, "urlopen", lambda req, timeout=0: Reply(_json.dumps(body).encode()))
+    client = coach_mod.Ollama()
+    assert client.ask("sys", "text", [], {}) == {"note": "ok"}
+    assert client.last_tokens == {"in": 1200, "out": 80}

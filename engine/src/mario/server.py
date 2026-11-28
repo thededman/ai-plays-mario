@@ -35,6 +35,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import lessons, replay
 from .coach import Coach
+from .cost import Tally
 from .game import Game
 from .train import Trainer
 
@@ -44,10 +45,12 @@ STATUS_EVERY = 0.2  # seconds between status messages
 INPUT_EVERY = 1 / 30  # at most this often: the pad's changes (at 8x speed they come faster than a screen can show)
 
 
-def create_app(game: Game | None = None, trainer: Trainer | None = None, start: bool = True, coach: Coach | None = None) -> FastAPI:
+def create_app(game: Game | None = None, trainer: Trainer | None = None, start: bool = True, coach: Coach | None = None,
+               tally: Tally | None = None) -> FastAPI:
     game = game or Game()
     trainer = trainer or Trainer()
     coach = coach or Coach(trainer, game)
+    tally = tally or Tally(coach_notes=coach.notes_path)  # Claude's tokens building this, at API prices
     trainer.on_weights = lambda weights: game.policy.set_weights(weights, trainer.progress.generation)
     game.focus = lambda: (trainer.progress.frontier, list(trainer.progress.unlocked))
     if trainer.progress.generation > 0:  # a checkpoint was loaded: show what it has learned
@@ -59,12 +62,14 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         if start:
             game.start()
             coach.start()
+            tally.start()
             if trainer.wanted:
                 resume = asyncio.create_task(resume_training(game, trainer))
         yield
         if resume:
             resume.cancel()
         coach.stop()
+        tally.stop()
         trainer.stop()
         game.stop()
 
@@ -87,11 +92,17 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         snap = {**game.snapshot(), "training": trainer.snapshot()}
         snap["teach"]["building"] = builder.status
         snap["coach"] = coach.snapshot()
+        snap["cost"] = {k: v for k, v in tally.summary().items() if k != "releases"}  # the panel's part
         return snap
 
     @app.get("/api/status")
     def status():
         return snapshot()
+
+    @app.get("/api/cost")
+    def cost():
+        """Claude's tokens building this project at API prices, with each release's share."""
+        return tally.summary()
 
     videos: dict[str, str] = {}  # recording id -> making, error (ready ones are on disk)
 
