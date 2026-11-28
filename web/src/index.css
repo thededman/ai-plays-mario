@@ -1365,3 +1365,39 @@ button {
   font-size: 9px;
   color: var(--ink-dim);
 }
+
+/* --- no engine: TV snow ------------------------------------------------------------------- */
+
+.crt canvas.static {
+  opacity: 1;
+  filter: blur(0.3px) contrast(1.15);
+}
+
+.overlay.snow {
+  justify-content: space-between;
+  align-items: stretch;
+  padding: 5% 6%;
+}
+
+.overlay.snow .osd {
+  align-self: flex-end;
+  font-family: var(--pixel);
+  font-size: clamp(14px, 2.4vw, 26px);
+  letter-spacing: 3px;
+  color: #7dff9a;
+  text-shadow: 0 0 6px rgb(125 255 154 / 0.7), 2px 2px 0 #000;
+}
+
+.overlay.snow .tune {
+  align-self: center;
+  font-size: 18px;
+  color: var(--ink);
+  background: rgb(5 6 7 / 0.78);
+  padding: 6px 12px;
+  border: 1px solid #2a2f36;
+}
+
+.overlay.snow .tune code {
+  font-size: 18px;
+  padding: 1px 6px;
+}
