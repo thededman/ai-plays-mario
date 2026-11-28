@@ -37,3 +37,7 @@ Mac (Apple Silicon).
 - With same-step autoreset, a finished attempt's summary arrives under
   `info["final_info"]["episode_end"]`, batched field by field (`train.finished_attempts`).
 - Switching git branches can restart Vite's dev server without its `/api` proxy; restart it.
+- David often has the engine and viewer running (and may be teaching): don't edit `web/src` in
+  his checkout mid-session (the viewer reloads). Work in a git worktree and test against a
+  separate engine (`MARIO_RUNS_DIR=<scratch>`, port 8766) and viewer
+  (`MARIO_ENGINE=http://127.0.0.1:8766 npx vite --port 5174`).

@@ -1,8 +1,8 @@
 // David's controls: an Xbox controller through the browser's Gamepad API, or the keyboard.
 //
 // Xbox pad (standard mapping)      Keyboard
-//   A ............ NES A (jump)      X or K
-//   X or B ....... NES B (run/fire)  Z or J
+//   B ............ NES A (jump)      X or K       (NES layout, the default; see padmap.ts:
+//   A or X ....... NES B (run/fire)  Z or J        the "xbox" layout puts jump on A)
 //   D-pad / stick  directions        arrows or WASD
 //   Menu ......... START             Enter
 //   View ......... SELECT            Shift
@@ -10,21 +10,10 @@
 //   View + Y ..... teach (play, saved as lessons)     L
 
 import { useEffect, useRef, useState } from 'react'
+import { padButtons, type PadLayout } from './padmap'
 
-const PAD: Record<number, string> = {
-  0: 'A',
-  1: 'B',
-  2: 'B',
-  8: 'SELECT',
-  9: 'START',
-  12: 'UP',
-  13: 'DOWN',
-  14: 'LEFT',
-  15: 'RIGHT',
-}
 const PAD_TOGGLE = 3 // Y
 const PAD_VIEW = 8 // held with Y: teach
-const DEADZONE = 0.5
 
 const KEYS: Record<string, string> = {
   ArrowUp: 'UP',
@@ -46,24 +35,13 @@ const KEYS: Record<string, string> = {
 const KEY_TOGGLE = 'KeyT'
 const KEY_TEACH = 'KeyL'
 
-function padButtons(pad: Gamepad): Set<string> {
-  const held = new Set<string>()
-  pad.buttons.forEach((b, i) => {
-    if (b.pressed && PAD[i]) held.add(PAD[i])
-  })
-  const [x = 0, y = 0] = pad.axes
-  if (x < -DEADZONE) held.add('LEFT')
-  if (x > DEADZONE) held.add('RIGHT')
-  if (y < -DEADZONE) held.add('UP')
-  if (y > DEADZONE) held.add('DOWN')
-  return held
-}
 
 export function useController(opts: {
   active: boolean // David has control: send what he holds
   onButtons: (buttons: string[]) => void
   onToggle: () => void
   onTeach: () => void
+  layout: PadLayout
 }) {
   const [padName, setPadName] = useState<string | null>(null)
   const [held, setHeld] = useState<string[]>([])
@@ -105,7 +83,7 @@ export function useController(opts: {
       setPadName((prev) => (prev === (pad?.id ?? null) ? prev : (pad?.id ?? null)))
       const now = new Set(keys)
       if (pad) {
-        padButtons(pad).forEach((b) => now.add(b))
+        padButtons(pad.buttons.map((b) => b.pressed), pad.axes, optsRef.current.layout).forEach((b) => now.add(b))
         const t = pad.buttons[PAD_TOGGLE]?.pressed ?? false
         if (t && !toggleDown) {
           if (pad.buttons[PAD_VIEW]?.pressed) optsRef.current.onTeach()
