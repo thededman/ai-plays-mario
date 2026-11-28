@@ -1,5 +1,13 @@
-from mario import coach
+import pytest
+
+from mario import coach, lessons
 from mario.coach import Coach, facts, validate
+
+
+@pytest.fixture(autouse=True)
+def no_real_lessons(tmp_path, monkeypatch):
+    """Coach reviews list lessons: keep David's real ones out of the tests."""
+    monkeypatch.setattr(lessons, "LESSONS_DIR", tmp_path / "lessons")
 from mario.game import Game
 from mario.train import Trainer
 
@@ -107,3 +115,26 @@ def test_trainer_applies_coach_actions(tmp_path):
     assert t.plan("1-1").coach_spots == [1400]
     assert envs.set["weights"].powerup == 45.0 and "practice" in envs.set
     assert t.progress.settings["exploration"] == 0.02  # saved with the checkpoint
+
+
+def test_only_screenshots_from_levels_being_trained_are_sent(tmp_path, monkeypatch):
+    from mario.coach import trained_shots
+
+    shots = [{"level": lv, "x": x, "how": "hit", "png": lv.encode()} for lv, x in
+             [("1-2", 900), ("1-3", 300), ("1-2", 2600), ("1-3", 500), ("1-1", 1400), ("1-2", 2650)]]
+    got = trained_shots(shots, ["1-1", "1-2"])
+    assert [(s["level"], s["x"]) for s in got] == [("1-2", 2600), ("1-1", 1400), ("1-2", 2650)]
+    assert trained_shots(shots, ["1-1"]) == [shots[4]]
+
+    # and in a review: a 1-3 death on screen never reaches Qwen
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    t.route.unlocked = ["1-1", "1-2"]
+    t._frontier_view()
+    g = Game()
+    for s in shots:
+        g.death_shots.append({**s, "at": 0, "generation": 1})
+    fake = FakeOllama({"note": "ok", "problems": [], "actions": []})
+    note = Coach(t, g, client=fake, notes_path=tmp_path / "c.jsonl").review()
+    assert fake.asked[1] == [b"1-2", b"1-1", b"1-2"]
+    shot_line = [line for line in fake.asked[0].splitlines() if line.startswith("Screenshots")][0]
+    assert "1-3" not in shot_line and all(s["level"] != "1-3" for s in note["shots"])

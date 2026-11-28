@@ -6,6 +6,14 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.12.2] — 2026-11-27
+
+### Fixed
+- **The coach only sees screenshots from levels training is working on** (#35). After 1-2's
+  normal exit, the live screen follows the AI into 1-3, off the route, and its deaths there
+  were sent to the coach. The coach then wrote that the AI was "trying to advance before being
+  ready for the next stage." Pictures from off-route levels are now left out.
+
 ## [0.12.1] — 2026-11-27
 
 ### Added
