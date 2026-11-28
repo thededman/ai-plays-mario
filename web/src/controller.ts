@@ -7,6 +7,7 @@
 //   Menu ......... START             Enter
 //   View ......... SELECT            Shift
 //   Y ............ take over / hand back to the AI   T
+//   View + Y ..... teach (play, saved as lessons)     L
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -22,6 +23,7 @@ const PAD: Record<number, string> = {
   15: 'RIGHT',
 }
 const PAD_TOGGLE = 3 // Y
+const PAD_VIEW = 8 // held with Y: teach
 const DEADZONE = 0.5
 
 const KEYS: Record<string, string> = {
@@ -42,6 +44,7 @@ const KEYS: Record<string, string> = {
   ShiftRight: 'SELECT',
 }
 const KEY_TOGGLE = 'KeyT'
+const KEY_TEACH = 'KeyL'
 
 function padButtons(pad: Gamepad): Set<string> {
   const held = new Set<string>()
@@ -60,6 +63,7 @@ export function useController(opts: {
   active: boolean // David has control: send what he holds
   onButtons: (buttons: string[]) => void
   onToggle: () => void
+  onTeach: () => void
 }) {
   const [padName, setPadName] = useState<string | null>(null)
   const [held, setHeld] = useState<string[]>([])
@@ -80,6 +84,7 @@ export function useController(opts: {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e)) return
       if (e.code === KEY_TOGGLE && !e.repeat) optsRef.current.onToggle()
+      if (e.code === KEY_TEACH && !e.repeat) optsRef.current.onTeach()
       if (KEYS[e.code] && optsRef.current.active) {
         keys.add(KEYS[e.code])
         e.preventDefault() // arrows must not scroll the page while playing
@@ -102,7 +107,10 @@ export function useController(opts: {
       if (pad) {
         padButtons(pad).forEach((b) => now.add(b))
         const t = pad.buttons[PAD_TOGGLE]?.pressed ?? false
-        if (t && !toggleDown) optsRef.current.onToggle()
+        if (t && !toggleDown) {
+          if (pad.buttons[PAD_VIEW]?.pressed) optsRef.current.onTeach()
+          else optsRef.current.onToggle()
+        }
         toggleDown = t
       }
       const buttons = optsRef.current.active ? [...now].sort() : []

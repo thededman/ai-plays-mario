@@ -22,15 +22,20 @@ export default function App() {
   }, [])
 
   const { status, connected, send } = useLive(draw)
-  const takeover = status?.mode === 'takeover'
+  const takeover = status?.mode === 'takeover' || status?.mode === 'teach' // David has the pad
   const toggle = useCallback(() => {
     send({ type: 'mode', mode: takeover ? 'watch' : 'takeover' })
   }, [send, takeover])
+  const teaching = status?.mode === 'teach'
+  const toggleTeach = useCallback(() => {
+    send({ type: 'mode', mode: teaching ? 'watch' : 'teach' })
+  }, [send, teaching])
 
   const { padName, held } = useController({
     active: takeover,
     onButtons: (buttons) => send({ type: 'buttons', buttons }),
     onToggle: toggle,
+    onTeach: toggleTeach,
   })
 
   return (
@@ -52,6 +57,7 @@ export default function App() {
               <div className="vignette" aria-hidden />
               <ScreenOverlay status={status} connected={connected} />
               <TrainingOffBanner status={status} />
+              <TeachBanner status={status} />
             </div>
             <div className="bezel-foot">
               <span className={`led ${connected ? 'lit' : ''}`} />
@@ -64,8 +70,8 @@ export default function App() {
         <section className="col col-left" aria-label="Numbers and controls">
           <TrainingPanel training={status?.training} />
           <Scoreboard status={status} />
-          <ControlDeck status={status} send={send} toggle={toggle} />
-          <PadPanel padName={padName} held={held} takeover={takeover} />
+          <ControlDeck status={status} send={send} toggle={toggle} toggleTeach={toggleTeach} />
+          <PadPanel padName={padName} held={held} takeover={takeover} status={status} send={send} />
         </section>
 
         <section className="col col-right" aria-label="Progress">
@@ -118,11 +124,25 @@ function FullScreenButton() {
   )
 }
 
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+function TeachBanner({ status }: { status: Status | null }) {
+  if (status?.mode !== 'teach') return null
+  const t = status.teach
+  return (
+    <div className={`teach-banner ${t.recording ? 'rec' : ''}`} role="status">
+      {t.recording
+        ? `● REC LESSON ${clock(t.seconds)} · PLAY IT THE WAY YOU WANT IT LEARNT`
+        : 'TEACH · THE LESSON STARTS WHEN MARIO CAN MOVE'}
+    </div>
+  )
+}
+
 function TrainingOffBanner({ status }: { status: Status | null }) {
   // Watching a network that isn't training looks like "it never learns": say so.
   if (!status?.cartridge.ok || status.mode !== 'watch') return null
   const t = status.training
-  if (t.status === 'training' || t.status === 'starting') return null
+  if (t.status === 'training' || t.status === 'starting' || t.status === 'studying') return null
   const why = t.status === 'error' ? 'TRAINING STOPPED' : t.status === 'paused' ? 'TRAINING PAUSED' : 'TRAINING IS OFF'
   return (
     <div className="off-banner" role="status">
@@ -138,6 +158,7 @@ function playerLabel(status: Status | null) {
     const who = r.player === 'human' ? 'YOUR RUN' : r.generation ? `GEN ${r.generation}` : 'AI RUN'
     return `▶ REPLAY · ${who} · ${Math.round(r.progress * 100)}%`
   }
+  if (status.mode === 'teach') return status.teach.recording ? `● TEACHING · ${clock(status.teach.seconds)}` : '● TEACHING'
   if (status.mode === 'takeover') return '● YOU HAVE CONTROL'
   if (status.player === 'network') {
     const frozen = status.training.status !== 'training' && status.training.status !== 'starting'
@@ -235,8 +256,22 @@ function CoachPanel() {
   )
 }
 
-function PadPanel({ padName, held, takeover }: { padName: string | null; held: string[]; takeover: boolean }) {
+function PadPanel({
+  padName,
+  held,
+  takeover,
+  status,
+  send,
+}: {
+  padName: string | null
+  held: string[]
+  takeover: boolean
+  status: Status | null
+  send: ReturnType<typeof useLive>['send']
+}) {
   const pad = padName ? padName.replace(/\(.*?\)/g, '').trim().toUpperCase().slice(0, 28) : null
+  const ls = status?.training.lessons ?? {}
+  const teach = status?.teach
   return (
     <div className="panel pad">
       <h2>CONTROLLER</h2>
@@ -249,10 +284,23 @@ function PadPanel({ padName, held, takeover }: { padName: string | null; held: s
         ))}
       </div>
       <p className="hint">
-        {takeover ? 'Y / T: HAND BACK TO THE AI' : 'Y / T: TAKE OVER'}
+        {takeover ? 'Y / T: HAND BACK TO THE AI' : 'Y / T: TAKE OVER · VIEW+Y / L: TEACH'}
         <br />
         JUMP: PAD A · KEY X &nbsp; RUN: PAD X · KEY Z
       </p>
+      <div className="lessons-line">
+        <span className="lbl">LESSONS</span>
+        <span>
+          {ls.count ?? 0} · {ls.minutes ?? 0} MIN
+          {ls.copies != null && ` · COPIES YOU ${Math.round(ls.copies)}%`}
+          {teach?.building === 'building' && ' · STUDYING…'}
+        </span>
+        {teach?.last && !teach.recording && (
+          <button className="discard" onClick={() => send({ type: 'lesson', action: 'discard_last' })}>
+            DISCARD LAST
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -343,10 +391,12 @@ function ControlDeck({
   status,
   send,
   toggle,
+  toggleTeach,
 }: {
   status: Status | null
   send: ReturnType<typeof useLive>['send']
   toggle: () => void
+  toggleTeach: () => void
 }) {
   const takeover = status?.mode === 'takeover'
   const speed = status?.speed ?? 1
@@ -369,6 +419,9 @@ function ControlDeck({
       </button>
       <button className={`arcade red ${takeover ? 'pressed' : ''}`} onClick={() => !takeover && toggle()}>
         TAKE OVER
+      </button>
+      <button className={`arcade teach ${status?.mode === 'teach' ? 'pressed' : ''}`} onClick={toggleTeach}>
+        {status?.mode === 'teach' ? 'STOP TEACHING' : 'TEACH'}
       </button>
       <button className="arcade grey" onClick={() => send({ type: 'reset' })}>
         RESET

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
-from . import replay, romcheck
+from . import lessons, replay, romcheck
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
 from . import ram as ram_map
 from .ram import MarioState, read_state
@@ -50,7 +50,9 @@ class Game:
         self.random = RandomPlayer()
         self.human = HumanPlayer()
         self.policy = PolicyPlayer()
-        self.mode = "watch"  # watch: the AI plays; takeover: David plays; replay: a recording
+        # watch: the AI plays; takeover: David plays; teach: David plays and it's saved as lessons;
+        # replay: a recording
+        self.mode = "watch"
         self.speed = 1
         self.stats = Stats()
         self.state: MarioState | None = None
@@ -75,6 +77,12 @@ class Game:
         self.last_recording: str | None = None
         self.episode_state = start_state  # the start point this attempt began from
         self._capture_pending: str | None = None  # a new level reached that has no start point yet
+        # Teach mode: the lesson being recorded (state when it began, level, x, buttons)
+        self.lesson: dict | None = None
+        self._lesson_end_pending: str | None = None
+        self.lessons_saved = 0  # this session
+        self.last_lesson: str | None = None
+        self.on_lesson = None  # callback(lesson id) when one is saved (the server rebuilds the examples)
 
     # --- control from the server -------------------------------------------------
 
@@ -88,9 +96,11 @@ class Game:
             self._thread.join(timeout=2)
 
     def set_mode(self, mode: str) -> None:
-        if mode in ("watch", "takeover"):
+        if mode in ("watch", "takeover", "teach"):
             if self.mode == "replay":
                 self._end_replay(to=mode)
+            if self.mode == "teach" and mode != "teach":
+                self._lesson_end_pending = "handback"  # the game thread saves it
             self.mode = mode
             if mode == "watch":
                 self.human.set_buttons(())
@@ -125,7 +135,7 @@ class Game:
     def player(self):
         if self.mode == "replay" and self.replaying:
             return self.replaying
-        if self.mode == "takeover":
+        if self.mode in ("takeover", "teach"):
             return self.human
         return self.policy if self.policy.ready else self.random
 
@@ -148,6 +158,13 @@ class Game:
             "best_x": s.best_x,
             "death_x": s.death_x.get(level, [])[-50:] if level else [],
             "replay": self._replay_snapshot(),
+            "teach": {
+                "recording": self.lesson is not None,
+                "seconds": round(self.lesson["recorder"].count / 60, 1) if self.lesson else 0,
+                "level": self.lesson["level"] if self.lesson else None,
+                "saved": self.lessons_saved,
+                "last": self.last_lesson,
+            },
             "last_recording": self.last_recording,
         }
 
@@ -219,8 +236,11 @@ class Game:
                     frame, _ = reset()
                     self._new_episode(frame)
                 for _ in range(self.speed):
+                    self._teach_before_frame(env)
                     player = self.player
                     held = player.act(self.state, frame)
+                    if self.lesson is not None:
+                        self.lesson["recorder"].add(held)
                     if self.mode != "replay":
                         self.recorder.add(held)
                         self._players_used.add(player.name)
@@ -232,6 +252,7 @@ class Game:
                             self._end_replay()
                             break
                         continue
+                    self._teach_after_frame(terminated)
                     restart = self._track()
                     self._maybe_capture_level_start(env)
                     if restart or terminated or truncated:
@@ -267,6 +288,54 @@ class Game:
         self.state = None
         for p in (self.policy, self.random, self.human):
             p.reset(frame)
+
+    # --- teach mode ----------------------------------------------------------------------
+
+    def _teach_before_frame(self, env) -> None:
+        """Save a lesson David handed back, and start one when he is teaching and Mario can move."""
+        if self._lesson_end_pending:
+            self._end_lesson(self._lesson_end_pending)
+            self._lesson_end_pending = None
+        if self.mode != "teach" or self.lesson is not None or self.state is None:
+            return
+        st = self.state
+        if st.dying or st.in_pit or env.get_ram()[ram_map.OPER_TASK] != 3:
+            return
+        self.lesson = {
+            "state": env.em.get_state(),  # before this frame's buttons: playback starts here
+            "level": st.level,
+            "start_x": st.x,
+            "recorder": replay.Recorder(),
+        }
+
+    def _teach_after_frame(self, terminated: bool) -> None:
+        les, st = self.lesson, self.state
+        if les is None or st is None:
+            return
+        if st.dying or st.in_pit or terminated:
+            self._end_lesson("death")
+        elif st.level != les["level"]:
+            self._end_lesson("level")  # the next level gets a lesson of its own
+        elif les["recorder"].count >= lessons.MAX_FRAMES:
+            self._end_lesson("long")
+
+    def _end_lesson(self, end: str) -> None:
+        les, self.lesson = self.lesson, None
+        if les is None:
+            return
+        lid = lessons.save(
+            cartridge=self.cartridge.cartridge.game,
+            state=les["state"],
+            recorder=les["recorder"],
+            level=les["level"],
+            start_x=les["start_x"],
+            end=end,
+        )
+        if lid:
+            self.lessons_saved += 1
+            self.last_lesson = lid
+            if self.on_lesson:
+                self.on_lesson(lid)
 
     def _maybe_capture_level_start(self, env) -> None:
         """A level reached on screen that has no start point yet (one off the route, like 1-3)

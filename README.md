@@ -31,6 +31,7 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 | **Learning chart** | Average distance per generation, with each generation's best run and the flagpole. |
 | **Hall of Fame** | Every run that reaches a flag is recorded. Press ▶ to replay it on the CRT, or **MAKE MP4** to save a video. |
 | **Take over** | Press **Y** on an Xbox controller (or **T**) and play yourself. Hand back the same way. |
+| **Teach** | Press **TEACH** (or **View + Y**, or **L**) and show it how. Your play is saved as lessons; it learns to copy them, then practises from where you began. |
 
 <p align="center">
   <img src="docs/images/training-panels.png" alt="Training, on-screen and controller panels" width="300">
@@ -47,6 +48,8 @@ flowchart LR
     N -->|"the newest network"| S["The CRT screen<br/>you watch"]
     D["Where runs keep dying"] -->|"practise there"| E
     R["The warp route"] -->|"unlock the next level"| E
+    T["Your lessons<br/>(Teach mode)"] -->|"copy these moves"| N
+    T -->|"start attempts here"| E
     Q["Qwen 3.6 coach<br/>(coming)"] -.->|"explains deaths,<br/>tunes training"| N
 ```
 
@@ -54,7 +57,8 @@ flowchart LR
 - **It sees what you see**, the last four frames of the screen, plus its own hands: the move it just made, and how long it has held jump. The second part is how it learnt that holding A longer jumps higher.
 - **It practises the hard parts.** It saves the game as it plays, notices where runs keep dying, and starts half of its attempts just before those spots.
 - **It follows the route.** When it clears a level reliably (60% of runs), the next level on the warp route unlocks. It keeps playing the earlier levels so it doesn't forget them.
-- **Coming next:** a local **Qwen 3.6** model (through [Ollama](https://ollama.com)) as coach. It will watch the screen, explain in plain words why Mario keeps dying, and nudge the training. After that comes **Teach mode**: you show it a tricky bit with the controller and it copies you.
+- **You can teach it.** In Teach mode your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull towards your moves while it trains, and starts some attempts exactly where your lessons began. Show it a warp once, and it gets hundreds of tries from there.
+- **Coming next:** a local **Qwen 3.6** model (through [Ollama](https://ollama.com)) as coach. It will watch the screen, explain in plain words why Mario keeps dying, and nudge the training.
 
 ## How far it has got
 
@@ -109,6 +113,7 @@ Checkpoints, history, recordings and videos stay in `runs/` on your Mac.
 | Run | X or B | Z or J |
 | Start / Select | Menu / View | Enter / Shift |
 | Take over / hand back | Y | T |
+| Teach (play, saved as lessons) | View + Y | L |
 
 ## What's inside
 

@@ -20,7 +20,7 @@ export type MarioState = {
 
 export type Training = {
   running: boolean
-  status: 'idle' | 'starting' | 'training' | 'paused' | 'error'
+  status: 'idle' | 'starting' | 'training' | 'studying' | 'paused' | 'error'
   message: string
   run: string
   generation: number
@@ -37,6 +37,7 @@ export type Training = {
   history: [number, number, number, number][] // the frontier's: generation, avg distance, best this gen, clear %
   death_x: Record<string, number[]>
   practice: Record<string, Practice>
+  lessons: { count?: number; examples?: number; minutes?: number; copies?: number | null; weight?: number }
   device: string
   workers: number
 }
@@ -60,7 +61,7 @@ export type Practice = {
 export type Status = {
   type: 'status'
   cartridge: { ok: boolean; message: string }
-  mode: 'watch' | 'takeover' | 'replay'
+  mode: 'watch' | 'takeover' | 'teach' | 'replay'
   player: 'network' | 'random' | 'human' | 'replay'
   generation_playing: number | null
   speed: number
@@ -74,6 +75,7 @@ export type Status = {
   training: Training
   replay: (Omit<Recording, 'at' | 'distance' | 'reason' | 'cartridge' | 'state' | 'frame_count' | 'video' | 'video_status'> & { progress: number }) | null
   last_recording: string | null
+  teach: { recording: boolean; seconds: number; level: string | null; saved: number; last: string | null; building: string }
 }
 
 export type Recording = {
@@ -96,7 +98,8 @@ export type Recording = {
 
 export type Control =
   | { type: 'buttons'; buttons: string[] }
-  | { type: 'mode'; mode: 'watch' | 'takeover' }
+  | { type: 'mode'; mode: 'watch' | 'takeover' | 'teach' }
+  | { type: 'lesson'; action: 'discard_last' }
   | { type: 'speed'; value: number }
   | { type: 'reset' }
   | { type: 'train'; action: 'start' | 'pause' }
