@@ -89,3 +89,10 @@ def test_teach_mode_records_from_take_over_to_hand_back(monkeypatch, tmp_path):
     assert g.lesson is None and len(saved) == 1 and g.lessons_saved == 1
     meta, state = lessons.load(saved[0], tmp_path)
     assert meta["level"] == "1-2" and meta["start_x"] == 900 and meta["end"] == "handback" and state == b"saved"
+
+
+def test_a_one_frame_down_on_a_pipe_is_kept():
+    n, d, r = frozenset(), frozenset({"DOWN"}), frozenset({"RIGHT"})
+    assert ACTIONS[lessons.group_action([n, n, n, d])] == {"DOWN"}  # David's warp: one frame of DOWN
+    assert ACTIONS[lessons.group_action([frozenset({"UP"}), n, n, n])] == {"UP"}  # a vine
+    assert ACTIONS[lessons.group_action([r, r, r, d])] == {"RIGHT"}  # still running: the down was a slip
