@@ -40,10 +40,11 @@ export default function App() {
           AI PLAYS <span className="accent">MARIO</span>
         </h1>
         <p>A NEURAL NET LEARNS TO PLAY · COACHED BY QWEN</p>
+        <FullScreenButton />
       </header>
 
       <main className="body">
-        <section className="screen-column">
+        <section className="col col-center" aria-label="Game screen">
           <div className="bezel">
             <div className={`crt ${hasFrame && status?.cartridge.ok ? 'on' : ''}`}>
               <canvas ref={canvas} width={240} height={224} aria-label="Live game" />
@@ -57,18 +58,21 @@ export default function App() {
               <span className="mode-tag">{playerLabel(status)}</span>
             </div>
           </div>
+        </section>
+
+        <section className="col col-left" aria-label="Numbers and controls">
+          <TrainingPanel training={status?.training} />
+          <Scoreboard status={status} />
           <ControlDeck status={status} send={send} toggle={toggle} />
+          <PadPanel padName={padName} held={held} takeover={takeover} />
+        </section>
+
+        <section className="col col-right" aria-label="Progress">
           <RouteStrip status={status} />
           <LearningChart training={status?.training} />
           <HallOfFame status={status} send={send} />
-        </section>
-
-        <aside className="side">
-          <TrainingPanel training={status?.training} />
-          <Scoreboard status={status} />
           <CoachPanel />
-          <PadPanel padName={padName} held={held} takeover={takeover} />
-        </aside>
+        </section>
       </main>
     </div>
   )
@@ -92,6 +96,25 @@ function ScreenOverlay({ status, connected }: { status: Status | null; connected
       </div>
     )
   return null
+}
+
+function FullScreenButton() {
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    const on = () => setFull(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  if (!document.fullscreenEnabled) return null
+  return (
+    <button
+      className="fullscreen"
+      onClick={() => (full ? document.exitFullscreen() : document.documentElement.requestFullscreen())}
+      aria-label={full ? 'Leave full screen' : 'Full screen'}
+    >
+      {full ? '▣ EXIT' : '⛶ FULL SCREEN'}
+    </button>
+  )
 }
 
 function playerLabel(status: Status | null) {
@@ -171,20 +194,21 @@ function Scoreboard({ status }: { status: Status | null }) {
 function CoachPanel() {
   const lines = [
     '> COACH: QWEN3.6 35B',
-    '> STATUS: WAITING',
-    '> THE COACH JOINS IN v0.3:',
-    '>  WATCHES THE SCREEN,',
-    '>  EXPLAINS EACH DEATH,',
-    '>  PICKS THE WARP ROUTE.',
+    '> JOINS SOON. IT WILL:',
+    '>  WATCH THE SCREEN,',
+    '>  EXPLAIN EACH DEATH,',
+    '>  PICK THE WARP ROUTE.',
   ]
   return (
     <div className="panel coach">
       <h2>COACH</h2>
       <div className="terminal">
-        {lines.map((l) => (
-          <div key={l}>{l}</div>
+        {lines.map((l, i) => (
+          <div key={l}>
+            {l}
+            {i === lines.length - 1 && <span className="cursor"> _</span>}
+          </div>
         ))}
-        <div className="cursor">_</div>
       </div>
     </div>
   )
@@ -335,13 +359,13 @@ function LearningChart({ training: t }: { training?: Training }) {
       )}
       <div className="legend">
         <span>
-          <i className="sw avg" /> AVERAGE (LAST 100)
+          <i className="sw avg" /> AVG OF LAST 100
         </span>
         <span>
-          <i className="sw best" /> BEST THAT GENERATION
+          <i className="sw best" /> GEN BEST
         </span>
         <span>
-          <i className="sw flagsw" /> FLAGPOLE
+          <i className="sw flagsw" /> FLAG
         </span>
       </div>
     </div>
@@ -385,15 +409,18 @@ function HallOfFame({ status, send }: { status: Status | null; send: ReturnType<
       ) : (
         <ol className="runs">
           {shown.map((r) => (
-            <li key={r.id} className={r.id === playing ? 'playing' : ''}>
+            <li
+              key={r.id}
+              className={r.id === playing ? 'playing' : ''}
+              title={`${r.source === 'screen' ? 'On screen' : 'Training'} · ${new Date(r.at * 1000).toLocaleString()}`}
+            >
               <button className="play" onClick={() => send({ type: 'replay', id: r.id })} aria-label={`Play run ${r.id}`}>
                 ▶
               </button>
               <span className="who">{r.player === 'human' ? 'YOU' : r.generation ? `GEN ${r.generation}` : 'AI'}</span>
               <span className="lvl">{r.end_level && r.end_level !== r.level ? `${r.level}→${r.end_level}` : r.level}</span>
               <span className="time">{r.seconds.toFixed(1)}S</span>
-              <span className="src">{r.source === 'screen' ? 'ON SCREEN' : 'TRAINING'}</span>
-              <span className="when">{new Date(r.at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+              <span className="when">{new Date(r.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               {r.video_status === 'ready' ? (
                 <a className="vid ready" href={`/api/replays/${r.id}/video`} download>
                   ⬇ MP4

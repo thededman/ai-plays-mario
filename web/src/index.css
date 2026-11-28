@@ -86,18 +86,6 @@ button {
   color: var(--ink-dim);
 }
 
-.body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 20px;
-  align-items: start;
-}
-
-@media (max-width: 980px) {
-  .body {
-    grid-template-columns: 1fr;
-  }
-}
 
 /* --- the CRT ---------------------------------------------------------------------- */
 
@@ -242,11 +230,6 @@ button {
   color: var(--ink-dim);
 }
 
-.side {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
 
 .scoreboard dl {
   margin: 0;
@@ -330,9 +313,6 @@ button {
 
 /* --- route ------------------------------------------------------------------------ */
 
-.route {
-  margin-top: 16px;
-}
 
 .stops {
   list-style: none;
@@ -459,7 +439,6 @@ button {
   flex-wrap: wrap;
   align-items: center;
   gap: 14px;
-  margin-top: 16px;
   padding: 16px;
   background: var(--cabinet);
   border: 3px solid var(--cabinet-edge);
@@ -586,9 +565,6 @@ button {
   color: var(--ink-dim);
 }
 
-.chart {
-  margin-top: 16px;
-}
 
 .chart svg {
   display: block;
@@ -651,9 +627,6 @@ button {
 
 /* --- recordings: hall of fame ------------------------------------------------------- */
 
-.fame {
-  margin-top: 16px;
-}
 
 .fame .empty {
   margin: 0;
@@ -675,7 +648,7 @@ button {
 
 .runs li {
   display: grid;
-  grid-template-columns: 36px 80px 70px 70px 90px 1fr auto;
+  grid-template-columns: 32px 1fr auto auto auto auto;
   align-items: center;
   gap: 10px;
   padding: 4px 6px;
@@ -693,7 +666,6 @@ button {
   color: var(--amber);
 }
 
-.runs .src,
 .runs .when {
   color: var(--ink-dim);
 }
@@ -734,4 +706,213 @@ button {
 .runs .vid:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
+}
+
+/* --- layout ----------------------------------------------------------------------------
+   Three groups: the game (centre), numbers and controls (left), progress (right).
+   - narrow: one column, the game first;
+   - desktop: the game with progress under it, numbers and controls beside it;
+   - TV (wide and short, e.g. a living-room screen): three columns that fit one screen
+     exactly, the game as tall as the screen allows, nothing to scroll. */
+
+.marquee {
+  position: relative;
+}
+
+.fullscreen {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--pixel);
+  font-size: 9px;
+  padding: 8px 10px;
+  color: var(--ink-dim);
+  background: var(--bezel);
+  border: 2px solid var(--cabinet-edge);
+}
+
+.fullscreen:hover,
+.fullscreen:focus-visible {
+  color: var(--amber);
+  border-color: var(--amber-dim);
+}
+
+.body {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'center' 'left' 'right';
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.col-center {
+  grid-area: center;
+}
+
+.col-left {
+  grid-area: left;
+}
+
+.col-right {
+  grid-area: right;
+}
+
+@media (min-width: 980px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-areas:
+      'center left'
+      'right left';
+    align-items: start;
+  }
+}
+
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2) {
+  .cabinet {
+    --gap: 14px;
+    --marquee-h: 64px;
+    /* the screen's height: the window less the marquee, the bezel and the gaps */
+    --crt-h: calc(100vh - var(--marquee-h) - 2 * var(--gap) - 92px);
+    /* ...but never so wide that the side columns drop under 450px */
+    --crt-w: min(calc(var(--crt-h) * 256 / 224), calc(100vw - 2 * 450px - 2 * var(--gap) - 40px - 64px));
+    max-width: none;
+    height: 100vh;
+    padding: var(--gap) 20px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .marquee {
+    height: var(--marquee-h);
+    margin-bottom: var(--gap);
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+  }
+
+  .marquee h1 {
+    font-size: 30px;
+  }
+
+  .marquee p {
+    margin: 0;
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    gap: var(--gap);
+    grid-template-columns: minmax(300px, 1fr) calc(var(--crt-w) + 64px) minmax(320px, 1fr);
+    grid-template-areas: 'left center right';
+    align-items: stretch;
+  }
+
+  .col {
+    gap: var(--gap);
+    min-height: 0;
+    overflow-y: auto; /* a short screen scrolls a side column, never the page */
+    scrollbar-width: thin;
+  }
+
+  .col-center {
+    overflow: visible;
+  }
+
+  .bezel {
+    padding: 20px 20px 10px;
+  }
+
+  .crt {
+    width: var(--crt-w);
+  }
+
+  .col-center {
+    justify-content: center;
+  }
+
+  /* side panels: wider grids, so each panel is shorter */
+  .scoreboard dl {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .scoreboard dd {
+    font-size: 38px;
+  }
+
+  .panel {
+    padding: 12px 14px 14px;
+  }
+
+  .deck {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .deck .speed {
+    margin-left: 0;
+  }
+
+  .chart svg {
+    height: 108px;
+  }
+
+  .runs li:nth-child(n + 6) {
+    display: none; /* five fit; all of them are in runs/replays */
+  }
+
+  .terminal {
+    min-height: 0;
+    font-size: 23px;
+  }
+
+  .panel h2 .sub {
+    display: none; /* subtitles would wrap at TV text size */
+  }
+
+  /* readable from the couch: no pixel-font label under 11px */
+  .panel h2 {
+    font-size: 13px;
+  }
+
+  .panel h2 .sub,
+  .legend,
+  .scoreboard dt,
+  .warp,
+  .buttons-held span,
+  .runs .vid,
+  .speed,
+  .speed button,
+  .bezel-foot {
+    font-size: 11px;
+  }
+
+  .tile,
+  .arcade,
+  .fullscreen {
+    font-size: 12px;
+  }
+
+  .marquee p {
+    font-size: 12px;
+  }
+
+  .scoreboard .note,
+  .pad p,
+  .pad .hint {
+    font-size: 20px;
+  }
+
+  .runs li {
+    font-size: 24px;
+  }
 }
