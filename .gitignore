@@ -25,3 +25,6 @@ web/dist/
 .DS_Store
 * [0-9].*
 * [0-9]
+
+# Emulator start points made from the ROM on this Mac
+*.state
