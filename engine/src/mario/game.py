@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gzip
 import io
+from collections import deque
 import subprocess
 import sys
 import threading
@@ -84,6 +85,11 @@ class Game:
         self.lessons_saved = 0  # this session
         self.last_lesson: str | None = None
         self.on_lesson = None  # callback(lesson id) when one is saved (the server rebuilds the examples)
+        # The game's sound, frame by frame (mono 16-bit), for viewers that turned sound on.
+        # Only at 1x speed: sped up, it would be noise.
+        self.audio: deque[tuple[int, bytes]] = deque(maxlen=240)
+        self.audio_seq = 0
+        self.audio_rate = 0.0
 
     # --- control from the server -------------------------------------------------
 
@@ -152,6 +158,7 @@ class Game:
             "generation_playing": self.policy.generation if self.player is self.policy else None,
             "speed": self.speed,
             "fps": round(self.fps, 1),
+            "audio_rate": self.audio_rate,
             "state": self.state.to_dict() if self.state else None,
             "episodes": s.episodes,
             "deaths": s.deaths,
@@ -247,6 +254,7 @@ class Game:
                         self._players_used.add(player.name)
                     action = np.array([1 if b in held else 0 for b in buttons], dtype=np.int8)
                     frame, _, terminated, truncated, _ = env.step(action)
+                    self._keep_audio(env)
                     self.state = read_state(env.get_ram())
                     if self.mode == "replay":
                         if self.replaying is None or self.replaying.done:
@@ -289,6 +297,23 @@ class Game:
         self.state = None
         for p in (self.policy, self.random, self.human):
             p.reset(frame)
+
+    def _keep_audio(self, env) -> None:
+        samples = env.em.get_audio()  # this frame's sound: (n, 2) int16, stereo
+        if self.speed != 1 or not len(samples):
+            return
+        if not self.audio_rate:
+            self.audio_rate = float(env.em.get_audio_rate())
+        mono = ((samples[:, 0].astype(np.int32) + samples[:, 1]) // 2).astype("<i2")
+        self.audio_seq += 1
+        self.audio.append((self.audio_seq, mono.tobytes()))
+
+    def audio_since(self, seq: int) -> tuple[int, bytes]:
+        """The sound after chunk `seq`, joined, and the newest chunk's number."""
+        chunks = [(n, b) for n, b in list(self.audio) if n > seq]
+        if not chunks:
+            return seq, b""
+        return chunks[-1][0], b"".join(b for _, b in chunks)
 
     # --- teach mode ----------------------------------------------------------------------
 

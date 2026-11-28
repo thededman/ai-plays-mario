@@ -5,8 +5,10 @@
 WebSocket /ws/live sends binary PNG frames and JSON status messages; it receives
 {"type": "buttons", "buttons": [...]}, {"type": "mode", "mode": "watch"|"takeover"},
 {"type": "speed", "value": n}, {"type": "reset"}, {"type": "train", "action": "start"|"pause"}
-{"type": "replay", "id": ...} and {"type": "lesson", "action": "discard_last"}; mode can also be
-"teach" (David plays and it is saved as lessons).
+{"type": "replay", "id": ...}, {"type": "lesson", "action": "discard_last"} and
+{"type": "sound", "on": true|false}; mode can also be "teach" (David plays and it is saved as
+lessons). Binary messages are PNG frames (they start with the PNG signature, byte 0x89) or,
+for a viewer with sound on, the game's sound: b"A" then mono 16-bit little-endian samples.
 
 Recordings: GET /api/replays lists them; POST /api/replays/{id}/video makes an MP4 in a child
 process (the server's one emulator belongs to the live screen); GET /api/replays/{id}/video
@@ -142,14 +144,27 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     async def live(ws: WebSocket):
         await ws.accept()
 
+        sound = {"on": False}
+
         async def receive():
             while True:
-                handle(game, trainer, json.loads(await ws.receive_text()), builder)
+                msg = json.loads(await ws.receive_text())
+                if msg.get("type") == "sound":
+                    sound["on"] = bool(msg.get("on"))  # this viewer only
+                    continue
+                handle(game, trainer, msg, builder)
 
         async def send():
             last_frame, last_status = -1, 0.0
+            last_audio = game.audio_seq
             loop = asyncio.get_running_loop()
             while True:
+                if sound["on"]:
+                    last_audio, pcm = game.audio_since(last_audio)
+                    if pcm:
+                        await ws.send_bytes(b"A" + pcm)
+                else:
+                    last_audio = game.audio_seq
                 if game.frame_id != last_frame and game.frame_png:
                     last_frame = game.frame_id
                     await ws.send_bytes(game.frame_png)

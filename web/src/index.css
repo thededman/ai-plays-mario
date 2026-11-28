@@ -1234,3 +1234,17 @@ button {
 .crt:fullscreen .off-banner {
   font-size: 18px;
 }
+
+/* --- sound ------------------------------------------------------------------------------------ */
+
+.arcade.sound {
+  color: var(--ink);
+  background: var(--cabinet-edge);
+  box-shadow: 0 5px 0 #121016;
+}
+
+.arcade.sound.on {
+  color: var(--void);
+  background: var(--amber);
+  box-shadow: 0 5px 0 var(--amber-dim);
+}

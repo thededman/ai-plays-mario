@@ -108,3 +108,34 @@ def test_a_warp_on_screen_is_recorded(monkeypatch):
     g.state = st(40, level=(2, 1))  # down the world-2 pipe in 1-2's warp zone
     g._track()
     assert len(saved) == 1 and saved[0]["reason"] == "warp" and saved[0]["end_level"] == "2-1"
+
+
+def test_sound_is_kept_at_1x_and_handed_out_in_order():
+    import numpy as np
+
+    class Em:
+        def __init__(self):
+            self.n = 0
+
+        def get_audio(self):
+            self.n += 1
+            return np.full((534, 2), self.n, np.int16)
+
+        def get_audio_rate(self):
+            return 32040.5
+
+    class E:
+        em = Em()
+
+    g = Game()
+    env = E()
+    for _ in range(3):
+        g._keep_audio(env)
+    assert g.audio_rate == 32040.5 and g.audio_seq == 3
+    seq, pcm = g.audio_since(1)  # chunks 2 and 3
+    assert seq == 3 and len(pcm) == 2 * 534 * 2
+    assert np.frombuffer(pcm, "<i2")[0] == 2
+    assert g.audio_since(3) == (3, b"")
+    g.speed = 4
+    g._keep_audio(env)  # sped up: no sound kept
+    assert g.audio_seq == 3
