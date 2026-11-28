@@ -153,12 +153,18 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         await ws.accept()
 
         sound = {"on": False}
+        # The pad's changes go only to viewers that ask for them: an older viewer page would
+        # take one for a status message and stop drawing.
+        pad = {"on": False}
 
         async def receive():
             while True:
                 msg = json.loads(await ws.receive_text())
                 if msg.get("type") == "sound":
                     sound["on"] = bool(msg.get("on"))  # this viewer only
+                    continue
+                if msg.get("type") == "pad":
+                    pad["on"] = bool(msg.get("on"))  # this viewer only
                     continue
                 if msg.get("type") == "coach" and msg.get("action") == "ask":
                     coach.ask_now()
@@ -181,7 +187,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                     last_frame = game.frame_id
                     await ws.send_bytes(game.frame_png)
                 now = loop.time()
-                if game.input_seq != last_input and now - last_input_t >= INPUT_EVERY:
+                if pad["on"] and game.input_seq != last_input and now - last_input_t >= INPUT_EVERY:
                     last_input, last_input_t = game.input_seq, now
                     await ws.send_text(json.dumps(game.input_snapshot()))
                 if now - last_status >= STATUS_EVERY:

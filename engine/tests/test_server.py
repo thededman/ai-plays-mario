@@ -43,8 +43,8 @@ def test_live_socket_sends_status(trainer):
     game = Game()
     client = TestClient(create_app(game, trainer, start=False))
     with client.websocket_connect("/ws/live") as ws:
-        msgs = [ws.receive_json() for _ in range(2)]  # the pad comes first, on connecting
-        assert [m["type"] for m in msgs] == ["input", "status"]
+        msg = ws.receive_json()
+        assert msg["type"] == "status"  # no pad messages unless the viewer asks (older viewers can't read them)
         ws.send_json({"type": "mode", "mode": "takeover"})
         ws.receive_json()  # give the server a turn to read it
     assert game.mode == "takeover"
@@ -55,7 +55,8 @@ def test_live_socket_sends_the_pad_when_it_changes(trainer):
     game._note_input(frozenset({"RIGHT", "B"}), "network")
     client = TestClient(create_app(game, trainer, start=False))
     with client.websocket_connect("/ws/live") as ws:
-        msgs = [ws.receive_json() for _ in range(2)]
+        ws.send_json({"type": "pad", "on": True})
+        msgs = [ws.receive_json() for _ in range(3)]
     pad = next(m for m in msgs if m["type"] == "input")
     assert pad["held"] == ["RIGHT", "B"] and pad["log"][0]["frame"] == 1
 

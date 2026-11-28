@@ -143,6 +143,7 @@ export type Control =
   | { type: 'mode'; mode: 'watch' | 'takeover' | 'teach' }
   | { type: 'lesson'; action: 'discard_last' }
   | { type: 'sound'; on: boolean }
+  | { type: 'pad'; on: boolean }
   | { type: 'coach'; action: 'ask' }
   | { type: 'speed'; value: number }
   | { type: 'reset' }
@@ -168,7 +169,10 @@ export function useLive(onFrame: (frame: ImageBitmap) => void, onSound?: (pcm: I
       const sock = new WebSocket(`${proto}://${location.host}/ws/live`)
       sock.binaryType = 'arraybuffer'
       ws.current = sock
-      sock.onopen = () => setConnected(true)
+      sock.onopen = () => {
+        setConnected(true)
+        sock.send(JSON.stringify({ type: 'pad', on: true })) // ask for the pad's changes too
+      }
       sock.onmessage = async (ev) => {
         if (typeof ev.data === 'string') {
           const msg = JSON.parse(ev.data)
