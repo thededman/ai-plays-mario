@@ -12,6 +12,11 @@ then, and the move closest to what he pressed. The examples go to runs/lessons/d
 
     uv run python -m mario.lessons build     # remake the examples from all lessons
     uv run python -m mario.lessons list
+    uv run python -m mario.lessons from-recording <recording id> --from-x 2300
+
+A recording (a Hall of Fame run) can become a lesson too: it is played back until Mario first
+stands at or past the given x, and the lesson starts there. That is how a run played in TAKE
+OVER mode (not TEACH) can still teach: David's 1-2 warp to world 4 on Nov 28 was one.
 
 The trainer loads the examples, first learns to copy them (behaviour cloning), then keeps a
 copying term in every update so it doesn't drift from them, and starts some attempts where
@@ -61,10 +66,18 @@ def nearest_action(held: frozenset[str]) -> int:
 
 
 def group_action(frames_held: list[frozenset[str]]) -> int:
-    """One move for a group of 4 frames: the buttons held in at least half of them."""
+    """One move for a group of 4 frames: the buttons held in at least half of them. DOWN and
+    UP count even for one frame (with no sideways press held most of the group): a one-frame
+    tap is all a pipe or a vine needs, and it was the move that mattered most in David's 1-2
+    warp (one frame of DOWN on the world-4 pipe), which the half-the-frames rule threw away."""
     counts = Counter(b for held in frames_held for b in held)
     need = (len(frames_held) + 1) // 2
-    return nearest_action(frozenset(b for b, n in counts.items() if n >= need))
+    held = {b for b, n in counts.items() if n >= need}
+    if not ({"LEFT", "RIGHT"} & held):
+        for b in ("DOWN", "UP"):
+            if counts.get(b):
+                return ACTIONS.index(frozenset({b}))
+    return nearest_action(frozenset(held))
 
 
 # --- lesson files ----------------------------------------------------------------------
@@ -190,7 +203,9 @@ def examples(rec: dict, state: bytes):
         stack, hands = FrameStack(), HeldTracker()
         frames = stack.reset(env.em.get_screen())
         held = list(replay.expand(rec["frames"]))
-        for g in range(0, len(held) - FRAME_SKIP + 1, FRAME_SKIP):
+        # every frame counts, the last few too (a lesson that ends by going down a pipe ends on
+        # the DOWN press, often in a last group shorter than 4 frames)
+        for g in range(0, len(held), FRAME_SKIP):
             group = held[g : g + FRAME_SKIP]
             move = group_action(group)
             yield frames, hands.features(), move
@@ -198,6 +213,42 @@ def examples(rec: dict, state: bytes):
                 frame, *_ = env.step(button_array(h, env.buttons))
             frames = stack.push(frame)
             hands.after(move)
+    finally:
+        env.close()
+
+
+def from_recording(rid: str, from_x: int, lessons_dir: Path | None = None) -> str:
+    """Make a lesson from a recording, starting the first time Mario stands (alive, on the
+    ground, in the recording's first level) at or past `from_x`. Needs an emulator: run it as
+    its own process (the CLI). Returns the lesson's id."""
+    import stable_retro as retro
+
+    from . import romcheck
+    from .preprocess import button_array
+    from .ram import OPER_TASK, read_state
+
+    rec = replay.load(rid)
+    romcheck.check()
+    env = retro.make(rec["cartridge"], state=rec["state"], inttype=romcheck.inttype(),
+                     use_restricted_actions=retro.Actions.ALL, render_mode="rgb_array")
+    try:
+        env.reset()
+        held = list(replay.expand(rec["frames"]))
+        first_level = read_state(env.get_ram()).level
+        for i, h in enumerate(held):
+            st = read_state(env.get_ram())
+            playable = env.get_ram()[OPER_TASK] == 3 and st.on_ground and not st.dying
+            if st.level == first_level and st.x >= from_x and playable:
+                rest = replay.Recorder()
+                for h2 in held[i:]:
+                    rest.add(h2)
+                lid = save(cartridge=rec["cartridge"], state=env.em.get_state(), recorder=rest,
+                           level=st.level, start_x=st.x, end="recording", lessons_dir=lessons_dir)
+                if lid is None:
+                    raise ValueError(f"from x {st.x} only {rest.count} frames are left: too short for a lesson")
+                return lid
+            env.step(button_array(h, env.buttons))
+        raise ValueError(f"Mario never stood at or past x {from_x} in {first_level} in this recording")
     finally:
         env.close()
 
@@ -253,8 +304,16 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("build")
     sub.add_parser("list")
+    fr = sub.add_parser("from-recording", help="make a lesson from a Hall of Fame recording")
+    fr.add_argument("id")
+    fr.add_argument("--from-x", type=int, default=0, help="start the lesson where Mario first stands at or past this x")
     args = ap.parse_args()
     if args.cmd == "build":
+        print(json.dumps(build()))
+    elif args.cmd == "from-recording":
+        lid = from_recording(args.id, args.from_x)
+        meta = next(r for r in listing() if r["id"] == lid)
+        print(f"lesson {lid}: {meta['level']} from x {meta['start_x']}, {meta['seconds']} s")
         print(json.dumps(build()))
     else:
         for r in listing():

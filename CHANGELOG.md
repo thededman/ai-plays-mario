@@ -6,6 +6,22 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-11-28
+
+### Added
+- **A recording can become a lesson** (#41):
+  `uv run python -m mario.lessons from-recording <id> --from-x <x>` plays a Hall of Fame run
+  back to where Mario first stands at or past x, and makes the rest of it a lesson. A run
+  played in TAKE OVER mode can still teach. David's 1-2 warp to world 4 (Nov 28, 09:24) is
+  now a lesson from x 2,343: over the ceiling, into the warp zone, back left to the first
+  pipe, and down. Training studied it, and a share of its 1-2 attempts now start there.
+
+### Fixed
+- **A short DOWN or UP press in a lesson is kept.** A lesson becomes one move per 4 frames
+  (what's held in most of them), and David's one-frame DOWN on the world-4 pipe was outvoted.
+  DOWN and UP now count even for one frame, and the last few frames of a lesson count too
+  (they were dropped, and that's where the DOWN was).
+
 ## [0.12.4] — 2026-11-28
 
 ### Changed
