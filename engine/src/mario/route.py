@@ -18,8 +18,9 @@ FRONTIER_SHARE = 0.6  # share of attempts started on the frontier once more leve
 
 
 class Curriculum:
-    def __init__(self, unlocked: list[str] | None = None):
+    def __init__(self, unlocked: list[str] | None = None, frontier_share: float = FRONTIER_SHARE):
         self.unlocked = [lv for lv in (unlocked or [ROUTE[0]]) if lv in ROUTE] or [ROUTE[0]]
+        self.frontier_share = frontier_share  # the coach may move it (0.4-0.85)
         self.outcomes: dict[str, deque] = {}
 
     @property
@@ -49,5 +50,5 @@ class Curriculum:
         """[[level, weight], ...] for the training emulators."""
         if len(self.unlocked) == 1:
             return [[self.frontier, 1.0]]
-        rest = (1 - FRONTIER_SHARE) / (len(self.unlocked) - 1)
-        return [[lv, FRONTIER_SHARE if lv == self.frontier else rest] for lv in self.unlocked]
+        rest = (1 - self.frontier_share) / (len(self.unlocked) - 1)
+        return [[lv, self.frontier_share if lv == self.frontier else rest] for lv in self.unlocked]

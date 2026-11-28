@@ -1248,3 +1248,85 @@ button {
   background: var(--amber);
   box-shadow: 0 5px 0 var(--amber-dim);
 }
+
+/* --- the coach ---------------------------------------------------------------------------- */
+
+.coach h2 .ask {
+  margin-left: 10px;
+  font-family: var(--pixel);
+  font-size: 8px;
+  padding: 3px 7px;
+  color: var(--void);
+  background: var(--phosphor);
+  border: 0;
+  vertical-align: 1px;
+}
+
+.coach h2 .ask:disabled {
+  opacity: 0.4;
+}
+
+.coach h2 .state.thinking {
+  color: var(--phosphor);
+  animation: blink 1s steps(1) infinite;
+}
+
+.coach h2 .state.offline,
+.coach h2 .state.error {
+  color: var(--red);
+}
+
+.coach .terminal {
+  max-height: 260px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.coach .terminal > div + div {
+  margin-top: 4px;
+}
+
+.coach .problem {
+  color: var(--amber);
+}
+
+.coach .done {
+  color: var(--phosphor);
+}
+
+.coach .refused {
+  color: var(--ink-dim);
+  text-decoration: line-through;
+}
+
+.coach .request {
+  padding: 4px 6px;
+  color: var(--void);
+  background: var(--cyan);
+}
+
+.coach .warn {
+  color: var(--red);
+}
+
+.coach .when {
+  font-size: 0.8em;
+  color: var(--phosphor-dim);
+}
+
+/* TV: the coach takes the space left in the right column; its text scrolls inside it */
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
+  .col-right .coach {
+    flex: 1 1 0;
+    min-height: 90px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .col-right .coach .terminal {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+}

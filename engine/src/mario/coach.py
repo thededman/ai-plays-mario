@@ -1,0 +1,346 @@
+"""The coach: Qwen 3.6, running locally in Ollama, watches training and helps it along.
+
+Every few minutes while training runs (or when David presses ASK COACH), the coach gets:
+- training's numbers: each route level's clear rate, best and average distance, how recent
+  runs ended (deaths, stuck, exits, warps), the hard spots and how often each is passed, the
+  lessons David has taught, and the current training settings;
+- screenshots from the live screen, taken just before the AI's recent deaths.
+
+It answers in JSON (Ollama checks the shape): a short note for David in plain words, what is
+going wrong where, and up to three actions. Actions only change training within the limits
+below; anything else is refused. Notes, actions and refusals are shown in the viewer and kept
+in runs/coach.jsonl.
+
+If Ollama isn't running, the coach says so and training goes on without it.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+
+from .store import RUNS_DIR
+
+OLLAMA = "http://localhost:11434"
+MODEL = "qwen3.6:35b-a3b"
+INTERVAL = 300  # seconds between reviews while training runs
+MAX_ACTIONS = 3
+MAX_SHOTS = 3  # screenshots per review
+NOTES_FILE = "coach.jsonl"
+
+# What the coach may change, and how far. Rewards may also move at most 2x either way per review.
+LIMITS = {
+    "practice_share": (0.2, 0.7),  # share of attempts started before a hard spot
+    "exploration": (0.005, 0.03),  # how much training tries other moves (entropy bonus)
+    "frontier_share": (0.4, 0.85),  # share of attempts on the level being learnt
+}
+REWARD_LIMITS = {
+    "powerup": (0.0, 60.0),
+    "hurt": (0.0, 25.0),
+    "score": (0.0, 0.03),
+    "stuck": (5.0, 30.0),
+    "time_penalty": (0.02, 0.3),
+    "death": (10.0, 40.0),
+    "warp": (100.0, 300.0),
+}
+ACTION_TYPES = ("practice_spot", "practice_share", "exploration", "frontier_share", "reward", "ask_lesson", "none")
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "note": {"type": "string"},
+        "problems": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "level": {"type": "string"},
+                    "x": {"type": "integer"},
+                    "what": {"type": "string"},
+                },
+                "required": ["level", "x", "what"],
+            },
+        },
+        "actions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "type": {"type": "string", "enum": list(ACTION_TYPES)},
+                    "level": {"type": "string"},
+                    "x": {"type": "integer"},
+                    "name": {"type": "string"},
+                    "value": {"type": "number"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["type", "reason"],
+            },
+        },
+    },
+    "required": ["note", "problems", "actions"],
+}
+
+SYSTEM = """You coach a small neural network that is teaching itself Super Mario Bros. by trial \
+and error (reinforcement learning). Its goal is the end of the game by the warp route: 1-1, \
+1-2 (take the warp zone over the ceiling, then the LEFT-most pipe, to world 4), 4-1, 4-2 (the \
+vine warp to world 8), 8-1, 8-2, 8-3, 8-4. Levels unlock one by one once it clears the newest \
+one in 60% of runs.
+
+How it is scored: new ground to the right pays, standing still costs a little, getting stuck \
+(no new ground for 10 seconds) costs, dying costs more, a mushroom or flower pays, getting hit \
+costs, finishing a level pays, the route's warp pays most. "stuck" ends a run without a death.
+
+You will get its numbers and screenshots taken just before recent deaths on the live screen. \
+The numbers cover thousands of runs; the screenshots show only a few, so judge mainly by the \
+numbers (the hard spots, how runs end, the clear rates) and use the pictures to see what is \
+there. Say "x" positions as given; x grows to the right, about 3,000-3,500 is the end of a \
+level. Write for David, \
+who owns it and is not a programmer: plain words, no jargon, 2 to 4 short sentences, saying \
+what it is getting wrong, where, and what you are doing about it. Be concrete; never invent \
+numbers. Then choose at most 3 actions, only if they will help; use "none" otherwise. Prefer \
+"practice_spot" for a place it keeps failing, "exploration" up when it is stuck in one habit \
+and down when it is doing well, and "ask_lesson" when a human showing it once would help (a \
+warp pipe, a hidden block, a tricky jump). Only change rewards with a good reason, and only a \
+little. Give every action a short reason."""
+
+
+@dataclass
+class Check:
+    ok: bool
+    action: dict
+    result: str  # what happened, in plain words
+
+
+def validate(action: dict, current: dict, unlocked: list[str]) -> Check:
+    """Is this action allowed? `current` holds the settings now: practice_share, exploration,
+    frontier_share, and rewards (a dict)."""
+    t = action.get("type")
+    if t not in ACTION_TYPES:
+        return Check(False, action, f"unknown action {t!r}")
+    if t == "none":
+        return Check(True, action, "nothing to change")
+    if t in LIMITS:
+        lo, hi = LIMITS[t]
+        v = action.get("value")
+        if not isinstance(v, (int, float)) or not lo <= v <= hi:
+            return Check(False, action, f"{t} must be between {lo} and {hi} (asked {v})")
+        return Check(True, action, f"{t} {current.get(t)} -> {round(v, 4)}")
+    if t == "reward":
+        name, v = action.get("name"), action.get("value")
+        if name not in REWARD_LIMITS:
+            return Check(False, action, f"reward {name!r} can't be changed")
+        lo, hi = REWARD_LIMITS[name]
+        now = current.get("rewards", {}).get(name)
+        if not isinstance(v, (int, float)) or not lo <= v <= hi:
+            return Check(False, action, f"reward {name} must be between {lo} and {hi} (asked {v})")
+        if now and not (now / 2 - 1e-9 <= v <= now * 2 + 1e-9):
+            return Check(False, action, f"reward {name} may change at most 2x at a time ({now} -> {v})")
+        return Check(True, action, f"reward {name} {now} -> {v}")
+    if t in ("practice_spot", "ask_lesson"):
+        level, x = action.get("level"), action.get("x")
+        if level not in unlocked:
+            return Check(False, action, f"level {level!r} isn't being trained")
+        if not isinstance(x, int) or not 160 <= x <= 6000:
+            return Check(False, action, f"x must be a place in the level (asked {x})")
+        if t == "ask_lesson":
+            return Check(True, action, f"asks David for a lesson at {level} x {x}")
+        return Check(True, action, f"practises {level} x {x}")
+    return Check(False, action, "not allowed")
+
+
+def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict) -> str:
+    """Training's numbers, as text for the coach."""
+    lines = [
+        f"Generation {training.get('generation')}. Level being learnt: {training.get('frontier')}. "
+        f"Levels unlocked: {', '.join(training.get('unlocked', []))}.",
+        "Per level (full runs from the level's start; clear = on along the route):",
+    ]
+    for lv, st in training.get("levels", {}).items():
+        lines.append(
+            f"- {lv}: {st.get('attempts')} runs, clears {st.get('clear_rate')}% of the last 100, "
+            f"best x {st.get('best')}, average x {st.get('avg')}, warps on the route {st.get('warps', 0)}, "
+            f"warps elsewhere {st.get('other_warps', 0)}, normal exits {st.get('exits', 0)}"
+        )
+    for lv, ends in (training.get("recent_ends") or {}).items():
+        lines.append(f"- {lv}, how the last runs ended: " + ", ".join(f"{k} {v}" for k, v in ends.items()))
+    for lv, pr in (training.get("practice") or {}).items():
+        spots = "; ".join(
+            f"x {sp['x']} ({sp['deaths']} deaths or stuck, passed {sp['pass_rate']}% in practice)" for sp in pr.get("spots", [])
+        )
+        lines.append(f"Hard spots in {lv} (where runs die or get stuck most): {spots}")
+    if lessons:
+        lines.append(
+            "Lessons David taught: "
+            + "; ".join(f"{r['level']} from x {r['start_x']} ({r['seconds']} s)" for r in lessons[-8:])
+        )
+    ls = training.get("lessons") or {}
+    if ls.get("copies") is not None:
+        lines.append(f"It picks the same move as David in {ls['copies']}% of lesson moments.")
+    lines.append(
+        f"Settings now: practice_share {current['practice_share']}, exploration {current['exploration']}, "
+        f"frontier_share {current['frontier_share']}, rewards "
+        + ", ".join(f"{k} {v}" for k, v in current["rewards"].items())
+    )
+    lines.append(
+        "Limits: practice_share 0.2-0.7, exploration 0.005-0.03, frontier_share 0.4-0.85, rewards: "
+        + ", ".join(f"{k} {lo}-{hi}" for k, (lo, hi) in REWARD_LIMITS.items())
+        + " (and at most 2x up or down at a time)."
+    )
+    if shots:
+        lines.append(
+            "Screenshots, in order, each taken about a third of a second before a death on the live screen: "
+            + "; ".join(f"{s['level']} at x {s['x']} ({'fell in a pit' if s['how'] == 'pit' else 'hit'})" for s in shots)
+        )
+    return "\n".join(lines)
+
+
+class Ollama:
+    def __init__(self, url: str = OLLAMA, model: str = MODEL):
+        self.url, self.model = url, model
+
+    def available(self) -> tuple[bool, str]:
+        try:
+            with urllib.request.urlopen(f"{self.url}/api/tags", timeout=3) as r:
+                names = [m["name"] for m in json.load(r).get("models", [])]
+        except (OSError, ValueError):
+            return False, "Ollama isn't running (start the Ollama app)."
+        if self.model not in names:
+            return False, f"Ollama doesn't have {self.model} (ollama pull {self.model})."
+        return True, ""
+
+    def ask(self, system: str, text: str, images: list[bytes], schema: dict, timeout: float = 300) -> dict:
+        body = {
+            "model": self.model,
+            "stream": False,
+            "think": False,
+            "format": schema,
+            "keep_alive": "15m",
+            "options": {"temperature": 0.3},
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": text, "images": [base64.b64encode(i).decode() for i in images]},
+            ],
+        }
+        req = urllib.request.Request(
+            f"{self.url}/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(json.load(r)["message"]["content"])
+
+
+class Coach:
+    """Runs reviews in its own thread; the trainer applies accepted actions between generations."""
+
+    def __init__(self, trainer, game, client: Ollama | None = None, interval: float = INTERVAL, notes_path: Path | None = None):
+        self.trainer, self.game = trainer, game
+        self.client = client or Ollama()
+        self.interval = interval
+        self.notes_path = notes_path or RUNS_DIR / NOTES_FILE
+        self.status = "waiting"  # waiting, thinking, offline, error
+        self.message = ""
+        self.notes: deque[dict] = deque(self._load_notes(), maxlen=20)
+        self.lesson_requests: deque[dict] = deque(maxlen=5)
+        self._ask = threading.Event()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._last = 0.0
+
+    # --- control ---------------------------------------------------------------------
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="coach", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._ask.set()
+
+    def ask_now(self) -> None:
+        self._ask.set()
+
+    def snapshot(self) -> dict:
+        return {
+            "status": self.status,
+            "message": self.message,
+            "model": self.client.model,
+            "last_at": self._last or None,
+            "next_in": max(0, round(self._last + self.interval - time.time())) if self._last else None,
+            "notes": list(self.notes)[-6:],
+            # a request for a lesson stays up for half an hour
+            "lesson_requests": [r for r in self.lesson_requests if time.time() - r["at"] < 1800],
+        }
+
+    # --- the loop --------------------------------------------------------------------
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            asked = self._ask.wait(timeout=15)
+            self._ask.clear()
+            if self._stop.is_set():
+                return
+            due = time.time() - self._last >= self.interval
+            training = self.trainer.progress.status == "training"
+            if asked or (training and due):
+                self.review(asked=asked)
+
+    def review(self, asked: bool = False) -> dict | None:
+        ok, why = self.client.available()
+        if not ok:
+            self.status, self.message = "offline", why
+            self._last = time.time()
+            return None
+        self.status, self.message = "thinking", "Looking at training..."
+        try:
+            from . import lessons
+
+            training = self.trainer.snapshot()
+            current = self.trainer.coach_settings()
+            shots = list(self.game.death_shots)[-MAX_SHOTS:]
+            text = facts(training, shots, lessons.listing(), current)
+            t0 = time.time()
+            answer = self.client.ask(SYSTEM, text, [s["png"] for s in shots], SCHEMA)
+            seconds = round(time.time() - t0, 1)
+        except (OSError, ValueError, KeyError, urllib.error.URLError) as e:
+            self.status, self.message = "error", f"The coach couldn't answer: {e}"
+            self._last = time.time()
+            return None
+        checks = [validate(a, current, training.get("unlocked", [])) for a in answer.get("actions", [])[:MAX_ACTIONS]]
+        for c in checks:
+            if c.ok and c.action.get("type") == "ask_lesson":
+                self.lesson_requests.append({"at": time.time(), "level": c.action["level"], "x": c.action["x"],
+                                             "reason": c.action.get("reason", "")})
+        self.trainer.queue_coach([c.action for c in checks if c.ok and c.action.get("type") not in ("none", "ask_lesson")])
+        note = {
+            "at": time.time(),
+            "generation": training.get("generation"),
+            "asked": asked,
+            "seconds": seconds,
+            "note": answer.get("note", "").strip(),
+            "problems": answer.get("problems", [])[:4],
+            "actions": [{"type": c.action.get("type"), "result": c.result, "ok": c.ok,
+                         "reason": c.action.get("reason", "")} for c in checks],
+            "shots": [{"level": s["level"], "x": s["x"], "how": s["how"]} for s in shots],
+        }
+        self.notes.append(note)
+        self._save_note(note)
+        self.status, self.message = "waiting", ""
+        self._last = time.time()
+        return note
+
+    def _load_notes(self) -> list[dict]:
+        try:
+            return [json.loads(line) for line in self.notes_path.read_text().splitlines()[-20:] if line.strip()]
+        except OSError:
+            return []
+
+    def _save_note(self, note: dict) -> None:
+        self.notes_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.notes_path.open("a") as f:
+            f.write(json.dumps(note) + "\n")

@@ -18,7 +18,7 @@ import fcntl
 import json
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -29,7 +29,7 @@ import torch
 from . import lessons as lessons_mod
 from . import replay, romcheck
 from .practice import PracticePlan
-from .reward import cleared
+from .reward import RewardWeights, cleared
 from .route import Curriculum
 from .agent import MODEL_VERSION, ActorCritic, pick_device
 from .env import make_env
@@ -94,6 +94,9 @@ class Progress:
     # Teach mode: {count, examples, minutes, copies (% of held-back lesson moves it picks the
     # same as David), weight (of the copying term now)}
     lessons: dict = field(default_factory=dict)
+    # The settings the coach may change (saved with the checkpoint, so they survive a restart)
+    settings: dict = field(default_factory=dict)
+    recent_ends: dict = field(default_factory=dict)  # level -> how its last 100 full runs ended
 
 
 class Trainer:
@@ -114,6 +117,9 @@ class Trainer:
         self._copy_weight = 0.0
         self._rng = np.random.default_rng(0)
         self._recent_screens: tuple | None = None  # (frames, hands) from the last generation, on the GPU
+        self.weights = RewardWeights()
+        self._coach_queue: list[dict] = []
+        self._ends: dict[str, deque] = {}
         self._deaths: dict[str, deque] = {}  # level -> where recent full runs died
         self._go = threading.Event()  # set while training should run
         self._stop = threading.Event()
@@ -153,7 +159,7 @@ class Trainer:
             self.optimizer.load_state_dict(ck["optimizer"])
         p = self.progress
         saved = ck["progress"]
-        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked"):
+        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked", "settings"):
             if k in saved:
                 setattr(p, k, saved[k])
         if "levels" not in saved:  # a checkpoint from before the route: it was all 1-1
@@ -162,8 +168,62 @@ class Trainer:
                                 "avg": saved.get("avg_distance", 0.0), "clear_rate": None,
                                 "history": saved.get("history", [])}}
         self.route = Curriculum(p.unlocked)
+        self._restore_settings()
         self._frontier_view()
         return True
+
+    # --- what the coach may change -------------------------------------------------------
+
+    def coach_settings(self) -> dict:
+        return {
+            "practice_share": self.cfg.practice_share,
+            "exploration": self.cfg.entropy,
+            "frontier_share": self.route.frontier_share,
+            "rewards": {k: getattr(self.weights, k) for k in ("powerup", "hurt", "score", "stuck", "time_penalty", "death", "warp")},
+        }
+
+    def queue_coach(self, actions: list[dict]) -> None:
+        """Accepted coach actions; applied between generations, in the training thread."""
+        with self._lock:
+            self._coach_queue += actions
+
+    def _apply_coach(self, envs) -> None:
+        with self._lock:
+            todo, self._coach_queue = self._coach_queue, []
+        if not todo:
+            return
+        for a in todo:
+            t = a["type"]
+            if t == "practice_share":
+                self.cfg.practice_share = float(a["value"])
+                for plan in self.plans.values():
+                    plan.share = self.cfg.practice_share
+            elif t == "exploration":
+                self.cfg.entropy = float(a["value"])
+            elif t == "frontier_share":
+                self.route.frontier_share = float(a["value"])
+            elif t == "reward":
+                setattr(self.weights, a["name"], float(a["value"]))
+            elif t == "practice_spot":
+                self.plan(a["level"]).add_coach_spot(int(a["x"]))
+        self._save_settings()
+        envs.set_attr("weights", self.weights)
+        self._tell_workers(envs)
+
+    def _save_settings(self) -> None:
+        s = self.coach_settings()
+        s["coach_spots"] = {lv: plan.coach_spots for lv, plan in self.plans.items() if plan.coach_spots}
+        self.progress.settings = s
+
+    def _restore_settings(self) -> None:
+        s = self.progress.settings or {}
+        self.cfg.practice_share = s.get("practice_share", self.cfg.practice_share)
+        self.cfg.entropy = s.get("exploration", self.cfg.entropy)
+        self.route.frontier_share = s.get("frontier_share", self.route.frontier_share)
+        for k, v in (s.get("rewards") or {}).items():
+            setattr(self.weights, k, v)
+        for lv, xs in (s.get("coach_spots") or {}).items():
+            self.plan(lv).coach_spots = list(xs)
 
     def plan(self, level: str) -> PracticePlan:
         if level not in self.plans:
@@ -297,6 +357,7 @@ class Trainer:
                     self._go.wait()
                     continue
                 p.status, p.message = "training", ""
+                self._apply_coach(envs)
                 if self._new_lessons() and self._recent_screens is not None:
                     self._study(envs)  # (after the first generation: it needs recent screens)
                 envs.set_attr("generation", p.generation + 1)
@@ -342,7 +403,9 @@ class Trainer:
             self.plan(level).refresh()
         # set_attr reads a list as one value per emulator, so each gets its own copy of the list
         envs.set_attr("levels", [self.route.weights()] * self.cfg.n_envs)
-        envs.set_attr("practice", {lv: self.plan(lv).for_workers() for lv in self.route.unlocked if self.plan(lv).spots})
+        envs.set_attr("practice", {lv: self.plan(lv).for_workers() for lv in self.route.unlocked if self.plan(lv).has_spots()})
+        if not getattr(self, "_told", False):
+            envs.set_attr("weights", self.weights)  # new emulators: the rewards as they stand
         self._told = True
 
     def _record(self, episodes: list[dict], sps: float) -> None:
@@ -358,6 +421,7 @@ class Trainer:
                 continue  # practice attempts don't start at the level's start: kept apart
             by_level.setdefault(level, []).append(e)
             self.route.note(level, e["reason"])
+            self._ends.setdefault(level, deque(maxlen=100)).append(e["reason"])
             st = self._level(level)
             st["attempts"] += 1
             p.episodes += 1
@@ -384,7 +448,9 @@ class Trainer:
             clear_pct = round(100 * sum(cleared(e["reason"]) for e in full) / len(full), 1)
             st["history"] = (st["history"] + [[p.generation, st["avg"], gen_best, clear_pct]])[-2000:]
         p.death_x = {lv: list(d) for lv, d in self._deaths.items()}
-        p.practice = {lv: plan.snapshot() for lv, plan in self.plans.items() if plan.spots}
+        p.practice = {lv: plan.snapshot() for lv, plan in self.plans.items() if plan.has_spots()}
+        p.recent_ends = {lv: dict(Counter(d)) for lv, d in self._ends.items()}
+        p.settings = {**self.coach_settings(), "coach_spots": {lv: pl.coach_spots for lv, pl in self.plans.items() if pl.coach_spots}}
         self._frontier_view()
 
     def _generation(self, envs, obs):

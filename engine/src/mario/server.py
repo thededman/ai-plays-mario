@@ -34,6 +34,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import lessons, replay
+from .coach import Coach
 from .game import Game
 from .train import Trainer
 
@@ -42,9 +43,10 @@ WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
 STATUS_EVERY = 0.2  # seconds between status messages
 
 
-def create_app(game: Game | None = None, trainer: Trainer | None = None, start: bool = True) -> FastAPI:
+def create_app(game: Game | None = None, trainer: Trainer | None = None, start: bool = True, coach: Coach | None = None) -> FastAPI:
     game = game or Game()
     trainer = trainer or Trainer()
+    coach = coach or Coach(trainer, game)
     trainer.on_weights = lambda weights: game.policy.set_weights(weights, trainer.progress.generation)
     if trainer.progress.generation > 0:  # a checkpoint was loaded: show what it has learned
         game.policy.set_weights(trainer.cpu_weights(), trainer.progress.generation)
@@ -54,11 +56,13 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         resume = None
         if start:
             game.start()
+            coach.start()
             if trainer.wanted:
                 resume = asyncio.create_task(resume_training(game, trainer))
         yield
         if resume:
             resume.cancel()
+        coach.stop()
         trainer.stop()
         game.stop()
 
@@ -75,10 +79,12 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     builder = LessonBuilder()
     game.on_lesson = lambda lid: builder.request()
     app.state.builder = builder
+    app.state.coach = coach
 
     def snapshot() -> dict:
         snap = {**game.snapshot(), "training": trainer.snapshot()}
         snap["teach"]["building"] = builder.status
+        snap["coach"] = coach.snapshot()
         return snap
 
     @app.get("/api/status")
@@ -151,6 +157,9 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                 msg = json.loads(await ws.receive_text())
                 if msg.get("type") == "sound":
                     sound["on"] = bool(msg.get("on"))  # this viewer only
+                    continue
+                if msg.get("type") == "coach" and msg.get("action") == "ask":
+                    coach.ask_now()
                     continue
                 handle(game, trainer, msg, builder)
 

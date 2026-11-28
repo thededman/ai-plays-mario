@@ -90,6 +90,10 @@ class Game:
         self.audio: deque[tuple[int, bytes]] = deque(maxlen=240)
         self.audio_seq = 0
         self.audio_rate = 0.0
+        # For the coach: what the screen looked like just before the AI's recent deaths
+        self._recent_frames: deque = deque(maxlen=40)
+        self._death_pending: tuple[str, int, str] | None = None
+        self.death_shots: deque[dict] = deque(maxlen=12)
 
     # --- control from the server -------------------------------------------------
 
@@ -255,6 +259,7 @@ class Game:
                     action = np.array([1 if b in held else 0 for b in buttons], dtype=np.int8)
                     frame, _, terminated, truncated, _ = env.step(action)
                     self._keep_audio(env)
+                    self._recent_frames.append(frame)
                     self.state = read_state(env.get_ram())
                     if self.mode == "replay":
                         if self.replaying is None or self.replaying.done:
@@ -263,6 +268,7 @@ class Game:
                         continue
                     self._teach_after_frame(terminated)
                     restart = self._track()
+                    self._keep_death_shot()
                     self._maybe_capture_level_start(env)
                     if restart or terminated or truncated:
                         frame, _ = restart_level()
@@ -297,6 +303,19 @@ class Game:
         self.state = None
         for p in (self.policy, self.random, self.human):
             p.reset(frame)
+
+    def _keep_death_shot(self) -> None:
+        """The AI just died on screen: keep the picture from about a third of a second earlier."""
+        if not self._death_pending or not self._recent_frames:
+            return
+        level, x, how = self._death_pending
+        self._death_pending = None
+        frames = list(self._recent_frames)
+        before = frames[max(0, len(frames) - 20)]
+        self.death_shots.append(
+            {"at": time.time(), "level": level, "x": x, "how": how, "png": encode_png(before),
+             "generation": self.policy.generation}
+        )
 
     def _keep_audio(self, env) -> None:
         samples = env.em.get_audio()  # this frame's sound: (n, 2) int16, stereo
@@ -437,6 +456,8 @@ class Game:
         died = (st.dying or st.in_pit) and not self._was_dying
         self._was_dying = st.dying or st.in_pit
         if died:
+            if watching:
+                self._death_pending = (level, st.x, "pit" if st.in_pit else "hit")
             self.stats.deaths += 1
             self.stats.death_x.setdefault(level, []).append(st.x)
             # The AI starts over at once; David plays on through his lives as the game does.

@@ -74,6 +74,10 @@ class PracticePlan:
         self.spots: list[list[int]] = []
         self.records: dict[int, SpotRecord] = {}
         self.attempts = 0
+        self.coach_spots: list[int] = []  # places the coach asked to practise (newest last, at most 3)
+
+    def add_coach_spot(self, x: int) -> None:
+        self.coach_spots = [s for s in self.coach_spots if abs(s - x) >= SPOT_BUCKET][-2:] + [x]
 
     def note(self, episode: dict) -> None:
         if episode.get("from_lesson"):
@@ -88,11 +92,18 @@ class PracticePlan:
     def refresh(self) -> None:
         self.spots = hard_spots(self.full_run_deaths)
 
+    def has_spots(self) -> bool:
+        return bool(self.spots or self.coach_spots)
+
     def for_workers(self) -> dict | None:
         """What each training emulator is told: the spots, weighted by deaths, and the share."""
-        if not self.spots:
+        spots = [list(s) for s in self.spots]
+        if self.coach_spots:
+            weight = max([n for _, n in spots], default=50)  # as likely as the worst spot
+            spots += [[x, weight] for x in self.coach_spots]
+        if not spots:
             return None
-        return {"spots": [list(s) for s in self.spots], "share": self.share}
+        return {"spots": spots, "share": self.share}
 
     def snapshot(self) -> dict:
         return {
@@ -101,5 +112,10 @@ class PracticePlan:
             "spots": [
                 {"x": x, "deaths": n, "pass_rate": self.records[x].pass_rate if x in self.records else None}
                 for x, n in self.spots
+            ]
+            + [
+                {"x": x, "deaths": 0, "from_coach": True,
+                 "pass_rate": self.records[x].pass_rate if x in self.records else None}
+                for x in self.coach_spots
             ],
         }
