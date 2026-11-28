@@ -18,18 +18,39 @@ export type MarioState = {
   on_flagpole: boolean
 }
 
+export type Training = {
+  running: boolean
+  status: 'idle' | 'starting' | 'training' | 'paused' | 'error'
+  message: string
+  run: string
+  generation: number
+  steps: number
+  steps_per_sec: number
+  episodes: number
+  clears: number
+  best_distance: number
+  avg_distance: number
+  history: [number, number, number, number][] // generation, avg distance, best this gen, clear %
+  death_x: number[]
+  device: string
+  workers: number
+}
+
 export type Status = {
   type: 'status'
   cartridge: { ok: boolean; message: string }
   mode: 'watch' | 'takeover'
-  player: string
+  player: 'network' | 'random' | 'human'
+  generation_playing: number | null
   speed: number
   fps: number
   state: MarioState | null
   episodes: number
   deaths: number
+  clears: number
   best_x: Record<string, number>
   death_x: number[]
+  training: Training
 }
 
 export type Control =
@@ -37,6 +58,7 @@ export type Control =
   | { type: 'mode'; mode: 'watch' | 'takeover' }
   | { type: 'speed'; value: number }
   | { type: 'reset' }
+  | { type: 'train'; action: 'start' | 'pause' }
 
 export function useLive(onFrame: (frame: ImageBitmap) => void) {
   const [status, setStatus] = useState<Status | null>(null)

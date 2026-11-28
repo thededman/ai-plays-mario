@@ -539,3 +539,112 @@ button {
     animation: none;
   }
 }
+
+/* --- v0.2: training ------------------------------------------------------------- */
+
+.arcade.green {
+  color: var(--void);
+  background: var(--phosphor);
+  box-shadow: 0 5px 0 var(--phosphor-dim);
+}
+
+.arcade:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.panel h2 .state {
+  float: right;
+  color: var(--ink-dim);
+}
+
+.panel h2 .state.training {
+  color: var(--phosphor);
+  animation: blink 1.4s steps(1) infinite;
+}
+
+.panel h2 .state.error {
+  color: var(--red);
+}
+
+.panel h2 .sub {
+  margin-left: 8px;
+  font-size: 8px;
+  color: var(--ink-dim);
+  opacity: 0.7;
+  letter-spacing: 1px;
+}
+
+.training dd {
+  color: var(--phosphor);
+  text-shadow: 0 0 8px rgb(77 255 166 / 0.35);
+}
+
+.scoreboard .note {
+  margin: 12px 0 0;
+  font-size: 16px;
+  color: var(--ink-dim);
+}
+
+.chart {
+  margin-top: 16px;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 150px;
+  background: var(--bezel);
+  border: 2px solid var(--cabinet-edge);
+}
+
+.chart .empty {
+  margin: 0;
+  padding: 50px 0;
+  text-align: center;
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: var(--ink-dim);
+  background: var(--bezel);
+  border: 2px solid var(--cabinet-edge);
+}
+
+.avgline {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.bestdot {
+  fill: var(--cyan);
+  opacity: 0.6;
+}
+
+.flagline {
+  stroke: var(--phosphor);
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.sw.avg {
+  height: 3px;
+  vertical-align: 2px;
+  background: var(--amber);
+}
+
+.chart .sw.best {
+  background: var(--cyan);
+}
+
+.sw.flagsw {
+  height: 2px;
+  vertical-align: 3px;
+  background: var(--phosphor);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel h2 .state.training {
+    animation: none;
+  }
+}

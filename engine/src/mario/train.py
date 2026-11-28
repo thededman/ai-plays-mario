@@ -1,0 +1,316 @@
+"""PPO training: parallel emulators in worker processes, the network on the Mac's GPU.
+
+Runs inside the engine server as a background thread (start and pause it from the viewer),
+or alone with no viewer:
+
+    uv run python -m mario.train --minutes 30
+
+Each "generation" is one PPO update: every worker plays N_STEPS decisions, then the network
+learns from all of them. Checkpoints go to runs/<state>/latest.pt and training picks up
+from there next time.
+"""
+
+from __future__ import annotations
+
+import argparse
+import threading
+import time
+from collections import deque
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import gymnasium as gym
+import numpy as np
+import torch
+
+from . import romcheck
+from .agent import ActorCritic, pick_device
+from .env import make_env
+from .store import RUNS_DIR, Store
+
+
+@dataclass
+class PPOConfig:
+    n_envs: int = 8
+    n_steps: int = 256  # decisions per worker per generation
+    epochs: int = 4
+    minibatches: int = 8
+    lr: float = 1e-4
+    gamma: float = 0.9
+    gae_lambda: float = 0.95
+    clip: float = 0.2
+    entropy: float = 0.01
+    value_coef: float = 0.5
+    max_grad_norm: float = 0.5
+    checkpoint_every: int = 5  # generations
+
+
+@dataclass
+class Progress:
+    """What the viewer shows about training."""
+
+    running: bool = False
+    status: str = "idle"  # idle, starting, training, paused, error
+    message: str = ""
+    run: str = ""
+    generation: int = 0
+    steps: int = 0  # decisions taken across all workers, all time
+    steps_per_sec: float = 0.0
+    episodes: int = 0
+    clears: int = 0  # attempts that reached the flag
+    best_distance: int = 0
+    avg_distance: float = 0.0  # over the last 100 attempts
+    # one point per generation: [generation, average distance, best distance this gen, clear %]
+    history: list = field(default_factory=list)
+    death_x: list = field(default_factory=list)  # where recent training attempts died
+
+
+class Trainer:
+    def __init__(self, state: str = romcheck.START_STATE, config: PPOConfig | None = None, run_dir: Path | None = None):
+        self.state = state
+        self.cfg = config or PPOConfig()
+        self.run_dir = run_dir or RUNS_DIR / state
+        self.progress = Progress(run=state)
+        self.device = pick_device()
+        self.model = ActorCritic().to(self.device)
+        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.cfg.lr, eps=1e-5)
+        self.on_weights = None  # callback(state_dict on CPU) after each generation
+        self._recent = deque(maxlen=100)
+        self._deaths = deque(maxlen=200)
+        self._go = threading.Event()  # set while training should run
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self.load()
+
+    # --- checkpoints ---------------------------------------------------------------
+
+    @property
+    def checkpoint_path(self) -> Path:
+        return self.run_dir / "latest.pt"
+
+    def load(self) -> bool:
+        if not self.checkpoint_path.exists():
+            return False
+        ck = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
+        self.model.load_state_dict(ck["model"])
+        self.optimizer.load_state_dict(ck["optimizer"])
+        p = self.progress
+        for k in ("generation", "steps", "episodes", "clears", "best_distance", "avg_distance", "history"):
+            if k in ck["progress"]:
+                setattr(p, k, ck["progress"][k])
+        return True
+
+    def save(self) -> None:
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        p = asdict(self.progress)
+        tmp = self.checkpoint_path.with_suffix(".tmp")
+        torch.save({"model": self.model.state_dict(), "optimizer": self.optimizer.state_dict(), "progress": p}, tmp)
+        tmp.replace(self.checkpoint_path)
+
+    def cpu_weights(self) -> dict:
+        return {k: v.detach().to("cpu").clone() for k, v in self.model.state_dict().items()}
+
+    # --- control -----------------------------------------------------------------------
+
+    def start(self) -> None:
+        self._go.set()
+        if self._thread is None or not self._thread.is_alive():
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._run, name="trainer", daemon=True)
+            self._thread.start()
+
+    def pause(self) -> None:
+        self._go.clear()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._go.set()
+        if self._thread:
+            self._thread.join(timeout=30)
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            d = asdict(self.progress)
+        d["history"] = d["history"][-300:]
+        d["device"] = str(self.device)
+        d["workers"] = self.cfg.n_envs
+        return d
+
+    # --- the loop --------------------------------------------------------------------
+
+    def _run(self) -> None:
+        p = self.progress
+        p.status, p.running, p.message = "starting", True, f"Starting {self.cfg.n_envs} emulators..."
+        store = Store()
+        envs = None
+        try:
+            envs = gym.vector.AsyncVectorEnv(
+                [make_env(self.state) for _ in range(self.cfg.n_envs)],
+                autoreset_mode=gym.vector.AutoresetMode.SAME_STEP,
+            )
+            obs, _ = envs.reset()
+            if self.on_weights:
+                self.on_weights(self.cpu_weights())
+            while not self._stop.is_set():
+                if not self._go.is_set():
+                    p.status, p.message = "paused", "Paused."
+                    self.save()
+                    self._go.wait()
+                    continue
+                p.status, p.message = "training", ""
+                t0 = time.perf_counter()
+                obs, episodes = self._generation(envs, obs)
+                dt = time.perf_counter() - t0
+                with self._lock:
+                    self._record(episodes, self.cfg.n_envs * self.cfg.n_steps / dt)
+                store.add_episodes(self.state, p.generation, episodes)
+                if self.on_weights:
+                    self.on_weights(self.cpu_weights())
+                if p.generation % self.cfg.checkpoint_every == 0:
+                    self.save()
+        except Exception as e:  # shown in the viewer rather than lost in a log
+            p.status, p.message = "error", f"{type(e).__name__}: {e}"
+            raise
+        finally:
+            p.running = False
+            if p.status != "error":
+                p.status = "idle"
+            self.save()
+            if envs is not None:
+                envs.close()
+            store.close()
+
+    def _record(self, episodes: list[dict], sps: float) -> None:
+        p = self.progress
+        p.generation += 1
+        p.steps += self.cfg.n_envs * self.cfg.n_steps
+        p.steps_per_sec = round(sps, 1)
+        for e in episodes:
+            p.episodes += 1
+            self._recent.append(e["distance"])
+            p.best_distance = max(p.best_distance, e["distance"])
+            if e["reason"] == "flag":
+                p.clears += 1
+            if e["reason"] == "death":
+                self._deaths.append(e["end_x"])
+        p.avg_distance = round(float(np.mean(self._recent)), 1) if self._recent else 0.0
+        gen_best = max((e["distance"] for e in episodes), default=0)
+        clear_pct = round(100 * sum(e["reason"] == "flag" for e in episodes) / len(episodes), 1) if episodes else 0
+        p.history.append([p.generation, p.avg_distance, gen_best, clear_pct])
+        p.history = p.history[-2000:]
+        p.death_x = list(self._deaths)
+
+    def _generation(self, envs, obs):
+        """Play N_STEPS in every worker, then one PPO update. Returns (next obs, finished attempts)."""
+        cfg, dev, model = self.cfg, self.device, self.model
+        n, T = cfg.n_envs, cfg.n_steps
+        obs_buf = torch.zeros((T, n, *obs.shape[1:]), dtype=torch.uint8, device=dev)
+        act_buf = torch.zeros((T, n), dtype=torch.long, device=dev)
+        logp_buf = torch.zeros((T, n), device=dev)
+        val_buf = torch.zeros((T, n), device=dev)
+        rew_buf = torch.zeros((T, n), device=dev)
+        done_buf = torch.zeros((T, n), device=dev)
+        episodes: list[dict] = []
+
+        model.eval()
+        for t in range(T):
+            o = torch.as_tensor(obs, device=dev)
+            with torch.no_grad():
+                action, logp, value = model.act(o)
+            obs_buf[t], act_buf[t], logp_buf[t], val_buf[t] = o, action, logp, value
+            obs, reward, terminated, truncated, info = envs.step(action.cpu().numpy())
+            reward = reward.astype(np.float32)
+            # A cut-off attempt (stuck, too long) wasn't a failure: bootstrap from its last view.
+            if truncated.any() and "final_obs" in info:
+                idx = np.where(truncated & ~terminated)[0]
+                if len(idx):
+                    final = torch.as_tensor(np.stack([info["final_obs"][i] for i in idx]), device=dev)
+                    with torch.no_grad():
+                        _, v_final = model(final)
+                    reward[idx] += cfg.gamma * v_final.cpu().numpy()
+            rew_buf[t] = torch.as_tensor(reward, device=dev)
+            done_buf[t] = torch.as_tensor(terminated | truncated, dtype=torch.float32, device=dev)
+            episodes += finished_attempts(info)
+
+        with torch.no_grad():
+            _, next_value = model(torch.as_tensor(obs, device=dev))
+        adv = torch.zeros_like(rew_buf)
+        last = torch.zeros(n, device=dev)
+        for t in reversed(range(T)):
+            nv = next_value if t == T - 1 else val_buf[t + 1]
+            not_done = 1.0 - done_buf[t]
+            delta = rew_buf[t] + cfg.gamma * nv * not_done - val_buf[t]
+            last = delta + cfg.gamma * cfg.gae_lambda * not_done * last
+            adv[t] = last
+        returns = adv + val_buf
+
+        b_obs = obs_buf.reshape(T * n, *obs_buf.shape[2:])
+        b_act, b_logp = act_buf.reshape(-1), logp_buf.reshape(-1)
+        b_adv, b_ret = adv.reshape(-1), returns.reshape(-1)
+        model.train()
+        batch = T * n
+        mb = batch // cfg.minibatches
+        for _ in range(cfg.epochs):
+            perm = torch.randperm(batch, device=dev)
+            for start in range(0, batch, mb):
+                i = perm[start : start + mb]
+                logp, entropy, value = model.evaluate(b_obs[i], b_act[i])
+                a = b_adv[i]
+                a = (a - a.mean()) / (a.std() + 1e-8)
+                ratio = torch.exp(logp - b_logp[i])
+                policy_loss = -torch.min(ratio * a, torch.clamp(ratio, 1 - cfg.clip, 1 + cfg.clip) * a).mean()
+                value_loss = 0.5 * (b_ret[i] - value).pow(2).mean()
+                loss = policy_loss + cfg.value_coef * value_loss - cfg.entropy * entropy.mean()
+                self.optimizer.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
+                self.optimizer.step()
+        return obs, episodes
+
+
+def finished_attempts(info: dict) -> list[dict]:
+    """The "episode_end" summaries of workers whose attempt ended this step. With same-step
+    autoreset the vector env files the last step's info under "final_info"."""
+    final = info.get("final_info") or {}
+    ends = final.get("episode_end")
+    if ends is None:
+        return []
+    mask = final.get("_episode_end", info.get("_final_info"))
+    if isinstance(ends, dict):  # batched field by field: {"distance": array, "_distance": mask, ...}
+        keys = [k for k in ends if not k.startswith("_")]
+        n = len(ends[keys[0]])
+        idx = np.where(mask)[0] if mask is not None else range(n)
+        return [{k: _plain(ends[k][i]) for k in keys} for i in idx]
+    idx = np.where(mask)[0] if mask is not None else range(len(ends))
+    return [ends[i] for i in idx if ends[i] is not None]
+
+
+def _plain(v):
+    return v.item() if hasattr(v, "item") else v
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Train the player network with no viewer.")
+    ap.add_argument("--state", default=romcheck.START_STATE)
+    ap.add_argument("--minutes", type=float, default=30)
+    ap.add_argument("--workers", type=int, default=PPOConfig.n_envs)
+    args = ap.parse_args()
+    trainer = Trainer(args.state, PPOConfig(n_envs=args.workers))
+    trainer.start()
+    end = time.time() + args.minutes * 60
+    try:
+        while time.time() < end and trainer.progress.status != "error":
+            time.sleep(10)
+            s = trainer.progress
+            print(
+                f"gen {s.generation:5d}  steps {s.steps:9d}  {s.steps_per_sec:6.0f}/s  "
+                f"attempts {s.episodes:6d}  avg {s.avg_distance:7.1f}  best {s.best_distance:5d}  clears {s.clears}",
+                flush=True,
+            )
+    finally:
+        trainer.stop()
+
+
+if __name__ == "__main__":
+    main()

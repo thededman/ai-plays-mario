@@ -9,6 +9,7 @@ dependencies = [
     "numpy>=2.5.5",
     "pillow>=13.0.0",
     "stable-retro>=1.0.1",
+    "torch>=2.15.0",
     "uvicorn[standard]>=0.54.0",
 ]
 

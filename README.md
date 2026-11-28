@@ -16,4 +16,12 @@ the warp route. Watch it all live in a retro CRT viewer, and take over with an X
     cd engine && uv sync && uv run python -m mario.server
     cd web && npm install && npm run dev
 
-Then open http://localhost:5173.
+Then open http://localhost:5173 and press **TRAIN**. The screen shows the newest network
+playing; the chart and the route bar show it improving. **PAUSE TRAINING** saves a checkpoint,
+and training picks up from it next time.
+
+Train without the viewer (say, overnight):
+
+    cd engine && uv run python -m mario.train --minutes 480
+
+Training history and checkpoints are kept in `runs/` (never committed).

@@ -27,3 +27,13 @@ Mac (Apple Silicon).
 
     cd engine && uv run python -m mario.server     # engine on http://localhost:8765
     cd web && npm run dev                           # viewer on http://localhost:5173
+    cd engine && uv run python -m mario.train       # training alone, no viewer
+
+## Things to know
+
+- stable-retro allows **one emulator per process**. The showcase game owns the server
+  process's emulator; training emulators live in worker processes, and `MarioEnv` opens its
+  emulator on first reset (gymnasium builds a throwaway copy in the main process).
+- With same-step autoreset, a finished attempt's summary arrives under
+  `info["final_info"]["episode_end"]`, batched field by field (`train.finished_attempts`).
+- Switching git branches can restart Vite's dev server without its `/api` proxy; restart it.

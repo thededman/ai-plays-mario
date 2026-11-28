@@ -1,39 +1,60 @@
 from fastapi.testclient import TestClient
 
+import pytest
+
 from mario.game import Game
 from mario.server import create_app, handle
+from mario.train import Trainer
 
 
-def test_status_without_cartridge():
+@pytest.fixture
+def trainer(tmp_path):
+    return Trainer(run_dir=tmp_path / "Level1-1")
+
+
+def test_status_without_cartridge(trainer):
     game = Game()
-    client = TestClient(create_app(game, start=False))
+    client = TestClient(create_app(game, trainer, start=False))
     body = client.get("/api/status").json()
     assert body["type"] == "status"
     assert body["mode"] == "watch"
     assert body["cartridge"]["ok"] is False
+    assert body["training"]["generation"] == 0 and body["training"]["running"] is False
 
 
-def test_controls():
+def test_controls(trainer):
     game = Game()
-    handle(game, {"type": "mode", "mode": "takeover"})
-    handle(game, {"type": "buttons", "buttons": ["RIGHT", "A"]})
+    handle(game, trainer, {"type": "mode", "mode": "takeover"})
+    handle(game, trainer, {"type": "buttons", "buttons": ["RIGHT", "A"]})
     assert game.player.name == "human"
     assert game.human.act(None) == frozenset({"RIGHT", "A"})
-    handle(game, {"type": "speed", "value": 4})
+    handle(game, trainer, {"type": "speed", "value": 4})
     assert game.speed == 4
-    handle(game, {"type": "speed", "value": 3})  # not offered: ignored
+    handle(game, trainer, {"type": "speed", "value": 3})  # not offered: ignored
     assert game.speed == 4
-    handle(game, {"type": "mode", "mode": "watch"})
-    assert game.player.name == "random"
+    handle(game, trainer, {"type": "mode", "mode": "watch"})
+    assert game.player.name == "random"  # no trained network yet
+    handle(game, trainer, {"type": "train", "action": "start"})  # no cartridge checked: refused
+    assert trainer.progress.running is False
     assert game.human.act(None) == frozenset()  # pad let go when David hands back
 
 
-def test_live_socket_sends_status():
+def test_live_socket_sends_status(trainer):
     game = Game()
-    client = TestClient(create_app(game, start=False))
+    client = TestClient(create_app(game, trainer, start=False))
     with client.websocket_connect("/ws/live") as ws:
         msg = ws.receive_json()
         assert msg["type"] == "status"
         ws.send_json({"type": "mode", "mode": "takeover"})
         ws.receive_json()  # give the server a turn to read it
     assert game.mode == "takeover"
+
+
+def test_checkpoint_weights_go_to_the_showcase(tmp_path):
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    t.progress.generation = 7
+    t.save()
+    game = Game()
+    create_app(game, Trainer(run_dir=tmp_path / "Level1-1"), start=False)
+    assert game.policy.ready and game.policy.generation == 7
+    assert game.player.name == "network"

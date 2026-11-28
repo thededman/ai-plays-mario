@@ -1,8 +1,9 @@
 """Who is holding the controller.
 
-A player turns the current game state into the set of NES buttons held this frame.
-Milestone 1 has two: a random stand-in for the AI (training arrives in v0.2) and the human
-(David's Xbox controller or keyboard, sent from the viewer).
+A player turns the game (its state and the frame on screen) into the set of NES buttons held
+this frame. There are three: the trained network, a random stand-in used until the network
+has had its first lesson, and the human (David's Xbox controller or keyboard, sent from the
+viewer).
 """
 
 from __future__ import annotations
@@ -10,6 +11,9 @@ from __future__ import annotations
 import random
 import threading
 
+import numpy as np
+
+from .preprocess import ACTIONS, FRAME_SKIP, FrameStack
 from .ram import MarioState
 
 NES_BUTTONS = ("A", "B", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT")
@@ -35,7 +39,10 @@ class RandomPlayer:
         self.jump_frames = 0
         self.cooldown = 0
 
-    def act(self, state: MarioState | None) -> frozenset[str]:
+    def reset(self, frame: np.ndarray) -> None:
+        pass
+
+    def act(self, state: MarioState | None, frame: np.ndarray | None = None) -> frozenset[str]:
         held = {"RIGHT", "B"}
         if self.jump_frames > 0:
             self.jump_frames -= 1
@@ -63,6 +70,56 @@ class HumanPlayer:
         with self._lock:
             self._held = clean(buttons)
 
-    def act(self, state: MarioState | None) -> frozenset[str]:
+    def reset(self, frame: np.ndarray) -> None:
+        pass
+
+    def act(self, state: MarioState | None, frame: np.ndarray | None = None) -> frozenset[str]:
         with self._lock:
             return self._held
+
+
+class PolicyPlayer:
+    """The trained network, playing the way it trains: it looks at the last 4 pictures and
+    picks a move every 4 frames. It samples its moves, so its occasional tries show."""
+
+    name = "network"
+
+    def __init__(self):
+        import torch
+
+        from .agent import ActorCritic
+
+        self._torch = torch
+        self.model = ActorCritic().eval()
+        self.ready = False  # no weights until training has run once (or a checkpoint loads)
+        self.generation = 0
+        self.stack = FrameStack()
+        self._lock = threading.Lock()
+        self._frame_count = 0
+        self._held: frozenset[str] = frozenset()
+        self.last_action = 0
+
+    def set_weights(self, state_dict: dict, generation: int = 0) -> None:
+        with self._lock:
+            self.model.load_state_dict(state_dict)
+            self.ready = True
+            self.generation = generation
+
+    def reset(self, frame: np.ndarray) -> None:
+        self.stack.reset(frame)
+        self._frame_count = 0
+        self._held = frozenset()
+
+    def act(self, state: MarioState | None, frame: np.ndarray | None = None) -> frozenset[str]:
+        if frame is None:
+            return self._held
+        if self._frame_count % FRAME_SKIP == 0:
+            obs = self.stack.push(frame)
+            torch = self._torch
+            with self._lock, torch.no_grad():
+                logits, _ = self.model(torch.as_tensor(obs).unsqueeze(0))
+                action = int(torch.distributions.Categorical(logits=logits).sample())
+            self.last_action = action
+            self._held = ACTIONS[action]
+        self._frame_count += 1
+        return self._held

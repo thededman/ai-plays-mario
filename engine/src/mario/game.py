@@ -1,7 +1,9 @@
 """The showcase game: one emulator in a background thread, streamed to the viewer.
 
-The emulator allows one instance per process, so it lives here alone. Training (v0.2) runs
-its own emulators in worker processes; this one is what David watches and plays.
+The emulator allows one instance per process, so it lives here alone. Training runs its own
+emulators in worker processes; this one is what David watches and plays. In WATCH mode the
+latest trained network plays it (a random stand-in until there is one), so the learning shows
+on screen as it happens.
 """
 
 from __future__ import annotations
@@ -15,10 +17,11 @@ import numpy as np
 from PIL import Image
 
 from . import romcheck
-from .players import HumanPlayer, RandomPlayer
+from .players import HumanPlayer, PolicyPlayer, RandomPlayer
 from .ram import MarioState, read_state
 
 FPS = 60
+STUCK_FRAMES = 600  # watch mode: restart an attempt after 10 s without getting farther
 SPEEDS = (1, 2, 4, 8)
 
 
@@ -32,6 +35,7 @@ def encode_png(frame: np.ndarray) -> bytes:
 class Stats:
     episodes: int = 0
     deaths: int = 0
+    clears: int = 0
     best_x: dict[str, int] = field(default_factory=dict)  # level -> farthest x reached
     death_x: dict[str, list[int]] = field(default_factory=dict)  # level -> where Mario died
 
@@ -41,6 +45,7 @@ class Game:
         self.start_state = start_state
         self.random = RandomPlayer()
         self.human = HumanPlayer()
+        self.policy = PolicyPlayer()
         self.mode = "watch"  # watch: the AI plays; takeover: David plays
         self.speed = 1
         self.stats = Stats()
@@ -54,6 +59,10 @@ class Game:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._was_dying = False
+        self._attempt_best = 0
+        self._since_best = 0
+        self._start_level: str | None = None
+        self._on_flag = False
 
     # --- control from the server -------------------------------------------------
 
@@ -85,7 +94,9 @@ class Game:
 
     @property
     def player(self):
-        return self.human if self.mode == "takeover" else self.random
+        if self.mode == "takeover":
+            return self.human
+        return self.policy if self.policy.ready else self.random
 
     def snapshot(self) -> dict:
         """What the viewer's panels show, sent a few times a second."""
@@ -96,11 +107,13 @@ class Game:
             "cartridge": {"ok": self.cartridge.ok, "message": self.cartridge.message},
             "mode": self.mode,
             "player": self.player.name,
+            "generation_playing": self.policy.generation if self.player is self.policy else None,
             "speed": self.speed,
             "fps": round(self.fps, 1),
             "state": self.state.to_dict() if self.state else None,
             "episodes": s.episodes,
             "deaths": s.deaths,
+            "clears": s.clears,
             "best_x": s.best_x,
             "death_x": s.death_x.get(level, [])[-50:] if level else [],
         }
@@ -127,22 +140,22 @@ class Game:
         buttons = env.buttons  # this core's order, e.g. B, None, SELECT, START, UP, ...
         try:
             frame, _ = env.reset()
-            self._new_episode()
+            self._new_episode(frame)
             tick = time.perf_counter()
             frames, fps_t0 = 0, tick
             while not self._stop.is_set():
                 if self._reset_requested:
                     self._reset_requested = False
                     frame, _ = env.reset()
-                    self._new_episode()
+                    self._new_episode(frame)
                 for _ in range(self.speed):
-                    held = self.player.act(self.state)
+                    held = self.player.act(self.state, frame)
                     action = np.array([1 if b in held else 0 for b in buttons], dtype=np.int8)
                     frame, _, terminated, truncated, _ = env.step(action)
                     self.state = read_state(env.get_ram())
                     if self._track() or terminated or truncated:
                         frame, _ = env.reset()
-                        self._new_episode()
+                        self._new_episode(frame)
                         break
                 self.frame_png = encode_png(frame)
                 self.frame_id += 1
@@ -160,10 +173,16 @@ class Game:
         finally:
             env.close()
 
-    def _new_episode(self) -> None:
+    def _new_episode(self, frame: np.ndarray) -> None:
         self.stats.episodes += 1
         self._was_dying = False
+        self._attempt_best = 0
+        self._since_best = 0
+        self._start_level = None
+        self._on_flag = False
         self.state = None
+        for p in (self.policy, self.random, self.human):
+            p.reset(frame)
 
     def _track(self) -> bool:
         """Record progress and deaths. True when the AI's attempt should restart."""
@@ -171,6 +190,25 @@ class Game:
         if st is None:
             return False
         level = st.level
+        if self._start_level is None:
+            self._start_level = level
+        watching = self.mode == "watch"
+        if st.on_flagpole:
+            if not self._on_flag:
+                self.stats.clears += 1
+                self._on_flag = True
+            return False
+        self._on_flag = False
+        if level != self._start_level:
+            if watching:
+                return True  # training is on one level for now: the AI goes back to its start
+            self._start_level, self._attempt_best, self._since_best = level, 0, 0  # David plays on
+        if st.x > self._attempt_best:
+            self._attempt_best, self._since_best = st.x, 0
+        else:
+            self._since_best += 1
+            if watching and self._since_best >= STUCK_FRAMES:
+                return True
         if st.x > self.stats.best_x.get(level, 0):
             self.stats.best_x[level] = st.x
         died = (st.dying or st.in_pit) and not self._was_dying
@@ -179,5 +217,5 @@ class Game:
             self.stats.deaths += 1
             self.stats.death_x.setdefault(level, []).append(st.x)
             # The AI starts over at once; David plays on through his lives as the game does.
-            return self.mode == "watch"
+            return watching
         return False
