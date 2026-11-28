@@ -727,10 +727,7 @@ button {
 }
 
 .fullscreen {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
+  margin-top: 12px; /* its own line under the title; pinned to the corner on a TV */
   font-family: var(--pixel);
   font-size: 9px;
   padding: 8px 10px;
@@ -813,6 +810,14 @@ button {
   }
 
   .marquee p {
+    margin: 0;
+  }
+
+  .fullscreen {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
     margin: 0;
   }
 

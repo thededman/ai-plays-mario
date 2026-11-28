@@ -133,11 +133,15 @@ def listing(replays_dir: Path | None = None) -> list[dict]:
     return sorted(out, key=lambda r: r["at"], reverse=True)
 
 
-def prune(state: str, replays_dir: Path | None = None) -> int:
-    """Keep training's recordings of one start point to the first, the fastest and the latest.
-    Recordings from the live screen are always kept. Returns how many were removed."""
+def prune(state: str, replays_dir: Path | None = None, source: str = "training") -> int:
+    """Keep the AI's recordings of one start point, from training or from the screen, to the
+    first, the fastest and the latest. David's own runs are always kept. Returns how many
+    were removed."""
     d = replays_dir or REPLAYS_DIR
-    recs = [r for r in listing(d) if r["source"] == "training" and r["state"] == state]
+    recs = [
+        r for r in listing(d)
+        if r["source"] == source and r["state"] == state and r.get("player") != "human"
+    ]
     if len(recs) <= KEEP_FASTEST + KEEP_LATEST + 1:
         return 0
     keep = {min(recs, key=lambda r: r["at"])["id"]}

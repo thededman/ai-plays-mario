@@ -6,6 +6,21 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-11-27
+
+### Changed
+- **The screen follows Mario through the levels** (#10). After a flagpole or a warp, the
+  screen carries on into the next level, with the AI or with you. After the AI dies (or gets
+  stuck, or after a game over) it restarts the level it is on, not 1-1, so you watch it work
+  on the level it reached. **RESET** still goes back to the start of 1-1.
+- A level reached on screen that has no start point yet (one off the route, like 1-3) gets
+  one, taken on its first playable frame.
+- The AI's runs on screen are trimmed like training's (its first, 10 fastest and 10 latest
+  per level), now that it clears 1-1 all the time. Your own runs are all kept.
+
+### Fixed
+- Below TV size, the ⛶ FULL SCREEN button no longer sits on top of the title.
+
 ## [0.8.0] — 2026-11-27
 
 ### Added
