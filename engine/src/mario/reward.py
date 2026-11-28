@@ -10,8 +10,13 @@ pays a bonus, and finishing the way the warp route goes pays most:
            axe), the normal way;
 - "warp":  the next route level was reached by a warp pipe (1-2 to world 4, 4-2 to world 8):
            the flag bonus plus the warp bonus;
-- "exit":  the level was finished off the route (1-2's flagpole leads to 1-3, not world 4):
-           half the flag bonus. Better than dying, but not what the route wants.
+- "other_warp": a warp zone was reached but the wrong pipe taken (1-2's warp zone also goes
+           to worlds 2 and 3): a flag's worth, a quarter of the route's warp. The AI found
+           1-2's warp zone by itself on Nov 27 and took the world-2 pipe; this makes world 4
+           the clear choice once it is there.
+- "exit":  the level was finished off the route the normal way (1-2's flagpole leads to 1-3):
+           half a flag. (Costing as much as dying was tried: it set 1-2 back from ~2,360 to
+           ~800 average distance, so it isn't used.)
 
 The weights are kept in one place so the coach can nudge them within limits.
 """
@@ -58,7 +63,7 @@ class RewardWeights:
 class StepOutcome:
     reward: float
     done: bool
-    reason: str | None  # "death", "flag", "warp", "exit", or None
+    reason: str | None  # "death", "flag", "warp", "other_warp", "exit", or None
 
 
 def score_step(
@@ -84,6 +89,8 @@ def score_step(
     if level_changed:
         if cur.level == nxt:
             reason = "warp" if warps_after(start_level) else "flag"
+        elif is_warp(start_level, cur.level):
+            reason = "other_warp"
         else:
             reason = "exit"
     elif cur.on_flagpole or cur.victory:
@@ -95,11 +102,19 @@ def score_step(
         r += w.flag
     elif reason == "warp":
         r += w.flag + w.warp
+    elif reason == "other_warp":
+        r += w.flag
     elif reason == "exit":
         r += w.flag / 2
     elif reason == "death":
         r -= w.death
     return StepOutcome(r / w.scale, reason is not None, reason)
+
+
+def is_warp(from_level: str, to_level: str) -> bool:
+    """A pipe to another world's first level: a warp zone (normal play goes to the next stage)."""
+    fw, tw = from_level.split("-")[0], to_level.split("-")
+    return tw[0] != fw and tw[1] == "1"
 
 
 def cleared(reason: str) -> bool:

@@ -442,7 +442,10 @@ function routeTitle(level: string, t: Training | undefined, unlocked: Set<string
   if (!unlocked.has(level)) return `${level}: locked until the level before it is cleared 60% of the time`
   const st = t?.levels?.[level]
   if (!st) return `${level}: unlocked`
-  const extra = st.warps || st.exits ? ` · ${st.warps} warps · ${st.exits} off-route exits` : ''
+  const extra =
+    st.warps || st.exits || st.other_warps
+      ? ` · ${st.warps} warps on the route · ${st.other_warps ?? 0} warps elsewhere · ${st.exits} normal exits`
+      : ''
   return `${level}: ${st.attempts} runs · clears ${st.clear_rate ?? 0}% · best ${st.best}${extra}`
 }
 

@@ -23,6 +23,7 @@ from . import lessons, replay, romcheck
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
 from . import ram as ram_map
 from .ram import MarioState, read_state
+from .reward import is_warp
 
 FPS = 60
 STUCK_FRAMES = 600  # watch mode: restart an attempt after 10 s without getting farther
@@ -353,8 +354,9 @@ class Game:
                 f.write(env.em.get_state())
         self._capture_pending = None
 
-    def _record_flag(self, st: MarioState) -> None:
-        """A run on screen reached a flag: keep it, from the start of the attempt."""
+    def _record_flag(self, st: MarioState, reason: str = "flag") -> None:
+        """A run on screen reached a flag (or went down a warp pipe): keep it, from the start
+        of the attempt."""
         players = self._players_used - {"replay"}
         player = "human" if players == {"human"} else "network" if players == {"network"} else "+".join(sorted(players))
         self.last_recording = replay.save(
@@ -364,7 +366,7 @@ class Game:
             level=self._episode_start_level or st.level,
             end_level=st.level,
             distance=st.x,
-            reason="flag",
+            reason=reason,
             source="screen",
             player=player,
             generation=self.policy.generation if "network" in players else None,
@@ -391,6 +393,8 @@ class Game:
             return False
         self._on_flag = False
         if level != self._start_level:
+            if is_warp(self._start_level, level):
+                self._record_flag(st, reason="warp")  # a warp zone pipe: a run worth keeping too
             # On into the next level (a flagpole or a warp pipe): the screen carries on there,
             # with the AI or with David, and a death from now on restarts this level.
             self._start_level, self._attempt_best, self._since_best = level, 0, 0
