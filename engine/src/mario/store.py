@@ -1,0 +1,51 @@
+"""Training history on disk: one SQLite file, runs/mario.db (gitignored)."""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from pathlib import Path
+
+RUNS_DIR = Path(__file__).resolve().parents[3] / "runs"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS episodes (
+    id INTEGER PRIMARY KEY,
+    at REAL NOT NULL,
+    run TEXT NOT NULL,          -- the start state trained on, e.g. Level1-1
+    generation INTEGER NOT NULL,
+    level TEXT NOT NULL,
+    distance INTEGER NOT NULL,  -- farthest x reached
+    end_x INTEGER NOT NULL,     -- where the attempt ended (where Mario died, if he did)
+    reward REAL NOT NULL,
+    steps INTEGER NOT NULL,
+    reason TEXT NOT NULL        -- death, flag, stuck or timeout
+);
+CREATE INDEX IF NOT EXISTS episodes_run ON episodes(run, generation);
+"""
+
+
+class Store:
+    def __init__(self, path: Path | None = None):
+        path = path or RUNS_DIR / "mario.db"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.executescript(SCHEMA)
+
+    def add_episodes(self, run: str, generation: int, episodes: list[dict]) -> None:
+        now = time.time()
+        self.db.executemany(
+            "INSERT INTO episodes (at, run, generation, level, distance, end_x, reward, steps, reason)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (now, run, generation, e["level"], e["distance"], e["end_x"], e["reward"], e["steps"], e["reason"])
+                for e in episodes
+            ],
+        )
+        self.db.commit()
+
+    def count(self, run: str) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM episodes WHERE run = ?", (run,)).fetchone()[0]
+
+    def close(self) -> None:
+        self.db.close()

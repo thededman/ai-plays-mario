@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useController } from './controller'
-import { useLive, type Status } from './live'
+import { useLive, type Status, type Training } from './live'
 import { levelLength, ROUTE } from './route'
 
 const SPEEDS = [1, 2, 4, 8]
@@ -54,14 +54,16 @@ export default function App() {
             <div className="bezel-foot">
               <span className={`led ${connected ? 'lit' : ''}`} />
               <span>{connected ? 'ENGINE LINKED' : 'NO SIGNAL'}</span>
-              <span className="mode-tag">{takeover ? '● YOU HAVE CONTROL' : '● AI PLAYING'}</span>
+              <span className="mode-tag">{playerLabel(status)}</span>
             </div>
           </div>
-          <RouteStrip status={status} />
           <ControlDeck status={status} send={send} toggle={toggle} />
+          <RouteStrip status={status} />
+          <LearningChart training={status?.training} />
         </section>
 
         <aside className="side">
+          <TrainingPanel training={status?.training} />
           <Scoreboard status={status} />
           <CoachPanel />
           <PadPanel padName={padName} held={held} takeover={takeover} />
@@ -91,22 +93,63 @@ function ScreenOverlay({ status, connected }: { status: Status | null; connected
   return null
 }
 
+function playerLabel(status: Status | null) {
+  if (!status) return ''
+  if (status.mode === 'takeover') return '● YOU HAVE CONTROL'
+  if (status.player === 'network') return `● AI PLAYING · GEN ${status.generation_playing ?? 0}`
+  return '● AI PLAYING · UNTRAINED'
+}
+
+const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : `${n}`)
+
+function TrainingPanel({ training: t }: { training?: Training }) {
+  const state = !t ? 'OFFLINE' : t.status === 'training' ? 'LEARNING' : t.status.toUpperCase()
+  const rows: [string, string | number][] = [
+    ['GENERATION', t?.generation ?? 0],
+    ['ATTEMPTS', fmt(t?.episodes ?? 0)],
+    ['AVG DIST', Math.round(t?.avg_distance ?? 0)],
+    ['BEST DIST', t?.best_distance ?? 0],
+    ['FLAGS', t?.clears ?? 0],
+    ['MOVES/S', t?.running ? Math.round(t.steps_per_sec) : 0],
+  ]
+  return (
+    <div className="panel scoreboard training">
+      <h2>
+        TRAINING <span className={`state ${t?.status ?? ''}`}>{state}</span>
+      </h2>
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="note">
+        {t?.status === 'error'
+          ? t.message
+          : t
+            ? `${t.workers} EMULATORS · ${t.device.toUpperCase()} · ${fmt(t.steps)} MOVES IN ALL`
+            : ''}
+      </p>
+    </div>
+  )
+}
+
 function Scoreboard({ status }: { status: Status | null }) {
   const st = status?.state
   const level = st?.level ?? '-'
   const rows: [string, string | number][] = [
     ['WORLD', level],
     ['DISTANCE', st ? st.x : '-'],
-    ['BEST HERE', st ? (status?.best_x[level] ?? 0) : '-'],
     ['LIVES', st ? st.lives + 1 : '-'],
     ['TIME', st ? st.time : '-'],
     ['ATTEMPTS', status?.episodes ?? 0],
-    ['DEATHS', status?.deaths ?? 0],
-    ['EMU FPS', status ? Math.round(status.fps) : 0],
+    ['FLAGS', status?.clears ?? 0],
   ]
   return (
     <div className="panel scoreboard">
-      <h2>SCOREBOARD</h2>
+      <h2>ON SCREEN</h2>
       <dl>
         {rows.map(([k, v]) => (
           <div key={k}>
@@ -169,6 +212,11 @@ function RouteStrip({ status }: { status: Status | null }) {
   const best = status?.best_x ?? {}
   const length = level ? levelLength(level) : 1
   const x = status?.state?.x ?? 0
+  // Training's deaths say far more than the one game on screen, once there are any.
+  const training = status?.training
+  const fromTraining = !!training?.death_x.length && level === '1-1'
+  const deaths = fromTraining ? training!.death_x : (status?.death_x ?? [])
+  const bestHere = Math.max((level && best[level]) || 0, fromTraining ? training!.best_distance : 0)
   return (
     <div className="panel route">
       <h2>WARP ROUTE</h2>
@@ -182,9 +230,9 @@ function RouteStrip({ status }: { status: Status | null }) {
         ))}
       </ol>
       <div className="progress" aria-label={`Progress in ${level ?? 'no level'}`}>
-        <div className="best" style={{ width: pct((level && best[level]) || 0, length) }} />
+        <div className="best" style={{ width: pct(bestHere, length) }} />
         <div className="now" style={{ width: pct(x, length) }} />
-        {(status?.death_x ?? []).map((d, i) => (
+        {deaths.map((d, i) => (
           <span key={i} className="death" style={{ left: pct(d, length) }} />
         ))}
         <span className="flag">⚑</span>
@@ -197,7 +245,7 @@ function RouteStrip({ status }: { status: Status | null }) {
           <i className="sw best" /> BEST
         </span>
         <span>
-          <i className="sw death" /> DEATHS
+          <i className="sw death" /> {fromTraining ? 'WHERE TRAINING DIES' : 'DEATHS'}
         </span>
       </div>
     </div>
@@ -215,8 +263,17 @@ function ControlDeck({
 }) {
   const takeover = status?.mode === 'takeover'
   const speed = status?.speed ?? 1
+  const training = status?.training.running && status.training.status !== 'paused'
+  const canTrain = !!status?.cartridge.ok
   return (
     <div className="deck">
+      <button
+        className={`arcade green ${training ? 'pressed' : ''}`}
+        disabled={!canTrain}
+        onClick={() => send({ type: 'train', action: training ? 'pause' : 'start' })}
+      >
+        {training ? 'PAUSE TRAINING' : 'TRAIN'}
+      </button>
       <button className={`arcade ${!takeover ? 'pressed' : ''}`} onClick={() => takeover && toggle()}>
         WATCH AI
       </button>
@@ -233,6 +290,50 @@ function ControlDeck({
             {s}X
           </button>
         ))}
+      </div>
+    </div>
+  )
+}
+
+function LearningChart({ training: t }: { training?: Training }) {
+  const W = 600
+  const H = 150
+  const pad = 6
+  const hist = t?.history ?? []
+  const flag = levelLength('1-1')
+  const top = Math.max(flag, ...hist.map((h) => h[2]))
+  const sx = (i: number) => pad + (hist.length <= 1 ? 0 : (i / (hist.length - 1)) * (W - 2 * pad))
+  const sy = (v: number) => H - pad - (v / top) * (H - 2 * pad)
+  // a stepped line: chunky, like an old score graph
+  const avg = hist
+    .map((h, i) => (i ? `H${sx(i).toFixed(1)} V${sy(h[1]).toFixed(1)}` : `M${sx(i).toFixed(1)} ${sy(h[1]).toFixed(1)}`))
+    .join(' ')
+  return (
+    <div className="panel chart">
+      <h2>
+        LEARNING <span className="sub">DISTANCE IN 1-1, PER GENERATION</span>
+      </h2>
+      {hist.length < 2 ? (
+        <p className="empty">PRESS TRAIN. EACH GENERATION ADDS A POINT HERE.</p>
+      ) : (
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Average and best distance per generation">
+          <line className="flagline" x1={pad} x2={W - pad} y1={sy(flag)} y2={sy(flag)} />
+          {hist.map((h, i) => (
+            <rect key={h[0]} className="bestdot" x={sx(i) - 2} y={sy(h[2]) - 2} width={4} height={4} />
+          ))}
+          <path className="avgline" d={avg} />
+        </svg>
+      )}
+      <div className="legend">
+        <span>
+          <i className="sw avg" /> AVERAGE (LAST 100)
+        </span>
+        <span>
+          <i className="sw best" /> BEST THAT GENERATION
+        </span>
+        <span>
+          <i className="sw flagsw" /> FLAGPOLE
+        </span>
       </div>
     </div>
   )

@@ -4,7 +4,10 @@
 
 WebSocket /ws/live sends binary PNG frames and JSON status messages; it receives
 {"type": "buttons", "buttons": [...]}, {"type": "mode", "mode": "watch"|"takeover"},
-{"type": "speed", "value": n} and {"type": "reset"}.
+{"type": "speed", "value": n}, {"type": "reset"} and {"type": "train", "action": "start"|"pause"}.
+
+Training runs in the same process (a background thread driving worker processes). After each
+generation the new weights go straight to the showcase game's network player.
 """
 
 from __future__ import annotations
@@ -19,24 +22,31 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .game import Game
+from .train import Trainer
 
 HOST, PORT = "127.0.0.1", 8765
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
 STATUS_EVERY = 0.2  # seconds between status messages
 
 
-def create_app(game: Game | None = None, start: bool = True) -> FastAPI:
+def create_app(game: Game | None = None, trainer: Trainer | None = None, start: bool = True) -> FastAPI:
     game = game or Game()
+    trainer = trainer or Trainer()
+    trainer.on_weights = lambda weights: game.policy.set_weights(weights, trainer.progress.generation)
+    if trainer.progress.generation > 0:  # a checkpoint was loaded: show what it has learned
+        game.policy.set_weights(trainer.cpu_weights(), trainer.progress.generation)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if start:
             game.start()
         yield
+        trainer.stop()
         game.stop()
 
     app = FastAPI(title="AI Plays Mario engine", lifespan=lifespan)
     app.state.game = game
+    app.state.trainer = trainer
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -44,9 +54,12 @@ def create_app(game: Game | None = None, start: bool = True) -> FastAPI:
         allow_headers=["*"],
     )
 
+    def snapshot() -> dict:
+        return {**game.snapshot(), "training": trainer.snapshot()}
+
     @app.get("/api/status")
     def status():
-        return game.snapshot()
+        return snapshot()
 
     @app.post("/api/cartridge/check")
     def cartridge_check():
@@ -59,7 +72,7 @@ def create_app(game: Game | None = None, start: bool = True) -> FastAPI:
 
         async def receive():
             while True:
-                handle(game, json.loads(await ws.receive_text()))
+                handle(game, trainer, json.loads(await ws.receive_text()))
 
         async def send():
             last_frame, last_status = -1, 0.0
@@ -71,7 +84,7 @@ def create_app(game: Game | None = None, start: bool = True) -> FastAPI:
                 now = loop.time()
                 if now - last_status >= STATUS_EVERY:
                     last_status = now
-                    await ws.send_text(json.dumps(game.snapshot()))
+                    await ws.send_text(json.dumps(snapshot()))
                 await asyncio.sleep(1 / 120)
 
         tasks = [asyncio.create_task(receive()), asyncio.create_task(send())]
@@ -92,7 +105,7 @@ def create_app(game: Game | None = None, start: bool = True) -> FastAPI:
     return app
 
 
-def handle(game: Game, msg: dict) -> None:
+def handle(game: Game, trainer: Trainer, msg: dict) -> None:
     kind = msg.get("type")
     if kind == "buttons":
         game.human.set_buttons(msg.get("buttons", []))
@@ -102,6 +115,12 @@ def handle(game: Game, msg: dict) -> None:
         game.set_speed(int(msg.get("value", 1)))
     elif kind == "reset":
         game.request_reset()
+    elif kind == "train":
+        if msg.get("action") == "start":
+            if game.cartridge.ok:
+                trainer.start()
+        elif msg.get("action") == "pause":
+            trainer.pause()
 
 
 def main() -> None:

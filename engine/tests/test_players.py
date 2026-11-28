@@ -20,3 +20,21 @@ def test_random_player_releases_a_between_jumps():
     assert any(held) and not all(held)
     # every jump ends with at least one frame of A let go before the next one
     assert any(a and not b for a, b in zip(held, held[1:]))
+
+
+def test_policy_player_decides_every_fourth_frame():
+    import numpy as np
+
+    from mario.agent import ActorCritic
+    from mario.players import PolicyPlayer
+    from mario.preprocess import ACTIONS
+
+    p = PolicyPlayer()
+    assert not p.ready
+    p.set_weights(ActorCritic().state_dict(), generation=3)
+    assert p.ready and p.generation == 3
+    frame = np.zeros((224, 240, 3), np.uint8)
+    p.reset(frame)
+    moves = [p.act(None, frame) for _ in range(8)]
+    assert all(m in ACTIONS for m in moves)
+    assert moves[0] == moves[1] == moves[2] == moves[3]  # held for the frame skip

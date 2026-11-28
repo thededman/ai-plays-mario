@@ -6,6 +6,31 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-11-27
+
+### Added
+- **The AI learns 1-1** (#3). Press **TRAIN**: 8 emulators play level 1-1 in the background
+  while a neural network on the Mac's GPU learns from every attempt (reinforcement learning,
+  PPO). Getting farther right is rewarded, dying is punished, and reaching the flagpole pays a
+  bonus. In a first test it averaged ~780 pixels at the start, ~1,000 after four minutes, and
+  reached the flag twice.
+- **Watch it learn.** In WATCH mode the screen shows the newest network playing, updated after
+  every generation (the tag under the screen says which one). Before any training, a random
+  stand-in plays, marked UNTRAINED.
+- **Training panel:** generation, attempts, average distance (last 100 attempts), best
+  distance, flags reached, and moves per second.
+- **Learning chart:** average distance per generation as a stepped line, with each generation's
+  best as dots, against the flagpole.
+- **Where training dies:** the route bar now marks where recent training attempts died,
+  so the hard spots stand out.
+- **PAUSE TRAINING** saves a checkpoint. Training and the network on screen pick up from it
+  after a restart. Every attempt is kept in `runs/mario.db` (stays on this Mac).
+- Training without the viewer: `uv run python -m mario.train --minutes 60`.
+
+### Changed
+- The scoreboard is now **ON SCREEN** (the one game you are watching), beside **TRAINING**.
+- An AI attempt on screen restarts after 10 seconds without getting farther.
+
 ## [0.1.0] — 2026-11-27
 
 ### Added

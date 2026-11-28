@@ -1,0 +1,58 @@
+"""What the network sees, and the buttons it can press.
+
+The same code is used by the training workers and by the showcase game, so the network
+sees exactly the same picture in both.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+
+import numpy as np
+from PIL import Image
+
+SIZE = 84  # the network sees an 84x84 grayscale picture
+STACK = 4  # ...the last 4 of them, so it can tell which way things move
+FRAME_SKIP = 4  # one decision every 4 frames (15 a second)
+
+# Button combinations the network chooses from (the classic "simple movement" set).
+ACTIONS: tuple[frozenset[str], ...] = (
+    frozenset(),
+    frozenset({"RIGHT"}),
+    frozenset({"RIGHT", "A"}),
+    frozenset({"RIGHT", "B"}),
+    frozenset({"RIGHT", "A", "B"}),
+    frozenset({"A"}),
+    frozenset({"LEFT"}),
+)
+ACTION_NAMES = ("NOOP", "RIGHT", "JUMP RIGHT", "RUN RIGHT", "RUN JUMP RIGHT", "JUMP", "LEFT")
+
+
+def to_small_gray(frame: np.ndarray) -> np.ndarray:
+    """RGB game frame -> 84x84 uint8 grayscale."""
+    img = Image.fromarray(frame).convert("L").resize((SIZE, SIZE), Image.Resampling.BILINEAR)
+    return np.asarray(img, dtype=np.uint8)
+
+
+class FrameStack:
+    def __init__(self, n: int = STACK):
+        self.frames: deque[np.ndarray] = deque(maxlen=n)
+        self.n = n
+
+    def reset(self, frame: np.ndarray) -> np.ndarray:
+        small = to_small_gray(frame)
+        for _ in range(self.n):
+            self.frames.append(small)
+        return self.array()
+
+    def push(self, frame: np.ndarray) -> np.ndarray:
+        self.frames.append(to_small_gray(frame))
+        return self.array()
+
+    def array(self) -> np.ndarray:
+        return np.stack(self.frames, axis=0)  # (4, 84, 84) uint8
+
+
+def button_array(held: frozenset[str], buttons) -> np.ndarray:
+    """Buttons held -> the emulator's button array (in its core's order)."""
+    return np.array([1 if b in held else 0 for b in buttons], dtype=np.int8)
