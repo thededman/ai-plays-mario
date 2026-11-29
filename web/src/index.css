@@ -1668,3 +1668,28 @@ button {
     display: none;
   }
 }
+
+/* --- the Hall of Fame folds away to its title bar (#60) -------------------------------------- */
+
+.panel h2 .fold {
+  float: right;
+  font-family: var(--pixel);
+  font-size: 8px;
+  letter-spacing: 1px;
+  padding: 3px 7px;
+  color: var(--ink-dim);
+  background: var(--bezel);
+  border: 1px solid var(--cabinet-edge);
+  cursor: pointer;
+}
+
+.panel h2 .fold:hover,
+.panel h2 .fold:focus-visible {
+  color: var(--ink);
+  border-color: var(--amber);
+  outline: none;
+}
+
+.fame.folded h2 {
+  margin-bottom: 0;
+}

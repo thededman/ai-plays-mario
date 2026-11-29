@@ -6,6 +6,13 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-11-29
+
+### Added
+- **Hide the Hall of Fame** (#60): **HIDE ▴** in its title bar folds it away to just the
+  title (with how many runs it holds), so the other panels get its room: in the TV layout
+  the coach grows by about 90 px. **SHOW ▾** brings it back. The choice is remembered.
+
 ## [0.17.1] — 2026-11-29
 
 ### Removed
