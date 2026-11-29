@@ -6,6 +6,30 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-11-29
+
+### Added
+- **AI Plays Mario as an app for fans** (#73): macOS (Apple Silicon), Windows, and Linux
+  installers on each release, as David asked: "let's make this in to MAC app and Windows APP
+  and Linux APP for my fans."
+  - **First start:**
+    - The app downloads its engine once (Python, PyTorch, the emulator; about 1 GB) and then
+      works offline.
+    - It asks for the fan's own ROM. The game is never shipped; the ROM stays on their computer.
+    - It offers David's trained network as a head start, and checks for Ollama (the coach is
+      optional).
+  - **Every start:** the engine runs on a free port in the background, and the window shows the
+    same CRT viewer. Closing the app saves training first, as Ctrl+C does.
+  - **The engine** keeps a fan's ROM, start points, and runs in their own data folder
+    (`MARIO_DATA_DIR`), and the coach writes for "the player" instead of David. David's checkout
+    works as before.
+  - **Unsigned for now** (David's choice). The README's new **Get the app** section explains
+    the one-time "Open Anyway" (macOS) and "More info, Run anyway" (Windows) steps.
+  - **Windows:** stable-retro publishes no Windows build, so we build its NES core for
+    Windows ourselves (MSYS2 GCC, in CI).
+  - `scripts/release-head-start.sh vX.Y.Z` attaches David's network to a release as
+    `head-start.pt`. Only the network goes up: never the ROM, the lessons, or the recordings.
+
 ## [0.20.0] — 2026-11-29
 
 ### Changed

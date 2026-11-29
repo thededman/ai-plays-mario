@@ -12,6 +12,11 @@ rm -rf "$work" && mkdir -p "$work" dist
 src="$work/stable-retro"
 git clone --depth 1 --branch "v${VERSION}" https://github.com/Farama-Foundation/stable-retro.git "$src"
 
+# Newer GCC needs <cstdint> named where int64_t is used (stable-retro's utils.h relies on it
+# coming in through other headers).
+sed -i 's|^#pragma once|#pragma once\n#include <cstdint>|' "$src/src/utils.h"
+grep -n "cstdint" "$src/src/utils.h"
+
 # Every core but the NES one is left out.
 python - "$src/CMakeLists.txt" <<'PY'
 import re, sys
