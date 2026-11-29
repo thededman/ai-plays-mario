@@ -1453,60 +1453,6 @@ button {
   color: var(--ink-dim);
 }
 
-/* --- Claude's tokens building this, at API prices -------------------------------------------- */
-
-.cost .cost-main {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.cost .tokens {
-  font-family: var(--pixel);
-  font-size: clamp(16px, 1.6vw, 24px);
-  color: var(--amber);
-  text-shadow: 0 0 8px rgb(255 179 71 / 0.35);
-}
-
-.cost .usd {
-  font-family: var(--pixel);
-  font-size: clamp(13px, 1.2vw, 18px);
-  color: var(--amber);
-  text-align: right;
-}
-
-.cost .usd small {
-  display: block;
-  margin-top: 4px;
-  font-family: var(--term);
-  font-size: 16px;
-  color: var(--ink-dim);
-}
-
-.cost .cost-line {
-  margin: 6px 0 0;
-  font-size: 18px;
-  color: var(--phosphor);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cost .cost-line .lbl {
-  font-family: var(--pixel);
-  font-size: 8px;
-  color: var(--void);
-  background: var(--phosphor);
-  padding: 2px 4px;
-  vertical-align: 2px;
-}
-
-.cost .cost-line.dim {
-  color: var(--ink-dim);
-}
-
 /* --- no engine: TV snow ------------------------------------------------------------------- */
 
 .crt canvas.static {
@@ -1697,23 +1643,11 @@ button {
   }
 }
 
-/* --- TV layout: room for the pad and the tokens panel (#55) ----------------------------------- */
+/* --- TV layout: room for the pad (#55) ----------------------------------- */
 
 @media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
   .pad-svg {
     max-width: 200px;
-  }
-
-  .cost .cost-main {
-    flex-wrap: nowrap;
-  }
-
-  .cost .tokens {
-    font-size: 19px;
-  }
-
-  .cost .usd {
-    font-size: 14px;
   }
 }
 

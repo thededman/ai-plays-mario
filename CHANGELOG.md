@@ -6,6 +6,13 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.17.1] — 2026-11-29
+
+### Removed
+- **The CLAUDE TOKENS panel** (#59), no longer needed. The engine no longer reads Claude
+  Code's session logs (no background tally, no `/api/cost`), so the right column has more
+  room. The coach still notes Qwen's token counts in its own notes.
+
 ## [0.17.0] — 2026-11-29
 
 ### Added
