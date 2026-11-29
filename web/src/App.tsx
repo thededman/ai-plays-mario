@@ -3,7 +3,7 @@ import { useController } from './controller'
 import { useLive, type Recording, type Status, type Training } from './live'
 import { GameSound } from './sound'
 import { JUMP_RUN_LABELS, loadLayout, saveLayout, type PadLayout } from './padmap'
-import { levelLength, ROUTE } from './route'
+import { levelLength, ROUTE, runClock } from './route'
 import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
@@ -296,9 +296,7 @@ function TrainingPanel({ training: t }: { training?: Training }) {
         {t?.message && t.status !== 'training'
           ? t.message
           : t
-            ? `${t.workers} EMULATORS · ${fmt(t.episodes)} RUNS${practiceTries ? ` · ${fmt(practiceTries)} PRACTICE TRIES` : ''}${
-                f?.warps ? ` · ${f.warps} WARPS` : ''
-              }`
+            ? `${t.workers} EMULATORS · ${fmt(t.episodes)} RUNS${practiceTries ? ` · ${fmt(practiceTries)} PRACTICE TRIES` : ''}`
             : ''}
       </p>
     </div>
@@ -460,10 +458,10 @@ function RouteStrip({ status }: { status: Status | null }) {
   const level = status?.state?.level
   const here = ROUTE.findIndex((s) => s.level === level)
   const best = status?.best_x ?? {}
-  const length = level ? levelLength(level) : 1
+  const training = status?.training
+  const length = level ? levelLength(level, training?.levels?.[level]?.flag_x) : 1
   const x = status?.state?.x ?? 0
   // Training's deaths say far more than the one game on screen, once there are any.
-  const training = status?.training
   const trainedDeaths = (level && training?.death_x?.[level]) || []
   const fromTraining = trainedDeaths.length > 0
   const deaths = fromTraining ? trainedDeaths : (status?.death_x ?? [])
@@ -472,31 +470,37 @@ function RouteStrip({ status }: { status: Status | null }) {
   const spots = (level && training?.practice?.[level]?.spots) || []
   const unlocked = new Set(training?.unlocked ?? ['1-1'])
   const frontier = training?.frontier
+  const timed = ROUTE.filter((s) => training?.levels?.[s.level]?.best_time).length
   return (
     <div className="panel route">
-      <h2>WARP ROUTE</h2>
-      <ol className="stops">
-        {ROUTE.map((s, i) => (
-          <li
-            key={s.level}
-            className={[
-              i === here ? 'here' : '',
-              unlocked.has(s.level) ? 'open' : 'locked',
-              s.level === frontier ? 'frontier' : '',
-            ].join(' ')}
-            title={routeTitle(s.level, training, unlocked)}
-          >
-            <span className="tile">
-              {s.level}
-              {unlocked.has(s.level) && training?.levels?.[s.level]?.clear_rate != null && (
-                <small>{Math.round(training.levels[s.level].clear_rate!)}%</small>
-              )}
-            </span>
-            {s.warpAfter && <span className="warp" title="warp zone">⇒ WARP</span>}
-            {!s.warpAfter && i < ROUTE.length - 1 && <span className="step">›</span>}
-          </li>
-        ))}
+      <h2>
+        SPEEDRUN <span className="sub">EVERY LEVEL · NO WARPS</span>
+      </h2>
+      {/* 8 worlds side by side, their 4 levels down each column */}
+      <ol className="stops speedrun">
+        {ROUTE.map((s, i) => {
+          const st = training?.levels?.[s.level]
+          const open = unlocked.has(s.level)
+          return (
+            <li
+              key={s.level}
+              className={[i === here ? 'here' : '', open ? 'open' : 'locked', s.level === frontier ? 'frontier' : ''].join(' ')}
+              title={routeTitle(s.level, training, unlocked)}
+            >
+              <span className="tile">
+                {s.level}
+                <small>{st?.best_time ? `${st.best_time.toFixed(1)}S` : open && st?.clear_rate != null ? `${Math.round(st.clear_rate)}%` : ' '}</small>
+              </span>
+            </li>
+          )
+        })}
       </ol>
+      <p className="splits" title="Each level's fastest clear from its start, added up: the speedrun's best possible time so far">
+        <span className="lbl">SUM OF BEST</span>
+        <span>
+          {timed ? runClock(training?.sum_of_best ?? 0) : '-'} · {timed} OF 32 LEVELS TIMED
+        </span>
+      </p>
       <div className="progress" aria-label={`Progress in ${level ?? 'no level'}`}>
         <div className="best" style={{ width: pct(bestHere, length) }} />
         <div className="now" style={{ width: pct(x, length) }} />
@@ -522,15 +526,6 @@ function RouteStrip({ status }: { status: Status | null }) {
           <i className="sw spot" /> PRACTISED
         </span>
       </div>
-      {level && training?.drill?.[level] && (
-        <p className="drill-line" title="Starts just before the route's warp in David's lessons, and moves back once at least half the tries from there warp">
-          <span className="lbl">WARP DRILL</span>
-          <span>
-            STEP {training.drill[level].step}/{training.drill[level].steps} · {training.drill[level].before}S BEFORE THE WARP ·{' '}
-            {training.drill[level].rate == null ? 'STARTING' : `WARPS ${Math.round(training.drill[level].rate!)}%`}
-          </span>
-        </p>
-      )}
       {spots.length > 0 && (
         <p className="practice-line" aria-label="Hard spots being practised and how often each is passed">
           <span className="lbl">PRACTICE</span>
@@ -649,11 +644,9 @@ function routeTitle(level: string, t: Training | undefined, unlocked: Set<string
   if (!unlocked.has(level)) return `${level}: locked until the level before it is cleared 60% of the time`
   const st = t?.levels?.[level]
   if (!st) return `${level}: unlocked`
-  const extra =
-    st.warps || st.exits || st.other_warps
-      ? ` · ${st.warps} warps on the route · ${st.other_warps ?? 0} warps elsewhere · ${st.exits} normal exits`
-      : ''
-  return `${level}: ${st.attempts} runs · clears ${st.clear_rate ?? 0}% · best ${st.best}${extra}`
+  const fastest = st.best_time ? ` · fastest clear ${runClock(st.best_time)}` : ''
+  const warps = st.warps ? ` · ${st.warps} warp pipes taken (worth nothing)` : ''
+  return `${level}: ${st.attempts} runs · clears ${st.clear_rate ?? 0}% · best x ${st.best}${fastest}${warps}`
 }
 
 type ChartTab = 'learning' | 'network'
@@ -687,7 +680,7 @@ function LearningPanel({ training: t, tab, pickTab }: { training?: Training; tab
   const H = 150
   const pad = 6
   const hist = t?.history ?? []
-  const flag = levelLength(t?.frontier ?? '1-1')
+  const flag = levelLength(t?.frontier ?? '1-1', t?.levels?.[t?.frontier ?? '1-1']?.flag_x)
   const top = Math.max(flag, ...hist.map((h) => h[2]))
   const sx = (i: number) => pad + (hist.length <= 1 ? 0 : (i / (hist.length - 1)) * (W - 2 * pad))
   const sy = (v: number) => H - pad - (v / top) * (H - 2 * pad)

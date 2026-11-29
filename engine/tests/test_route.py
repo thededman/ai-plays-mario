@@ -32,16 +32,20 @@ def test_trainer_keeps_numbers_per_level(tmp_path):
     t = Trainer(run_dir=tmp_path / "Level1-1")
     t.route = Curriculum(["1-1", "1-2"])
     eps = [
-        {"level": "1-1", "distance": 3161, "end_x": 3161, "reward": 1, "steps": 9, "reason": "flag"},
+        {"level": "1-1", "distance": 3161, "end_x": 3161, "reward": 1, "steps": 330, "reason": "flag"},
+        {"level": "1-1", "distance": 3161, "end_x": 3165, "reward": 1, "steps": 300, "reason": "flag"},
         {"level": "1-2", "distance": 900, "end_x": 900, "reward": 1, "steps": 9, "reason": "death"},
         {"level": "1-2", "distance": 3000, "end_x": 40, "reward": 1, "steps": 9, "reason": "warp"},
-        {"level": "1-2", "distance": 2900, "end_x": 2900, "reward": 1, "steps": 9, "reason": "exit"},
+        {"level": "1-2", "distance": 2900, "end_x": 2900, "reward": 1, "steps": 700, "reason": "flag"},
     ]
     t._record(eps, 1000.0)
     p = t.progress
     assert p.frontier == "1-2" and p.unlocked == ["1-1", "1-2"]
-    assert p.levels["1-2"]["attempts"] == 3 and p.levels["1-2"]["warps"] == 1 and p.levels["1-2"]["exits"] == 1
-    assert p.levels["1-2"]["clears"] == 1 and p.clears == 2
+    assert p.levels["1-2"]["attempts"] == 3 and p.levels["1-2"]["warps"] == 1  # a warp taken: not a clear
+    assert p.levels["1-2"]["clears"] == 1 and p.clears == 3
+    # the speedrun: fastest clear from the start (300 decisions x 4 frames = 20 s), the flag's x, the sum
+    assert p.levels["1-1"]["best_time"] == 20.0 and p.levels["1-1"]["flag_x"] == 3165
+    assert p.sum_of_best == round(20.0 + 700 * 4 / 60, 2)
     assert p.death_x == {"1-2": [900]}
     assert p.history == p.levels["1-2"]["history"] and p.best_distance == 3000
 

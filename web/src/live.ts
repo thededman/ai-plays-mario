@@ -38,7 +38,7 @@ export type Training = {
   death_x: Record<string, number[]>
   practice: Record<string, Practice>
   lessons: { count?: number; examples?: number; minutes?: number; copies?: number | null; weight?: number }
-  drill?: Record<string, { step: number; steps: number; before: number | null; lessons: number; rate: number | null; tries: number }>
+  sum_of_best?: number // the speedrun: each level's fastest clear, added up (seconds)
   device: string
   workers: number
 }
@@ -46,9 +46,10 @@ export type Training = {
 export type LevelStats = {
   attempts: number
   clears: number
-  warps: number
+  warps: number // warp pipes taken: worth nothing, the attempt ends
   exits: number
-  other_warps?: number
+  best_time?: number // fastest clear from the level's start, seconds
+  flag_x?: number // where its flag (or axe) is, from clears
   best: number
   avg: number
   clear_rate: number | null

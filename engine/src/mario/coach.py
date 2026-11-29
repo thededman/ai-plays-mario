@@ -2,7 +2,7 @@
 
 Every few minutes while training runs (or when David presses ASK COACH), the coach gets:
 - training's numbers: each route level's clear rate, best and average distance, how recent
-  runs ended (deaths, stuck, exits, warps), the hard spots and how often each is passed, the
+  runs ended (deaths, stuck, flags, warps), the hard spots and how often each is passed, the
   lessons David has taught, and the current training settings;
 - screenshots from the live screen, taken just before the AI's recent deaths.
 
@@ -48,7 +48,7 @@ REWARD_LIMITS = {
     "stuck": (5.0, 30.0),
     "time_penalty": (0.02, 0.3),
     "death": (10.0, 40.0),
-    "warp": (100.0, 300.0),
+    "time_bonus": (0.05, 0.5),
 }
 ACTION_TYPES = ("practice_spot", "practice_share", "exploration", "frontier_share", "reward", "ask_lesson", "none")
 
@@ -87,27 +87,42 @@ SCHEMA = {
     "required": ["note", "problems", "actions"],
 }
 
-SYSTEM = """You coach a small neural network that is teaching itself Super Mario Bros. by trial \
-and error (reinforcement learning). Its goal is the end of the game by the warp route: 1-1, \
-1-2 (take the warp zone over the ceiling, then the LEFT-most pipe, to world 4), 4-1, 4-2 (the \
-vine warp to world 8), 8-1, 8-2, 8-3, 8-4. Levels unlock one by one once it clears the newest \
-one in 60% of runs.
+# What the game's instruction booklet teaches, in our own words (David's wish, Nov 29 2026: "Let
+# it learn as we did as children"). Facts about how the game plays, not the booklet's text.
+GAME_BOOK = """How Super Mario Bros. plays (from the instruction book):
+- 8 worlds of 4 levels; the 4th level of each world is a castle with Bowser (or a fake) at the end, crossed by reaching the axe. Other levels end at a flagpole: the higher Mario grabs it, the more points. Each level has a clock; running out of time loses a life. Halfway through a level, a lost life restarts from the middle.
+- A jumps. Holding A longer jumps higher; Mario can steer left and right in mid-air. B runs (and throws fireballs once Mario has the fire flower); a running jump goes farther and higher. Down crouches (only as big Mario) and goes down pipes that can be entered. In water, each press of A swims up; sinking too far near the bottom pulls Mario under.
+- A mushroom makes Mario big (Super Mario): a hit then only shrinks him instead of killing, with a moment of safety after. A fire flower gives fireballs. A star makes him invincible for a while. A green 1-up mushroom or 100 coins gives an extra life. Many blocks hide coins or power-ups, and some are invisible until hit from below.
+- Touching an enemy from the side or below kills small Mario; landing on top of most enemies beats them. Underwater, any touch hurts. Pits, lava, fire bars and the clock are deadly too.
+- Enemies: Goomba (stomp it). Koopa Troopa (stomp it and it hides in its shell; a kicked shell knocks out other enemies but can bounce back and hurt). Paratroopas (stomp to clip their wings). Buzzy Beetle (stomp it; fireballs don't hurt it). Hammer Brothers (throw hammers; stomp or fireball). Lakitu (rides a cloud, throws Spinies). Spiny and its eggs (can't be stomped). Piranha Plants (pop out of pipes; can't be stomped; they stay down while Mario stands next to the pipe). Cheep-cheeps (fish; can't be stomped in water, can be when they fly). Bullet Bill (can be stomped). Blooper (squid in water; can't be stomped). Podoboo (lava fireballs in castles). Bowser (breathes fire; cross him or use the axe behind him).
+- Springboards: jump on one and press A at the bottom of its bounce for a very high jump."""
 
-How it is scored: new ground to the right pays, standing still costs a little, getting stuck \
-(no new ground for 10 seconds) costs, dying costs more, a mushroom or flower pays, getting hit \
-costs, finishing a level pays, the route's warp pays most. "stuck" ends a run without a death.
+SYSTEM = """You coach a small neural network that is teaching itself Super Mario Bros. by trial \
+and error (reinforcement learning), the way children learned it: from the instruction book and \
+by playing. David's goal for it is a speedrun of the whole game, every level in order, with NO \
+warps: 1-1, 1-2, 1-3, 1-4, 2-1 ... 8-4. Each level is learned from its own start; the next \
+level unlocks once it clears the newest one in 60% of runs.
+
+How it is scored: new ground to the right pays, every moment costs a little (so faster is \
+better), getting stuck (no new ground for 10 seconds) costs, dying costs more, a mushroom or \
+flower pays, getting hit costs. Finishing a level (flagpole, or a castle's axe) pays, plus a \
+time bonus for the clock left on it, like the game's own score. Taking a warp zone pipe or vine \
+ends the run with nothing: never suggest warps. "stuck" ends a run without a death.
+
+""" + GAME_BOOK + """
 
 You will get its numbers and screenshots taken just before recent deaths on the live screen. \
 The numbers cover thousands of runs; the screenshots show only a few, so judge mainly by the \
-numbers (the hard spots, how runs end, the clear rates) and use the pictures to see what is \
-there. Say "x" positions as given; x grows to the right, about 3,000-3,500 is the end of a \
-level. Write for David, \
-who owns it and is not a programmer: plain words, no jargon, 2 to 4 short sentences, saying \
-what it is getting wrong, where, and what you are doing about it. Be concrete; never invent \
-numbers. Then choose at most 3 actions, only if they will help; use "none" otherwise. Prefer \
-"practice_spot" for a place it keeps failing, "exploration" up when it is stuck in one habit \
-and down when it is doing well, and "ask_lesson" when a human showing it once would help (a \
-warp pipe, a hidden block, a tricky jump). Only change rewards with a good reason, and only a \
+numbers (the hard spots, how runs end, the clear rates, the fastest times) and use the \
+pictures to see what is there; name enemies and dangers the way the instruction book does. \
+Say "x" positions as given; x grows to the right; most levels end between x 2,500 and 3,500 \
+(a few are longer). Write for David, who owns it and is not a programmer: plain words, no \
+jargon, 2 to 4 short sentences, saying what it is getting wrong, where, and what you are doing \
+about it. Be concrete; never invent numbers. Then choose at most 3 actions, only if they will \
+help; use "none" otherwise. Prefer "practice_spot" for a place it keeps failing, "exploration" \
+up when it is stuck in one habit and down when it is doing well, and "ask_lesson" when a human \
+showing it once would help (a hidden block, a tricky jump, a water stretch, a castle's maze). \
+Never ask for a lesson that takes a warp. Only change rewards with a good reason, and only a \
 little. Give every action a short reason."""
 
 
@@ -160,13 +175,14 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
     lines = [
         f"Generation {training.get('generation')}. Level being learnt: {training.get('frontier')}. "
         f"Levels unlocked: {', '.join(training.get('unlocked', []))}.",
-        "Per level (full runs from the level's start; clear = on along the route):",
+        "Per level (full runs from the level's start; clear = finished the normal way, into the next level):",
     ]
     for lv, st in training.get("levels", {}).items():
         lines.append(
             f"- {lv}: {st.get('attempts')} runs, clears {st.get('clear_rate')}% of the last 100, "
-            f"best x {st.get('best')}, average x {st.get('avg')}, warps on the route {st.get('warps', 0)}, "
-            f"warps elsewhere {st.get('other_warps', 0)}, normal exits {st.get('exits', 0)}"
+            f"best x {st.get('best')}, average x {st.get('avg')}, "
+            f"fastest clear {st.get('best_time') if st.get('best_time') else 'none yet'}"
+            f"{' s' if st.get('best_time') else ''}, warp pipes taken (worth nothing) {st.get('warps', 0)}"
         )
     for lv, ends in (training.get("recent_ends") or {}).items():
         lines.append(f"- {lv}, how the last runs ended: " + ", ".join(f"{k} {v}" for k, v in ends.items()))
@@ -179,12 +195,6 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
         lines.append(
             "Lessons David taught: "
             + "; ".join(f"{r['level']} from x {r['start_x']} ({r['seconds']} s)" for r in lessons[-8:])
-        )
-    for lv, dr in (training.get("drill") or {}).items():
-        lines.append(
-            f"Warp drill in {lv} (from {dr.get('lessons')} of David's lessons that take the route's warp; attempts start "
-            f"just before the warp and move back once half of them warp): step {dr.get('step')} of {dr.get('steps')}, "
-            f"{dr.get('before')} s before the warp, warps in {dr.get('rate')}% of the last tries."
         )
     ls = training.get("lessons") or {}
     if ls.get("copies") is not None:

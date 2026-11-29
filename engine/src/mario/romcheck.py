@@ -99,8 +99,8 @@ def install(cart: Cartridge, data: bytes) -> None:
         make_start_state(cart)
 
 
-# The way to the end of the game with the warp zones: 1-2's warp to world 4, 4-2's vine warp
-# to world 8. Each level gets a start point, so training can practise any of them.
+# Every level, 1-1 to 8-4, in order (no warps). Each gets a start point, made from a fresh game
+# (small Mario, no score), so training can practice any of them.
 from .reward import ROUTE  # noqa: E402  (one list, shared with the scoring)
 
 

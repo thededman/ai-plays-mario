@@ -6,6 +6,27 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-11-29
+
+### Changed
+- **A speedrun of every level, no warps** (#68), as David asked: "Let it learn as we did as
+  children."
+  - **The route** is all 32 levels in order, 1-1 to 8-4. Each is learned from its own
+    start, and the next unlocks once the one before clears 60% of the time. Every level now
+    has a start point made from a fresh game (small Mario, no score); the 6 that had been
+    caught from the screen are remade the same way (5-1's had caught the "WORLD 5-1" card).
+  - **Scoring:** finishing a level pays the flag bonus plus a time bonus for the clock left on
+    it, as the game itself scores it. A warp pipe (or vine) ends the try with nothing.
+  - **The coach** knows the game the way the instruction book teaches it: the controls (hold A
+    to jump higher, B to run), the power-ups, the castles, which enemies can be stomped. It's
+    written into its instructions in our own words. It never suggests warps.
+  - **The viewer's SPEEDRUN panel** shows all 32 levels, 8 worlds across, with their clear
+    rates and fastest clears, and the **SUM OF BEST**, which adds up every level's fastest
+    clear.
+
+### Removed
+- **The warp drill** and the **warp bonus**, along with the lessons that ended in a warp.
+
 ## [0.19.1] — 2026-11-29
 
 ### Changed

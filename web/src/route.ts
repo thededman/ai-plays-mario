@@ -1,20 +1,11 @@
-// The route to the end of the game, warp zones taken: 1-2's warp to world 4, 4-2's vine warp
-// to world 8. A warp is drawn between the level it leaves and the level it lands in.
+// The route: every level from 1-1 to 8-4, in order, no warps (a speedrun, #68).
 
-export type Stop = { level: string; warpAfter?: boolean }
+export type Stop = { level: string }
 
-export const ROUTE: Stop[] = [
-  { level: '1-1' },
-  { level: '1-2', warpAfter: true },
-  { level: '4-1' },
-  { level: '4-2', warpAfter: true },
-  { level: '8-1' },
-  { level: '8-2' },
-  { level: '8-3' },
-  { level: '8-4' },
-]
+export const ROUTE: Stop[] = Array.from({ length: 32 }, (_, i) => ({ level: `${Math.floor(i / 4) + 1}-${(i % 4) + 1}` }))
 
-// Rough length of each level in pixels, for the progress bar (the flagpole or the axe).
+// Rough length of some levels in pixels, for the progress bar (the flagpole or the axe). Once
+// training has cleared a level, where its flag was is used instead.
 export const LEVEL_LENGTH: Record<string, number> = {
   '1-1': 3260,
   '1-2': 3200,
@@ -26,4 +17,7 @@ export const LEVEL_LENGTH: Record<string, number> = {
   '8-4': 4600,
 }
 
-export const levelLength = (level: string) => LEVEL_LENGTH[level] ?? 3400
+export const levelLength = (level: string, flagX?: number) => (flagX && flagX > 500 ? flagX : (LEVEL_LENGTH[level] ?? 3400))
+
+/** Seconds as a speedrun clock: 21.6 -> 0:21.60, 83.4 -> 1:23.40. */
+export const runClock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`

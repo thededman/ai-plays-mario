@@ -97,7 +97,7 @@ def test_screen_prune_keeps_davids_runs(tmp_path):
     assert removed > 0 and set(mine) <= left
 
 
-def test_a_warp_on_screen_is_recorded(monkeypatch):
+def test_a_warp_on_screen_is_not_recorded(monkeypatch):
     saved = []
     monkeypatch.setattr(game_mod.replay, "save", lambda **kw: saved.append(kw) or "rid")
     monkeypatch.setattr(game_mod.replay, "prune", lambda *a, **kw: 0)
@@ -107,7 +107,7 @@ def test_a_warp_on_screen_is_recorded(monkeypatch):
     g._track()
     g.state = st(40, level=(2, 1))  # down the world-2 pipe in 1-2's warp zone
     g._track()
-    assert len(saved) == 1 and saved[0]["reason"] == "warp" and saved[0]["end_level"] == "2-1"
+    assert saved == []  # no warps (#68): a warp isn't a run for the Hall of Fame
 
 
 def test_sound_is_kept_at_1x_and_handed_out_in_order():
@@ -166,9 +166,9 @@ def test_the_ai_restarts_at_the_level_being_learned():
     g = Game()
     g.focus = lambda: ("1-2", ["1-1", "1-2"])
     assert g.restart_target("1-1") == "1-2"  # mastered: back to what's being learned
-    assert g.restart_target("1-3") == "1-2"  # off the route
     assert g.restart_target("1-2") == "1-2"
-    assert g.restart_target("4-1") == "4-1"  # ahead of training (a warp): stay and watch
+    assert g.restart_target("1-3") == "1-3"  # ahead of training (on through 1-2's flag): stay and watch
+    assert g.restart_target("4-1") == "4-1"
     g.focus = None
     assert g.restart_target("1-1") == "1-1"
 

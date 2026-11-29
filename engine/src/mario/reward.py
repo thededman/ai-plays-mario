@@ -1,24 +1,21 @@
 """How a training attempt is scored, step by step.
 
-Reaching new ground is good: only getting further right than the attempt has been before pays,
-so backing up to get round a wall costs nothing but time. Standing around costs a little,
-getting stuck costs, dying costs a lot. A mushroom or flower (getting bigger) pays, getting hit
-and shrinking costs, and points (bricks broken, coins, enemies) pay a little. Finishing a level
-pays a bonus, and finishing the way the warp route goes pays most:
+The goal is David's: every level from 1-1 to 8-4 in order, as a speedrun, no warps, the way we
+learned it as children from the instruction book (Nov 29 2026, #68).
 
-- "flag":  the level is cleared towards the next level on the route (the flagpole, or 8-4's
-           axe), the normal way;
-- "warp":  the next route level was reached by a warp pipe (1-2 to world 4, 4-2 to world 8):
-           the flag bonus plus the warp bonus;
-- "other_warp": a warp zone was reached but the wrong pipe taken (1-2's warp zone also goes
-           to worlds 2 and 3): a flag's worth, a quarter of the route's warp. The AI found
-           1-2's warp zone by itself on Nov 27 and took the world-2 pipe; this makes world 4
-           the clear choice once it is there.
-- "exit":  the level was finished off the route the normal way (1-2's flagpole leads to 1-3):
-           nothing. It used to pay half a flag, and the network settled for it (1,464 exits and
-           no warps in an hour from David's lesson). Like dgriff777/SuperMarioRL, whose agent
-           went for warps by itself, only new ground pays on the way. (Costing as much as dying
-           was tried too: it set 1-2 back from ~2,360 to ~800 average distance.)
+Reaching new ground is good: only getting further right than the attempt has been before pays,
+so backing up to get round a wall costs nothing but time. Every decision costs a little, so
+faster is better all the way; getting stuck costs, dying costs a lot. A mushroom or flower
+(getting bigger) pays, getting hit and shrinking costs, and points (bricks broken, coins,
+enemies) pay a little. How an attempt ends:
+
+- "flag":  the level is finished the normal way (its flagpole, or a castle's axe) into the next
+           level: the flag bonus, plus a time bonus for the clock left on it, as the game itself
+           scores it. The sooner, the more.
+- "warp":  a warp zone's pipe (or vine) to another world was taken: the attempt ends with
+           nothing, so the flag is always worth more than the shortcut. (No extra penalty: a
+           harsh one set 1-2 back before.)
+- "exit":  the level was left some other way: nothing either.
 
 The weights are kept in one place so the coach can nudge them within limits.
 """
@@ -29,20 +26,14 @@ from dataclasses import dataclass
 
 from .ram import MarioState
 
-ROUTE = ("1-1", "1-2", "4-1", "4-2", "8-1", "8-2", "8-3", "8-4")
+ROUTE = tuple(f"{w}-{s}" for w in range(1, 9) for s in range(1, 5))  # every level, in order
 
 
 def route_next(level: str) -> str | None:
-    """The level the route goes to after `level` (None after 8-4, or off the route)."""
+    """The level after `level` (None after 8-4)."""
     if level not in ROUTE or level == ROUTE[-1]:
         return None
     return ROUTE[ROUTE.index(level) + 1]
-
-
-def warps_after(level: str) -> bool:
-    """True when the route leaves `level` by a warp zone rather than its flagpole."""
-    nxt = route_next(level)
-    return nxt is not None and nxt.split("-")[0] != level.split("-")[0]
 
 
 @dataclass
@@ -57,8 +48,7 @@ class RewardWeights:
     score: float = 0.01  # per game point (a brick 50, a coin 200, an enemy 100+), clipped per step
     score_clip: float = 1000.0
     flag: float = 50.0
-    exit: float = 0.0  # finishing a warp level the normal way, off the route
-    warp: float = 150.0  # on top of the flag bonus, for taking the route's warp zone
+    time_bonus: float = 0.2  # per tick left on the game's clock at the flag (300 left: +60)
     scale: float = 10.0  # everything is divided by this, keeping rewards near 1
 
 
@@ -66,7 +56,7 @@ class RewardWeights:
 class StepOutcome:
     reward: float
     done: bool
-    reason: str | None  # "death", "flag", "warp", "other_warp", "exit", or None
+    reason: str | None  # "death", "flag", "warp", "exit", or None
 
 
 def score_step(
@@ -91,24 +81,17 @@ def score_step(
     reason = None
     if level_changed:
         if cur.level == nxt:
-            reason = "warp" if warps_after(start_level) else "flag"
+            reason = "flag"
         elif is_warp(start_level, cur.level):
-            reason = "other_warp"
+            reason = "warp"
         else:
             reason = "exit"
     elif cur.on_flagpole or cur.victory:
-        # A flagpole clears the level the route's way unless the route leaves it by a warp.
-        reason = "exit" if warps_after(start_level) else "flag"
+        reason = "flag"
     elif (cur.dying or cur.in_pit) or cur.lives < prev.lives:
         reason = "death"
     if reason == "flag":
-        r += w.flag
-    elif reason == "warp":
-        r += w.flag + w.warp
-    elif reason == "other_warp":
-        r += w.flag
-    elif reason == "exit":
-        r += w.exit
+        r += w.flag + w.time_bonus * max(0, cur.time)
     elif reason == "death":
         r -= w.death
     return StepOutcome(r / w.scale, reason is not None, reason)
@@ -121,5 +104,5 @@ def is_warp(from_level: str, to_level: str) -> bool:
 
 
 def cleared(reason: str) -> bool:
-    """Did the attempt get on along the route?"""
-    return reason in ("flag", "warp")
+    """Did the attempt finish its level the normal way?"""
+    return reason == "flag"
