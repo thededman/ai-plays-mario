@@ -80,22 +80,8 @@ export type Status = {
   last_recording: string | null
   teach: { recording: boolean; seconds: number; level: string | null; saved: number; last: string | null; building: string }
   coach?: Coach
-  cost?: Cost
 }
 
-// Claude's tokens building this project (from Claude Code's session logs), at API prices
-export type Cost = {
-  available: boolean
-  message: string
-  tokens?: number
-  usd?: number
-  parts?: { input: number; cache_write: number; cache_read: number; output: number }
-  replies?: number
-  models?: Record<string, number>
-  latest?: { tag: string; title: string; tokens: number; usd: number } | null
-  since?: { tokens: number; usd: number }
-  coach?: { reviews: number; counted: number; tokens: number } | null
-}
 
 export type CoachNote = {
   at: number

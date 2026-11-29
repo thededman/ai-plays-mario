@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useController } from './controller'
-import { useLive, type Cost, type Recording, type Status, type Training } from './live'
+import { useLive, type Recording, type Status, type Training } from './live'
 import { GameSound } from './sound'
 import { JUMP_RUN_LABELS, loadLayout, saveLayout, type PadLayout } from './padmap'
 import { levelLength, ROUTE } from './route'
@@ -142,7 +142,6 @@ export default function App() {
           <RouteStrip status={status} />
           <LearningChart training={status?.training} tab={chartTab} pickTab={pickTab} />
           <HallOfFame status={status} send={send} />
-          <CostPanel cost={status?.cost} />
           <CoachPanel status={status} send={send} />
         </section>
       </main>
@@ -770,54 +769,3 @@ function HallOfFame({ status, send }: { status: Status | null; send: ReturnType<
 }
 
 const pct = (v: number, of: number) => `${Math.max(0, Math.min(100, (v / of) * 100))}%`
-
-const big = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : `${n}`)
-const dollars = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const count = (n: number) => n.toLocaleString('en-US')
-
-// What Claude spent building this (all Claude Code sessions for this repo), at API prices.
-function CostPanel({ cost: c }: { cost?: Cost }) {
-  const parts = c?.parts
-  const detail = parts
-    ? [
-        `${count(c.replies ?? 0)} replies from Claude`,
-        `fresh input ${count(parts.input)}`,
-        `cache writes ${count(parts.cache_write)}`,
-        `cache reads ${count(parts.cache_read)}`,
-        `output ${count(parts.output)}`,
-        ...Object.entries(c.models ?? {}).map(([m, usd]) => `${m}: ${dollars(usd)}`),
-      ].join(' · ')
-    : undefined
-  const coach = c?.coach
-  return (
-    <div className="panel cost" title={detail}>
-      <h2>
-        CLAUDE TOKENS <span className="sub">SPENT BUILDING THIS</span>
-      </h2>
-      {!c?.available || c.tokens == null ? (
-        <p className="empty">{c?.message?.toUpperCase() || 'COUNTING…'}</p>
-      ) : (
-        <>
-          <div className="cost-main">
-            <span className="tokens">{count(c.tokens)}</span>
-            <span className="usd">
-              ~{dollars(c.usd ?? 0)}
-              <small>AT API PRICES</small>
-            </span>
-          </div>
-          {c.latest && (
-            <p className="cost-line">
-              <span className="lbl">{c.latest.tag}</span> {c.latest.title.toUpperCase()}: {big(c.latest.tokens)} (~
-              {dollars(c.latest.usd)})
-            </p>
-          )}
-          <p className="cost-line dim">
-            {c.since && c.since.tokens > 0 && `SINCE THEN ${big(c.since.tokens)} (~${dollars(c.since.usd)}) · `}
-            QWEN COACH{' '}
-            {coach?.counted ? `${big(coach.tokens)} TOKENS, FREE` : 'FREE'} (ON THIS MAC)
-          </p>
-        </>
-      )}
-    </div>
-  )
-}
