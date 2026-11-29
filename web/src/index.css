@@ -291,8 +291,8 @@ button {
 /* the pad as the game sees it (whoever is playing) */
 .pad-view {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); /* the stream drops below when narrow */
-  gap: 6px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); /* the stream drops below when narrow */
+  gap: 6px 10px;
   align-items: start;
   margin-top: 8px;
 }
@@ -372,7 +372,7 @@ button {
 
 .frame-stream li {
   display: grid;
-  grid-template-columns: 4.2em minmax(4.5em, 1fr) 3.6em 2.4em;
+  grid-template-columns: 5.5ch minmax(4ch, 1fr) 5.5ch 4ch; /* VT323 is monospaced: ch lines the rows up */
   gap: 4px;
   white-space: nowrap;
 }
@@ -1541,4 +1541,42 @@ button {
 .overlay.snow .tune code {
   font-size: 18px;
   padding: 1px 6px;
+}
+
+/* --- TV layout: room for the pad and the tokens panel (#55) ----------------------------------- */
+
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
+  .pad-svg {
+    max-width: 200px;
+  }
+
+  .cost .cost-main {
+    flex-wrap: nowrap;
+  }
+
+  .cost .tokens {
+    font-size: 19px;
+  }
+
+  .cost .usd {
+    font-size: 14px;
+  }
+}
+
+/* a TV window 901-1200 high (900 and under has its own trims): the legends and the third Hall of
+   Fame run give way to the coach */
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2) and (min-height: 901px) and (max-height: 1200px),
+  (min-width: 1300px) and (min-aspect-ratio: 19/10) and (min-height: 901px) and (max-height: 1200px) {
+  .route .legend,
+  .chart .legend {
+    display: none;
+  }
+
+  .chart svg {
+    height: 96px;
+  }
+
+  .runs li:nth-child(n + 3) {
+    display: none;
+  }
 }

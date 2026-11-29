@@ -6,6 +6,15 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-11-28
+
+### Fixed
+- **The TV layout fits a full 1080-high window again** (#55): since the pad and the CLAUDE
+  TOKENS panel, both side columns ran over and scrolled, the controller panel was cut off,
+  and the coach was squeezed to a sliver. The frame stream now sits beside the pad, the
+  tokens fit on one line, and in windows 901 to 1200 high the legends and the third Hall of
+  Fame run make room for the coach.
+
 ## [0.16.0] — 2026-11-28
 
 ### Added
