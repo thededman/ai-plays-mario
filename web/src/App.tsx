@@ -47,6 +47,15 @@ export default function App() {
   useEffect(() => {
     if (connected) send({ type: 'net', on: eyes || chartTab === 'network' })
   }, [send, connected, eyes, chartTab])
+
+  // The Hall of Fame folds away to its title bar, so the other panels get its room. Remembered.
+  const [fameFolded, setFameFolded] = useState(() => localStorage.getItem('fame') === 'folded')
+  const foldFame = useCallback(() => {
+    setFameFolded((f) => {
+      localStorage.setItem('fame', f ? 'open' : 'folded')
+      return !f
+    })
+  }, [])
   useEffect(() => {
     if (status?.audio_rate) sound.setRate(status.audio_rate)
   }, [status?.audio_rate, sound])
@@ -141,7 +150,7 @@ export default function App() {
         <section className="col col-right" aria-label="Progress">
           <RouteStrip status={status} />
           <LearningChart training={status?.training} tab={chartTab} pickTab={pickTab} />
-          <HallOfFame status={status} send={send} />
+          <HallOfFame status={status} send={send} folded={fameFolded} fold={foldFame} />
           <CoachPanel status={status} send={send} />
         </section>
       </main>
@@ -700,7 +709,17 @@ function LearningPanel({ training: t, tab, pickTab }: { training?: Training; tab
   )
 }
 
-function HallOfFame({ status, send }: { status: Status | null; send: ReturnType<typeof useLive>['send'] }) {
+function HallOfFame({
+  status,
+  send,
+  folded,
+  fold,
+}: {
+  status: Status | null
+  send: ReturnType<typeof useLive>['send']
+  folded: boolean
+  fold: () => void
+}) {
   const [recs, setRecs] = useState<Recording[]>([])
   const refresh = useCallback(async () => {
     try {
@@ -728,11 +747,24 @@ function HallOfFame({ status, send }: { status: Status | null; send: ReturnType<
   const playing = status?.replay?.id
   const shown = recs.slice(0, 8)
   return (
-    <div className="panel fame">
+    <div className={`panel fame ${folded ? 'folded' : ''}`}>
       <h2>
-        HALL OF FAME <span className="sub">EVERY RUN THAT REACHED A FLAG</span>
+        HALL OF FAME{' '}
+        {folded ? (
+          <span className="sub">{recs.length ? `${recs.length} RUNS` : 'NO FLAGS YET'}</span>
+        ) : (
+          <span className="sub">EVERY RUN THAT REACHED A FLAG</span>
+        )}
+        <button
+          className="fold"
+          onClick={fold}
+          aria-expanded={!folded}
+          title={folded ? 'Show the Hall of Fame' : 'Fold the Hall of Fame away, so the other panels get its room'}
+        >
+          {folded ? 'SHOW ▾' : 'HIDE ▴'}
+        </button>
       </h2>
-      {shown.length === 0 ? (
+      {folded ? null : shown.length === 0 ? (
         <p className="empty">NO FLAGS YET. THE FIRST ONE IS RECORDED HERE.</p>
       ) : (
         <ol className="runs">
