@@ -6,6 +6,15 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-11-29
+
+### Added
+- **◉ NETWORK beside ◉ EYES** (#65): one press under the game shows the network diagram
+  (the layers and paths from what it sees to the move it picks) in the learning panel, and
+  the next hides it again, back to the chart. It lights while the diagram shows, is
+  remembered, and stays in step with the panel's own LEARNING / NETWORK tabs. In a window
+  where the page scrolls, it brings the panel into view.
+
 ## [0.18.1] — 2026-11-29
 
 ### Fixed
