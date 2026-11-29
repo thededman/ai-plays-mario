@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+  pull_request: # a pull request that touches the app checks the installers still build
+    paths:
+      - desktop/**
+      - .github/workflows/desktop.yml
 
 permissions:
   contents: write # to attach the installers to the release
