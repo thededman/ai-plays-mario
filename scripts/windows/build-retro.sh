@@ -27,6 +27,14 @@ open(p, "w").write(s)
 print([l.strip() for l in s.splitlines() if "add_core(" in l and not l.strip().startswith("#") and "function" not in l])
 PY
 
-export CMAKE_ARGS="-DBUILD_TESTS=OFF -DBUILD_FBNEO=OFF -DBUILD_N64=OFF -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++"
+# The GCC runtime is linked in statically, so the module and the NES core need no MinGW DLLs.
+sed -i 's|set(STATIC_LDFLAGS "-static-libstdc++ -Wl,--exclude-libs,ALL")|set(STATIC_LDFLAGS "-static -static-libgcc -static-libstdc++ -Wl,--exclude-libs,ALL")|' "$src/CMakeLists.txt"
+grep -n 'set(STATIC_LDFLAGS' "$src/CMakeLists.txt"
+
+# The module links against Windows Python's own DLL (setup.py passes a folder as Python_LIBRARY,
+# which MinGW can't link; a later -D wins).
+pydll="$(cygpath -m "$(python -c 'import sys, os; print(os.path.join(sys.base_prefix, "python%d%d.dll" % sys.version_info[:2]))')")"
+ls -l "$pydll"
+export CMAKE_ARGS="-DBUILD_TESTS=OFF -DBUILD_FBNEO=OFF -DBUILD_N64=OFF -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DPython_LIBRARY=$pydll"
 (cd "$src" && python -m pip wheel . --no-deps --no-build-isolation -w "$(cd - >/dev/null; pwd)/dist" -v)
 ls -l dist
