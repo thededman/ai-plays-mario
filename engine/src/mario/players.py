@@ -99,6 +99,12 @@ class PolicyPlayer:
         self._frame_count = 0
         self._held: frozenset[str] = frozenset()
         self.last_action = 0
+        # For the viewer's look inside (netview): the inputs of the latest decision, its number,
+        # and the look last made (one per decision, however many viewers ask)
+        self.decisions = 0
+        self._last_inputs: tuple[np.ndarray, np.ndarray, int] | None = None
+        self._insight: tuple[int, dict] | None = None
+        self._insight_lock = threading.Lock()
 
     def set_weights(self, state_dict: dict, generation: int = 0) -> None:
         with self._lock:
@@ -119,14 +125,34 @@ class PolicyPlayer:
             if self._frame_count:
                 self.held.after(self.last_action)  # the move just finished its 4 frames
             frames = self.stack.push(frame)
+            features = self.held.features()
             torch = self._torch
             with self._lock, torch.no_grad():
-                logits, _ = self.model(torch.as_tensor(frames).unsqueeze(0), torch.as_tensor(self.held.features()).unsqueeze(0))
+                logits, _ = self.model(torch.as_tensor(frames).unsqueeze(0), torch.as_tensor(features).unsqueeze(0))
                 action = int(torch.distributions.Categorical(logits=logits).sample())
             self.last_action = action
+            self._last_inputs = (frames, features, action)
+            self.decisions += 1
             self._held = ACTIONS[action]
         self._frame_count += 1
         return self._held
+
+
+    def insight(self) -> dict | None:
+        """A look inside the network at its latest decision (see netview), made once per decision."""
+        from . import netview
+
+        with self._insight_lock:
+            n, inputs = self.decisions, self._last_inputs
+            if inputs is None or not self.ready:
+                return None
+            if self._insight and self._insight[0] == n:
+                return self._insight[1]
+            with self._lock:
+                view = netview.inspect(self.model, *inputs)
+            view["generation"] = self.generation
+            self._insight = (n, view)
+            return view
 
 
 class ReplayPlayer:

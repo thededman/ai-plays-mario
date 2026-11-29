@@ -42,6 +42,7 @@ from .train import Trainer
 HOST, PORT = "127.0.0.1", 8765
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
 STATUS_EVERY = 0.2  # seconds between status messages
+NET_EVERY = 0.1  # at most this often: a look inside the network, for viewers that asked
 INPUT_EVERY = 1 / 30  # at most this often: the pad's changes (at 8x speed they come faster than a screen can show)
 
 
@@ -167,6 +168,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         # The pad's changes go only to viewers that ask for them: an older viewer page would
         # take one for a status message and stop drawing.
         pad = {"on": False}
+        net = {"on": False}  # the look inside the network: only while this viewer shows it
 
         async def receive():
             while True:
@@ -177,6 +179,9 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                 if msg.get("type") == "pad":
                     pad["on"] = bool(msg.get("on"))  # this viewer only
                     continue
+                if msg.get("type") == "net":
+                    net["on"] = bool(msg.get("on"))  # this viewer only
+                    continue
                 if msg.get("type") == "coach" and msg.get("action") == "ask":
                     coach.ask_now()
                     continue
@@ -185,6 +190,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         async def send():
             last_frame, last_status = -1, 0.0
             last_input, last_input_t = -1, 0.0
+            last_net, last_net_t, net_off = -1, 0.0, ""
             last_audio = game.audio_seq
             loop = asyncio.get_running_loop()
             while True:
@@ -201,6 +207,20 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                 if pad["on"] and game.input_seq != last_input and now - last_input_t >= INPUT_EVERY:
                     last_input, last_input_t = game.input_seq, now
                     await ws.send_text(json.dumps(game.input_snapshot()))
+                if net["on"] and now - last_net_t >= NET_EVERY:
+                    last_net_t = now
+                    policy = game.policy
+                    if game.player is policy and policy.decisions != last_net:
+                        last_net, net_off = policy.decisions, ""
+                        view = await loop.run_in_executor(None, policy.insight)  # a few ms, off the loop
+                        if view:
+                            await ws.send_text(json.dumps(view))
+                    elif game.player is not policy:
+                        why = {"human": "YOU HAVE CONTROL", "replay": "A REPLAY IS PLAYING"}.get(
+                            game.player.name, "NO TRAINED NETWORK YET")
+                        if why != net_off:
+                            net_off, last_net = why, -1
+                            await ws.send_text(json.dumps({"type": "net", "available": False, "why": why}))
                 if now - last_status >= STATUS_EVERY:
                     last_status = now
                     await ws.send_text(json.dumps(snapshot()))

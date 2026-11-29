@@ -1543,6 +1543,160 @@ button {
   padding: 1px 6px;
 }
 
+/* --- a look inside the network: EYES over the game, NETWORK in the learning panel (#57) ------- */
+
+.eyes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.eyes-heat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: screen;
+  opacity: 0.85;
+}
+
+.eyes-inset {
+  position: absolute;
+  right: 3%;
+  bottom: 4%;
+  width: 18%;
+  padding: 4px 4px 2px;
+  background: rgb(5 6 7 / 0.85);
+  border: 2px solid var(--phosphor-dim);
+  text-align: center;
+}
+
+.eyes-seen {
+  aspect-ratio: 1;
+  background-size: 400% 100%;
+  background-position: 100% 0; /* the newest of the 4 frames */
+  image-rendering: pixelated;
+  filter: sepia(1) hue-rotate(80deg) saturate(1.6) brightness(0.95); /* phosphor green */
+}
+
+.eyes-inset span,
+.eyes-note {
+  font-family: var(--pixel);
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: var(--phosphor);
+}
+
+.eyes-note {
+  position: absolute;
+  right: 3%;
+  bottom: 4%;
+  padding: 6px 8px;
+  background: rgb(5 6 7 / 0.85);
+}
+
+.bezel-foot .eyes-toggle {
+  font-family: var(--pixel);
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--ink-dim);
+  background: transparent;
+  border: 1px solid var(--cabinet-edge);
+  padding: 3px 6px;
+  cursor: pointer;
+}
+
+.bezel-foot .eyes-toggle.on {
+  color: var(--void);
+  background: var(--phosphor);
+  border-color: var(--phosphor);
+}
+
+.bezel-foot .eyes-toggle:focus-visible,
+.panel h2.tabs button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.panel h2.tabs {
+  display: flex;
+  gap: 14px;
+}
+
+.panel h2.tabs button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink-dim);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 0 3px;
+  cursor: pointer;
+}
+
+.panel h2.tabs button.on {
+  color: var(--ink);
+  border-bottom-color: var(--amber);
+}
+
+.chart.network .net {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.net-canvas {
+  display: block;
+  width: 100%;
+  height: 260px;
+}
+
+.net-line {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: var(--phosphor);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.net-line .lbl {
+  font-family: var(--pixel);
+  font-size: 8px;
+  color: var(--void);
+  background: var(--phosphor);
+  padding: 2px 4px;
+  vertical-align: 2px;
+}
+
+.net .empty {
+  margin: 0;
+}
+
+/* TV layout: the network takes the room the chart and the Hall of Fame had */
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
+  .col-right .chart.network {
+    flex: 1.4 1 0;
+    min-height: 190px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .col-right .chart.network .net {
+    flex: 1;
+  }
+
+  .col-right .chart.network .net-canvas {
+    flex: 1;
+    height: auto;
+    min-height: 120px;
+  }
+
+  .col-right:has(.chart.network) .fame {
+    display: none;
+  }
+}
+
 /* --- TV layout: room for the pad and the tokens panel (#55) ----------------------------------- */
 
 @media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
