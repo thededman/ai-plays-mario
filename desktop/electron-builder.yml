@@ -1,0 +1,47 @@
+# Installers for fans (#73). Unsigned for now (David's choice): the README's download section
+# explains macOS's "Open Anyway" and Windows's "More info, Run anyway".
+appId: io.github.thededman.aiplaysmario
+productName: AI Plays Mario
+directories:
+  output: release
+files:
+  - dist/**
+  - package.json
+extraResources:
+  - from: ../engine
+    to: engine
+    filter:
+      - pyproject.toml
+      - uv.lock
+      - .python-version
+      - src/**
+      - "!src/**/__pycache__/**"
+      - integrations/**/*.json
+      - integrations/**/rom.sha
+  - from: ../web/dist
+    to: web-dist
+  - from: setup
+    to: setup
+  - from: resources/uv
+    to: uv
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+  category: public.app-category.games
+  identity: null # unsigned
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Game
+  maintainer: thededman

@@ -1,0 +1,21 @@
+{
+  "name": "ai-plays-mario",
+  "productName": "AI Plays Mario",
+  "version": "0.23.0",
+  "description": "A neural network learns Super Mario Bros on your computer, coached by Qwen. Bring your own cartridge.",
+  "author": "David",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0",
+    "typescript": "~5.9.0"
+  }
+}

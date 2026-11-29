@@ -21,25 +21,28 @@ generation the new weights go straight to the showcase game's network player.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
+import os
 import subprocess
 import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import lessons, replay
+from .paths import WEB_DIST
 from .coach import Coach
 from .game import Game
 from .train import Trainer
 
-HOST, PORT = "127.0.0.1", 8765
-WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
+HOST = os.environ.get("MARIO_HOST", "127.0.0.1")
+PORT = int(os.environ.get("MARIO_PORT", "8765"))  # the desktop app picks a free one
 STATUS_EVERY = 0.2  # seconds between status messages
 NET_EVERY = 0.1  # at most this often: a look inside the network, for viewers that asked
 INPUT_EVERY = 1 / 30  # at most this often: the pad's changes (at 8x speed they come faster than a screen can show)
@@ -102,6 +105,18 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
             return replay.load(rid)
         except (ValueError, OSError):
             raise HTTPException(404, "No such recording.")
+
+    shutdown_token = os.environ.get("MARIO_SHUTDOWN_TOKEN")
+    if shutdown_token:
+        # The desktop app closes the engine this way on every system (Windows has no Ctrl+C for
+        # a child process), so training is saved as with Ctrl+C. Only with the app's token.
+        @app.post("/api/shutdown")
+        def shutdown(x_shutdown_token: str = Header("")):
+            if not hmac.compare_digest(x_shutdown_token, shutdown_token):
+                raise HTTPException(403, "Wrong token.")
+            if _server is not None:
+                _server.should_exit = True
+            return {"ok": True}
 
     @app.get("/api/replays")
     def replays():
@@ -308,10 +323,15 @@ def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | No
             trainer.pause()
 
 
+_server = None  # the running uvicorn server, for the desktop app's shutdown
+
+
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(create_app(), host=HOST, port=PORT, log_level="info")
+    global _server
+    _server = uvicorn.Server(uvicorn.Config(create_app(), host=HOST, port=PORT, log_level="info"))
+    _server.run()
 
 
 if __name__ == "__main__":

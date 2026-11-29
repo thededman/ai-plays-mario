@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'" />
+    <title>AI Plays Mario: setup</title>
+    <link rel="stylesheet" href="setup.css" />
+  </head>
+  <body>
+    <main class="cabinet">
+      <h1>AI PLAYS <span>MARIO</span></h1>
+      <p class="tag">A NEURAL NET LEARNS TO PLAY, ON YOUR COMPUTER</p>
+
+      <ol class="steps">
+        <li id="step-engine">
+          <h2>1 · THE ENGINE</h2>
+          <p>Downloads Python, PyTorch, and the emulator once (about 1 GB; more on Linux with an NVIDIA card). Then it works offline.</p>
+          <button id="engine">DOWNLOAD THE ENGINE</button>
+          <pre class="log" id="log-engine" aria-live="polite"></pre>
+        </li>
+
+        <li id="step-rom" class="later">
+          <h2>2 · YOUR CARTRIDGE</h2>
+          <p>
+            The game is not included: pick your own Super Mario Bros ROM (.nes). It stays on this computer. The original cartridge and the
+            Super Mario Bros + Duck Hunt cartridge both work.
+          </p>
+          <button id="rom" disabled>PICK YOUR ROM FILE…</button>
+          <p class="result" id="rom-result" aria-live="polite"></p>
+        </li>
+
+        <li id="step-head" class="later">
+          <h2>3 · A HEAD START</h2>
+          <p>David's AI has already learned 1-1 and is working on the next levels. Start from there (about 20 MB), or leave it and watch yours learn from nothing.</p>
+          <label><input type="checkbox" id="head-on" checked /> Start from David's AI</label>
+          <p class="result" id="head-result" aria-live="polite"></p>
+        </li>
+
+        <li id="step-coach" class="later">
+          <h2>4 · THE COACH (OPTIONAL)</h2>
+          <p>
+            Qwen 3.6 watches training every few minutes and helps it along. It runs in <a href="#" id="ollama-link">Ollama</a>, needs a computer with at
+            least 32 GB of memory, and a one-time download (about 24 GB): <code>ollama pull qwen3.6:35b-a3b</code>. Without it, the AI still learns.
+          </p>
+          <button id="ollama" disabled>CHECK FOR OLLAMA</button>
+          <p class="result" id="ollama-result" aria-live="polite"></p>
+        </li>
+      </ol>
+
+      <button id="finish" class="go" disabled>START</button>
+    </main>
+    <script src="setup.js"></script>
+  </body>
+</html>

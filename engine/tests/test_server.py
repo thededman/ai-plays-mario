@@ -94,3 +94,20 @@ def test_resume_waits_for_the_cartridge(tmp_path):
     game.cartridge = romcheck.RomStatus(True, "", romcheck.COMBO)
     assert asyncio.run(resume_training(game, t, wait=0.6)) is True
     assert started == [False]  # started without rewriting David's choice
+
+
+def test_the_desktop_apps_shutdown_needs_its_token(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from mario import server
+
+    monkeypatch.setenv("MARIO_SHUTDOWN_TOKEN", "t0ken")
+    fake = SimpleNamespace(should_exit=False)
+    monkeypatch.setattr(server, "_server", fake)
+    with TestClient(server.create_app(start=False)) as c:
+        assert c.post("/api/shutdown", headers={"X-Shutdown-Token": "nope"}).status_code == 403
+        assert not fake.should_exit
+        assert c.post("/api/shutdown", headers={"X-Shutdown-Token": "t0ken"}).json() == {"ok": True}
+    assert fake.should_exit

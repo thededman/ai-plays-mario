@@ -22,9 +22,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ENGINE_DIR = Path(__file__).resolve().parents[2]
-ROMS_DIR = ENGINE_DIR.parent / "roms"
-CUSTOM_DIR = ENGINE_DIR / "integrations"
+from .paths import CUSTOM_DIR, ENGINE_DIR, ROMS_DIR, seed_integrations  # noqa: F401  (ENGINE_DIR: kept for importers)
 START_STATE = "Level1-1"
 
 
@@ -56,6 +54,7 @@ def _retro():
     import stable_retro as retro
 
     retro.data.Integrations._init()
+    seed_integrations()
     if str(CUSTOM_DIR) not in retro.data.Integrations.CUSTOM_PATHS:
         retro.data.Integrations.add_custom_path(str(CUSTOM_DIR))
     return retro

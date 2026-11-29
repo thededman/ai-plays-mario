@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -87,6 +88,9 @@ SCHEMA = {
     "required": ["note", "problems", "actions"],
 }
 
+# Who the coach writes for: David, or in the desktop app a fan ("the player", #73).
+OWNER = os.environ.get("MARIO_OWNER", "David")
+
 # What the game's instruction booklet teaches, in our own words (David's wish, Nov 29 2026: "Let
 # it learn as we did as children"). Facts about how the game plays, not the booklet's text.
 GAME_BOOK = """How Super Mario Bros. plays (from the instruction book):
@@ -133,6 +137,10 @@ class Check:
     result: str  # what happened, in plain words
 
 
+if OWNER != "David":
+    SYSTEM = SYSTEM.replace("David", OWNER)
+
+
 def validate(action: dict, current: dict, unlocked: list[str]) -> Check:
     """Is this action allowed? `current` holds the settings now: practice_share, exploration,
     frontier_share, and rewards (a dict)."""
@@ -165,7 +173,7 @@ def validate(action: dict, current: dict, unlocked: list[str]) -> Check:
         if not isinstance(x, int) or not 160 <= x <= 6000:
             return Check(False, action, f"x must be a place in the level (asked {x})")
         if t == "ask_lesson":
-            return Check(True, action, f"asks David for a lesson at {level} x {x}")
+            return Check(True, action, f"asks {OWNER} for a lesson at {level} x {x}")
         return Check(True, action, f"practises {level} x {x}")
     return Check(False, action, "not allowed")
 
@@ -193,12 +201,12 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
         lines.append(f"Hard spots in {lv} (where runs die or get stuck most): {spots}")
     if lessons:
         lines.append(
-            "Lessons David taught: "
+            f"Lessons {OWNER} taught: "
             + "; ".join(f"{r['level']} from x {r['start_x']} ({r['seconds']} s)" for r in lessons[-8:])
         )
     ls = training.get("lessons") or {}
     if ls.get("copies") is not None:
-        lines.append(f"It picks the same move as David in {ls['copies']}% of lesson moments.")
+        lines.append(f"It picks the same move as {OWNER} in {ls['copies']}% of lesson moments.")
     lines.append(
         f"Settings now: practice_share {current['practice_share']}, exploration {current['exploration']}, "
         f"frontier_share {current['frontier_share']}, rewards "

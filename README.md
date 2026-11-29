@@ -108,6 +108,25 @@ People have taught computers to play *Super Mario Bros.* before, but mostly one 
 
 The methods themselves are known. As far as we could find, this combination isn't. That comes from a web search, not a full survey, so something similar could exist unpublished. Recent research is moving toward agents that handle many levels, for example [a 2026 NYU paper on generalizing Mario agents](https://arxiv.org/pdf/2611.16175). A possible next step for this project is a "world model" learner (such as DreamerV3), which practices inside its own model of the game and needs fewer real attempts.
 
+## Get the app
+
+For fans: **AI Plays Mario** as an app for your own computer. Your AI learns there, starting from David's if you like. Download it from the [latest release](../../releases/latest):
+
+| | Download | Needs |
+|---|---|---|
+| **macOS** | `AI Plays Mario-…-arm64.dmg` | A Mac with Apple Silicon (M1 or later) |
+| **Windows** | `AI Plays Mario Setup ….exe` | Windows 10 or 11, 64-bit; an NVIDIA card helps |
+| **Linux** | `.AppImage` or `.deb` | 64-bit; an NVIDIA card helps |
+
+**The game is not included.** You add your own Super Mario Bros. ROM (.nes) when the app first starts: the plain release or the *Super Mario Bros. + Duck Hunt* cartridge. It stays on your computer.
+
+**On first start** the app downloads its engine once (Python, PyTorch, and the emulator: about 1 GB, more on Linux with an NVIDIA card). It then asks for your ROM, offers David's trained network as a head start (about 20 MB), and checks for the coach. The coach is optional: [Ollama](https://ollama.com) with `qwen3.6:35b-a3b`, which needs 32 GB of memory and a 24 GB download.
+
+**The app isn't signed yet**, so your computer warns you the first time:
+- **macOS:** open it once. When macOS says it can't check it, go to **System Settings → Privacy & Security**, and press **Open Anyway** next to AI Plays Mario.
+- **Windows:** when **Windows protected your PC** appears, press **More info**, then **Run anyway**.
+- **Linux (AppImage):** make it runnable (`chmod +x`), then open it.
+
 ## Run it yourself
 
 **You need:** a Mac with Apple Silicon, [uv](https://docs.astral.sh/uv/), Node 20+, and your own copy of the Super Mario Bros. NES ROM. That can be the plain release or the *Super Mario Bros. + Duck Hunt* two-game cartridge. [Ollama](https://ollama.com) with `qwen3.6:35b-a3b` is only needed for the coach. An Xbox controller paired over Bluetooth is optional.
