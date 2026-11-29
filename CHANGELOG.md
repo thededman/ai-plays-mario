@@ -6,6 +6,14 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.18.1] — 2026-11-29
+
+### Fixed
+- **The NETWORK diagram** (#63): the frames it sees could go missing (they were drawn last,
+  after their picture loaded, and the next update could clear them first); now the whole
+  diagram is drawn at once. Its column titles and the moves' percentages no longer crowd or
+  get cut off in the TV layout's narrow column.
+
 ## [0.18.0] — 2026-11-29
 
 ### Added
