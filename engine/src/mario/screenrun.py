@@ -1,0 +1,173 @@
+"""A run on the screen: the AI plays the game the way a person does (David, Nov 29 2026, #70).
+
+Every run starts at 1-1 with the game's 3 lives and goes on level after level until game over
+(or the end of 8-4). A death costs a life and the game carries on as it does on the NES:
+"WORLD 1-2", Mario's lives, and the level again (from its middle, if he got that far). People
+watching see a start card before the run and a results card after it: how far it got, the run
+clock, each level's split, and whether it was its best run.
+
+Training is not changed by any of this: it learns level by level from each level's start.
+This only decides what the screen's game shows.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .reward import route_next
+from .store import RUNS_DIR
+
+FPS = 60
+START_SECONDS = 3.0  # the start card: RUN n, 1-1, GO
+RESULT_SECONDS = 9.0  # the results card, before the next run
+RUNS_FILE = "screen_runs.json"  # how many runs there have been, and the best one
+
+ENDS = {
+    "game_over": "GAME OVER",
+    "won": "THE END: 8-4 BEATEN",
+    "warp": "A WARP PIPE (NOT ALLOWED)",
+}
+
+
+def clock(seconds: float) -> str:
+    """Seconds as a speedrun clock: 83.4 -> 1:23.40."""
+    return f"{int(seconds // 60)}:{seconds % 60:05.2f}"
+
+
+@dataclass
+class ScreenRun:
+    number: int
+    phase: str = "start"  # start (the start card), playing, over (the results card)
+    phase_at: float = field(default_factory=lambda: time.monotonic())
+    frames: int = 0  # frames played since GO: the run clock, at the NES's own 60 a second
+    level: str = "1-1"
+    level_from: int = 0  # the frame this level began on
+    splits: list[dict] = field(default_factory=list)  # {"level", "seconds"} for each level finished
+    deaths: int = 0
+    lives: int = 3  # as the game counts them (its RAM holds one less)
+    x: int = 0  # farthest on the level it is on
+    end: str | None = None
+    new_best: bool = False
+
+    # --- what happens in a run ---------------------------------------------------------
+
+    def go(self) -> None:
+        self.phase, self.phase_at = "playing", time.monotonic()
+
+    def tick(self, x: int | None, lives_ram: int) -> None:
+        """One frame played (x None while Mario isn't in play)."""
+        self.frames += 1
+        if x is not None:
+            self.x = max(self.x, x)
+        self.lives = 0 if lives_ram >= 0x80 else lives_ram + 1  # after the last life it wraps round
+
+    def died(self) -> None:
+        self.deaths += 1
+
+    def next_level(self, level: str) -> bool:
+        """Mario is on a new level. False when it isn't the next one (a warp pipe): the run ends."""
+        if level == self.level:
+            return True
+        ok = level == route_next(self.level)
+        if ok:
+            self.splits.append({"level": self.level, "seconds": round((self.frames - self.level_from) / FPS, 2)})
+            self.level, self.level_from, self.x = level, self.frames, 0
+        return ok
+
+    def finish(self, end: str, best: dict | None) -> dict:
+        """The run is over: the results card shows. Returns the run's summary."""
+        if end == "won" and (not self.splits or self.splits[-1]["level"] != self.level):
+            self.splits.append({"level": self.level, "seconds": round((self.frames - self.level_from) / FPS, 2)})
+        self.end, self.phase, self.phase_at = end, "over", time.monotonic()
+        s = self.summary()
+        self.new_best = better(s, best)
+        return s
+
+    def phase_done(self) -> bool:
+        wait = START_SECONDS if self.phase == "start" else RESULT_SECONDS if self.phase == "over" else None
+        return wait is not None and time.monotonic() - self.phase_at >= wait
+
+    # --- what the viewer and the best run need -----------------------------------------------
+
+    @property
+    def seconds(self) -> float:
+        return round(self.frames / FPS, 2)
+
+    def summary(self) -> dict:
+        return {
+            "number": self.number,
+            "cleared": len(self.splits),
+            "level": self.level,
+            "x": self.x,
+            "seconds": self.seconds,
+            "deaths": self.deaths,
+            "end": self.end,
+            "splits": list(self.splits),
+            "at": time.time(),
+        }
+
+    def view(self, best: dict | None) -> dict:
+        left = {"start": START_SECONDS, "over": RESULT_SECONDS}.get(self.phase)
+        return {
+            "number": self.number,
+            "phase": self.phase,
+            "phase_left": round(max(0.0, left - (time.monotonic() - self.phase_at)), 1) if left else None,
+            "level": self.level,
+            "x": self.x,
+            "seconds": self.seconds,
+            "level_seconds": round((self.frames - self.level_from) / FPS, 2),
+            "lives": self.lives,
+            "deaths": self.deaths,
+            "splits": self.splits,
+            "end": self.end,
+            "end_text": ENDS.get(self.end or ""),
+            "new_best": self.new_best,
+            "best": best,
+        }
+
+
+def rank(s: dict) -> tuple:
+    """Which run went better: more levels cleared, then farther on the last one, then faster."""
+    won = s.get("end") == "won"
+    return (s["cleared"], won, s["x"] if not won else 0, -s["seconds"])
+
+
+def better(s: dict, best: dict | None) -> bool:
+    return best is None or rank(s) > rank(best)
+
+
+class RunBook:
+    """How many runs there have been and the best one, kept between engine starts."""
+
+    def __init__(self, path: Path | None = None):
+        self.path = path or RUNS_DIR / RUNS_FILE
+        self.count = 0
+        self.best: dict | None = None
+        try:
+            d = json.loads(self.path.read_text())
+            self.count, self.best = int(d.get("count", 0)), d.get("best")
+        except (OSError, ValueError):
+            pass
+
+    def new_run(self) -> ScreenRun:
+        self.count += 1
+        self._save()
+        return ScreenRun(number=self.count)
+
+    def finished(self, summary: dict, new_best: bool) -> None:
+        if new_best:
+            self.best = summary
+        self._save()
+
+    def _save(self) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"count": self.count, "best": self.best}, indent=1))
+            tmp.replace(self.path)
+        except OSError:
+            pass  # a run that can't be counted still plays
+

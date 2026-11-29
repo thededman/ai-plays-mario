@@ -7,6 +7,7 @@ import { levelLength, ROUTE, runClock } from './route'
 import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
+import { RunCard } from './Run'
 
 const SPEEDS = [1, 2, 4, 8]
 
@@ -119,6 +120,7 @@ export default function App() {
               )}
               <div className="scanlines" aria-hidden />
               <div className="vignette" aria-hidden />
+              {connected && hasFrame && status?.mode === 'watch' && <RunCard run={status.run} />}
               <ScreenOverlay status={status} connected={connected} />
               <TrainingOffBanner status={status} />
               <TeachBanner status={status} />

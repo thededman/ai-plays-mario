@@ -101,6 +101,7 @@ button {
 
 .crt {
   position: relative;
+  container-type: inline-size; /* the run cards size to the screen */
   aspect-ratio: 256 / 224;
   overflow: hidden;
   border-radius: 22px / 18px; /* a little bulge, like glass */
@@ -1720,4 +1721,140 @@ button {
   padding: 2px 4px;
   margin-right: 6px;
   vertical-align: 2px;
+}
+
+/* --- a run on the screen: the start card, the results card, the run clock (#70) ------------- */
+
+.run-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6cqw;
+  padding: 4cqw;
+  text-align: center;
+  background: rgb(5 6 7 / 0.88);
+  color: var(--ink);
+  font-family: var(--pixel);
+  font-size: 2.2cqw;
+  letter-spacing: 0.15em;
+  z-index: 1;
+}
+
+.run-card p {
+  margin: 0;
+}
+
+.run-card .run-no {
+  color: var(--ink-dim);
+}
+
+.run-card .run-title,
+.run-card .run-end {
+  font-size: 5.2cqw;
+  color: var(--amber);
+  text-shadow: 0 0 1.2cqw rgb(255 179 71 / 0.5);
+}
+
+.run-card.over .run-end {
+  color: var(--red);
+  text-shadow: 0 0 1.2cqw rgb(255 77 94 / 0.5);
+}
+
+.run-card .run-lives,
+.run-card .run-reached {
+  color: var(--ink);
+}
+
+.run-card .run-rules,
+.run-card .run-cleared,
+.run-card .run-deaths,
+.run-card .run-next {
+  font-size: 1.7cqw;
+  color: var(--ink-dim);
+}
+
+.run-card .run-best {
+  font-size: 1.7cqw;
+  color: var(--cyan);
+}
+
+.run-card .run-best.new {
+  font-size: 3cqw;
+  color: var(--amber);
+  animation: blink 0.8s steps(1) infinite;
+}
+
+.run-card .run-count {
+  margin-top: 1cqw;
+  font-size: 9cqw;
+  color: var(--phosphor);
+  text-shadow: 0 0 2cqw rgb(77 255 166 / 0.5);
+}
+
+.run-card .run-clock {
+  font-family: var(--term);
+  font-size: 6.5cqw;
+  letter-spacing: 0.05em;
+  color: var(--amber);
+}
+
+.run-card .run-clock .lbl {
+  font-family: var(--pixel);
+  font-size: 1.6cqw;
+  color: var(--void);
+  background: var(--amber);
+  padding: 0.4cqw 0.8cqw;
+  vertical-align: 1.6cqw;
+}
+
+.run-splits {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 0.6cqw 2.4cqw;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--term);
+  font-size: 3.6cqw;
+  letter-spacing: 0.04em;
+}
+
+.run-splits li {
+  display: flex;
+  gap: 1cqw;
+}
+
+.run-splits li span:first-child {
+  color: var(--ink-dim);
+}
+
+.run-splits li span:last-child {
+  color: var(--phosphor);
+}
+
+.run-hud {
+  position: absolute;
+  left: 2.2cqw; /* the EYES picture has the bottom right */
+  bottom: 2.2cqw;
+  display: flex;
+  gap: 1.8cqw;
+  align-items: baseline;
+  padding: 0.6cqw 1.4cqw;
+  font-family: var(--pixel);
+  font-size: 1.5cqw;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+  background: rgb(5 6 7 / 0.62);
+  border: 1px solid rgb(255 179 71 / 0.35);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.run-hud .clock {
+  font-family: var(--term);
+  font-size: 2.6cqw;
+  color: var(--amber);
 }

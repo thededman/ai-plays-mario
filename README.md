@@ -26,7 +26,7 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 
 | | |
 |---|---|
-| **The live game** | The newest network plays on the CRT screen. It is swapped in after every round of training, so you see it improve as it happens. |
+| **The live game** | The newest network plays on the CRT screen, whole runs from 1-1 with 3 lives, the way a person plays, until game over. A start card comes before each run, a run clock shows in the corner, and a results card comes after: how far it got, the run clock, each level's split, and whether it beat its best run. The network is swapped in after every round of training, so you see it improve as it happens. |
 | **Training** | Generation, the level it is learning, how often it clears it, average distance, flags reached, and moves per second across 8 emulators. |
 | **Controller** | A pad that lights up with the buttons the game is getting right now, whoever is playing (the AI, you, or a replay), and what they do: **AI · RUN-JUMP RIGHT**, **DUCK / DOWN A PIPE**. Beside it, a frame stream of the latest presses: the frame, the buttons, Mario's x, and how many frames they were held. |
 | **Speedrun** | All 32 levels, 8 worlds across and their 4 levels down, no warps. Each shows as locked, open with its clear rate, or with its fastest clear; the level being learned is outlined and the one on screen is lit. **SUM OF BEST** adds up the fastest clear of every level: the best full run it could do so far. The bar marks where training dies (red) and the hard spots it is practicing (▼). |
