@@ -86,12 +86,26 @@ export function NetDiagram() {
   useEffect(() => {
     const c = canvas.current
     if (!c || !size.w || !v?.available) return
-    const dpr = window.devicePixelRatio || 1
-    c.width = Math.round(size.w * dpr)
-    c.height = Math.round(size.h * dpr)
-    const ctx = c.getContext('2d')!
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    draw(ctx, size.w, size.h, v)
+    // Decode the frames first, then draw everything at once: drawn later on their own, the
+    // next update could clear the canvas before they arrived (#63).
+    let stale = false
+    const seen = new Image()
+    seen.src = `data:image/png;base64,${v.seen}`
+    seen
+      .decode()
+      .then(() => {
+        if (stale) return
+        const dpr = window.devicePixelRatio || 1
+        c.width = Math.round(size.w * dpr)
+        c.height = Math.round(size.h * dpr)
+        const ctx = c.getContext('2d')!
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        draw(ctx, size.w, size.h, v, seen)
+      })
+      .catch(() => {}) // a newer look is on its way
+    return () => {
+      stale = true
+    }
   }, [v, size])
 
   const live = v?.available ? v : null
@@ -115,20 +129,20 @@ const CYAN = '63, 216, 255'
 const RED = '255, 77, 94'
 const GREEN = '#4dffa6'
 
-function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Live) {
+function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Live, img: HTMLImageElement) {
   ctx.clearRect(0, 0, W, H)
   const top = 14 // room for the column titles
   const usable = H - top - 4
   const n = 8
   const thumb = Math.max(8, Math.min(usable / n - 3, W * 0.075))
-  const colX = [0.02, 0.26, 0.39, 0.52, 0.68, 0.83].map((f) => f * W)
+  const colX = [0.02, 0.25, 0.37, 0.49, 0.62, 0.75].map((f) => f * W) // the moves' labels need the last quarter
   const ys = (count: number, h: number) => {
     const g = count > 1 ? (usable - h * count) / (count - 1) : 0
     return Array.from({ length: count }, (_, i) => top + i * (h + g))
   }
 
   // titles
-  ctx.font = '9px "Press Start 2P", monospace'
+  ctx.font = `${Math.max(6, Math.min(9, W / 50))}px "Press Start 2P", monospace` // titles fit a narrow column
   ctx.fillStyle = '#8c8798'
   ctx.textBaseline = 'top'
   ;['SEES', 'EYES', '', '', 'THINKS', 'MOVES'].forEach((t, i) => ctx.fillText(t, colX[i], 0))
@@ -136,8 +150,6 @@ function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Live) {
   // the frames it sees: the newest in front, the 3 before it stacked behind
   const seenSize = Math.min(usable * 0.62, colX[1] - colX[0] - 18)
   const seenY = top + (usable - seenSize) / 2
-  const img = new Image()
-  img.src = `data:image/png;base64,${v.seen}`
   const drawSeen = () => {
     ctx.imageSmoothingEnabled = false
     for (let k = 0; k < 4; k++) {
@@ -220,7 +232,7 @@ function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Live) {
   })
 
   // moves: lit by likelihood, the chosen one green, with its symbol and %
-  ctx.font = `${Math.max(11, Math.min(16, moveR * 2 + 2))}px VT323, monospace`
+  ctx.font = `${Math.max(10, Math.min(16, moveR * 2 + 2, W / 26))}px VT323, monospace`
   ctx.textBaseline = 'middle'
   v.moves.forEach((label, i) => {
     const p = v.probs[i]
@@ -235,6 +247,5 @@ function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Live) {
     ctx.fillText(`${label} ${Math.round(p * 100)}%`, moveX + moveR + 5, moveY[i] + 1)
   })
 
-  if (img.complete) drawSeen()
-  else img.onload = drawSeen
+  drawSeen()
 }
