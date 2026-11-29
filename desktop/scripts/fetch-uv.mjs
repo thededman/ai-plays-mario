@@ -2,7 +2,7 @@
 // engine's Python and packages on a fan's first start. Pinned, and checked against its sha256.
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -35,5 +35,7 @@ mkdirSync(out, { recursive: true })
 const find = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? find(join(dir, d.name)) : [join(dir, d.name)]))
 const bin = find(tmp).find((f) => /[\\/]uv(\.exe)?$/.test(f))
-renameSync(bin, join(out, bin.endsWith('.exe') ? 'uv.exe' : 'uv'))
+const dest = join(out, bin.endsWith('.exe') ? 'uv.exe' : 'uv')
+copyFileSync(bin, dest) // (a copy: the temp folder can be on another drive)
+chmodSync(dest, 0o755)
 console.log(`uv ${VERSION} -> ${out}`)

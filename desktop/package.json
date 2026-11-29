@@ -5,6 +5,8 @@
   "description": "A neural network learns Super Mario Bros on your computer, coached by Qwen. Bring your own cartridge.",
   "author": "David",
   "license": "UNLICENSED",
+  "homepage": "https://github.com/thededman/ai-plays-mario",
+  "repository": "github:thededman/ai-plays-mario",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
