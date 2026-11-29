@@ -123,7 +123,10 @@ help; use "none" otherwise. Prefer "practice_spot" for a place it keeps failing,
 up when it is stuck in one habit and down when it is doing well, and "ask_lesson" when a human \
 showing it once would help (a hidden block, a tricky jump, a water stretch, a castle's maze). \
 Never ask for a lesson that takes a warp. Only change rewards with a good reason, and only a \
-little. Give every action a short reason."""
+little. Give every action a short reason. For "ask_lesson" the reason is shown to David on the \
+game screen as the network checking in with him, so write it in its voice, first person, one \
+or two short sentences: what keeps happening and what he could show it, e.g. 'Hey, I \
+need help: I keep falling into the second gap here. Could you show me the running jump?'"""
 
 
 @dataclass
@@ -168,6 +171,12 @@ def validate(action: dict, current: dict, unlocked: list[str]) -> Check:
             return Check(True, action, f"asks David for a lesson at {level} x {x}")
         return Check(True, action, f"practises {level} x {x}")
     return Check(False, action, "not allowed")
+
+
+def nearest_shot(death_shots, level: str, x: int, within: int = 600) -> bytes | None:
+    """The picture from just before the recent death on `level` nearest to x, if one is close."""
+    near = [s for s in death_shots if s["level"] == level and abs(s["x"] - x) <= within]
+    return min(near, key=lambda s: abs(s["x"] - x))["png"] if near else None
 
 
 def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict) -> str:
@@ -272,7 +281,10 @@ class Coach:
         self.status = "waiting"  # waiting, thinking, offline, error
         self.message = ""
         self.notes: deque[dict] = deque(self._load_notes(), maxlen=20)
+        # The AI's check-ins ("Hey, I need help"): id, at, level, x, reason, png (the screen just
+        # before a death near there), and whether David put it away or trained it there
         self.lesson_requests: deque[dict] = deque(maxlen=5)
+        self._next_request = 1
         self._ask = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -299,9 +311,33 @@ class Coach:
             "last_at": self._last or None,
             "next_in": max(0, round(self._last + self.interval - time.time())) if self._last else None,
             "notes": list(self.notes)[-6:],
-            # a request for a lesson stays up for half an hour
-            "lesson_requests": [r for r in self.lesson_requests if time.time() - r["at"] < 1800],
+            # a check-in stays up for half an hour, or until David answers it or puts it away
+            "lesson_requests": [
+                {k: v for k, v in r.items() if k != "png"} | {"picture": r.get("png") is not None}
+                for r in self.lesson_requests
+                if time.time() - r["at"] < 1800 and not r.get("closed")
+            ],
         }
+
+    def dismiss(self, rid) -> dict | None:
+        """David answered a check-in (TRAIN ME HERE) or put it away (LATER)."""
+        for r in self.lesson_requests:
+            if r["id"] == rid:
+                r["closed"] = True
+                return r
+        return None
+
+    def answered(self, level: str | None) -> None:
+        """David saved a lesson on `level`: check-ins there are answered."""
+        for r in self.lesson_requests:
+            if r["level"] == level:
+                r["closed"] = True
+
+    def picture(self, rid) -> bytes | None:
+        for r in self.lesson_requests:
+            if r["id"] == rid:
+                return r.get("png")
+        return None
 
     # --- the loop --------------------------------------------------------------------
 
@@ -340,8 +376,11 @@ class Coach:
         checks = [validate(a, current, training.get("unlocked", [])) for a in answer.get("actions", [])[:MAX_ACTIONS]]
         for c in checks:
             if c.ok and c.action.get("type") == "ask_lesson":
-                self.lesson_requests.append({"at": time.time(), "level": c.action["level"], "x": c.action["x"],
-                                             "reason": c.action.get("reason", "")})
+                level, x = c.action["level"], c.action["x"]
+                self.lesson_requests.append({"id": self._next_request, "at": time.time(), "level": level, "x": x,
+                                             "reason": c.action.get("reason", ""),
+                                             "png": nearest_shot(self.game.death_shots, level, x)})
+                self._next_request += 1
         self.trainer.queue_coach([c.action for c in checks if c.ok and c.action.get("type") not in ("none", "ask_lesson")])
         note = {
             "at": time.time(),

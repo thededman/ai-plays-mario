@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
-from . import lessons, replay, romcheck, screenrun
+from . import lessons, replay, romcheck, screenrun, tries as tries_mod
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
 from . import ram as ram_map
 from .ram import MarioState, read_state
@@ -56,8 +56,8 @@ class Game:
         self.random = RandomPlayer()
         self.human = HumanPlayer()
         self.policy = PolicyPlayer()
-        # watch: the AI plays; takeover: David plays; teach: David plays and it's saved as lessons;
-        # replay: a recording
+        # watch: the AI plays; takeover: David plays; teach (TRAIN in the viewer): David plays and
+        # it's saved as lessons; tries: the AI tries his newest lesson 5 times; replay: a recording
         self.mode = "watch"
         self.speed = 1
         self.stats = Stats()
@@ -99,6 +99,14 @@ class Game:
         self._lesson_end_pending: str | None = None
         self.lessons_saved = 0  # this session
         self.last_lesson: str | None = None
+        self.last_lesson_level: str | None = None
+        self._teach_level: str | None = None  # TRAIN ME HERE: the level to teach at
+        self._session_lessons: list[dict] = []  # lessons of this TRAIN session, for the tries after it
+        self._after_teach = "watch"  # where David went when he left TRAIN
+        # After a TRAIN session: the AI tries the newest lesson on screen (see tries.py)
+        self.tries: tries_mod.LessonTries | None = None
+        # Set by the server: (lesson saved at) -> building, studying, ready or unstudied
+        self.lesson_stage = None
         self.on_lesson = None  # callback(lesson id) when one is saved (the server rebuilds the examples)
         # The game's sound, frame by frame (mono 16-bit), for viewers that turned sound on.
         # Only at 1x speed: sped up, it would be noise.
@@ -133,8 +141,14 @@ class Game:
         if mode in ("watch", "takeover", "teach"):
             if self.mode == "replay":
                 self._end_replay(to=mode)
+            if self.mode == "tries":
+                self.tries = None  # David moved on: the tries stop
+                self._reset_requested = mode == "watch"
             if self.mode == "teach" and mode != "teach":
                 self._lesson_end_pending = "handback"  # the game thread saves it
+                self._after_teach = mode
+            if mode == "teach" and self.mode != "teach":
+                self._session_lessons = []
             self.mode = mode
             if mode == "watch":
                 self.human.set_buttons(())
@@ -148,6 +162,12 @@ class Game:
         self.mode = "replay"
         self._reset_requested = True
         return {k: v for k, v in rec.items() if k != "frames"}
+
+    def teach_at(self, level: str) -> None:
+        """TRAIN ME HERE: Teach mode at the start of the level the AI asked for help with."""
+        self._teach_level = level
+        self.set_mode("teach")
+        self._reset_requested = True
 
     def _end_replay(self, to: str | None = None) -> None:
         self.replaying = None
@@ -171,7 +191,7 @@ class Game:
             return self.replaying
         if self.mode in ("takeover", "teach"):
             return self.human
-        return self.policy if self.policy.ready else self.random
+        return self.policy if self.policy.ready else self.random  # watch, tries
 
     def snapshot(self) -> dict:
         """What the viewer's panels show, sent a few times a second."""
@@ -202,6 +222,7 @@ class Game:
             },
             "last_recording": self.last_recording,
             "run": self.run.view(self.runbook.best) if self.run else None,
+            "tries": self.tries.view() if self.tries and self.mode == "tries" else None,
         }
 
     def input_snapshot(self) -> dict:
@@ -268,14 +289,22 @@ class Game:
             # A recording starts from its own start point. In WATCH a new run starts at 1-1 (the
             # start card shows first); in Take over and Teach, RESET goes to the start of the
             # level training is learning.
+            nonlocal loaded_state
             self.run = None
             if self.mode == "replay" and self.replaying:
                 return load(self.replaying.rec["state"])
+            if self.mode == "tries" and self.tries:
+                # Where David's lesson began (the emulator as it was then)
+                env.em.set_state(self.tries.state)
+                loaded_state = None  # the next start point loads afresh
+                frame, *_ = env.step(np.zeros(len(buttons), np.int8))
+                return frame, {}
             if self.mode == "watch":
                 self.run = self.runbook.new_run()
                 self.episode_state = self.start_state
                 return load(self.start_state)
-            focus = self._focus_level()
+            focus = self._teach_level or self._focus_level()
+            self._teach_level = None
             name = romcheck.state_name(focus) if focus else self.start_state
             self.episode_state = name if have(name) else self.start_state
             return load(self.episode_state)
@@ -301,12 +330,42 @@ class Game:
             while not self._stop.is_set():
                 if self._reset_requested:
                     self._reset_requested = False
+                    if self.lesson is not None:
+                        # A lesson can't run across a jump to another start: keep what was played
+                        self._end_lesson("handback")
                     frame, _ = reset()
                     self._new_episode(frame)
                     card_shown = False
                 run = self.run
                 if run and self.mode != "watch":
                     self.run = run = None  # David took over (or a recording plays): the run is set aside
+                tr = self.tries if self.mode == "tries" else None
+                if self.mode == "tries" and tr is None:
+                    self.mode = "watch"  # (stopped)
+                    self._reset_requested = True
+                    continue
+                if tr and tr.phase != "trying":
+                    # Under a card (studying, MADE IT / FELL, the summary) the game holds still.
+                    nxt = self._tries_next(tr)
+                    if nxt == "try":
+                        if tr.results:  # try 1 starts where the studying card showed; the rest go back
+                            frame, _ = reset()
+                            self._new_episode(frame)
+                        tr.start_try()
+                    elif nxt == "watch":
+                        self.tries = None
+                        self.mode = "watch"
+                        frame, _ = reset()  # a new run
+                        self._new_episode(frame)
+                    if nxt:
+                        card_shown = False
+                    if not card_shown:
+                        self.frame_png = encode_png(frame)
+                        self.frame_id += 1
+                        card_shown = True
+                    self._stop.wait(1 / FPS)
+                    tick = time.perf_counter()
+                    continue
                 if run and run.phase != "playing":
                     # Under the start or the results card the game holds still.
                     if run.phase_done():
@@ -349,6 +408,18 @@ class Game:
                     outcome = self._track()
                     self._keep_death_shot()
                     self._maybe_capture_level_start(env)
+                    if self.mode == "tries":
+                        tr = self.tries
+                        if tr and tr.phase == "trying":
+                            st = self.state
+                            result = tr.judge(st.level, st.x, self._live, st.on_flagpole or st.victory, outcome,
+                                              terminated or truncated)
+                            if result:
+                                tr.done_try(result)
+                        if not tr or tr.phase != "trying":
+                            card_shown = False
+                            break  # to the card (or to the lesson's start, just after TRAIN)
+                        continue
                     run = self.run
                     if run and run.phase == "playing":
                         end = self._run_frame(run, outcome, terminated or truncated, self._live)
@@ -425,6 +496,33 @@ class Game:
         if run.new_best and summary["cleared"] and self.state:
             self._record_flag(self.state, reason="run")
 
+    def _tries_next(self, tr: tries_mod.LessonTries) -> str | None:
+        """Under a card: "try" when the next try should start, "watch" when the tries are over."""
+        if tr.phase == "studying":
+            tr.stage = self.lesson_stage(tr.saved_at) if self.lesson_stage else "ready"
+            if tr.stage in ("ready", "unstudied") or tr.waited() >= tries_mod.STUDY_WAIT:
+                return "try"
+            return None
+        if tr.phase == "between" and tr.waited() >= tries_mod.BETWEEN_SECONDS:
+            if tr.finished:
+                tr.set_phase("done")
+                return None
+            return "try"
+        if tr.phase == "done" and tr.waited() >= tries_mod.DONE_SECONDS:
+            return "watch"
+        return None
+
+    def _start_tries(self) -> None:
+        """David left TRAIN for WATCH: the AI tries his newest lesson (that has something to try)."""
+        lessons_kept, self._session_lessons = self._session_lessons, []
+        for les in reversed(lessons_kept):
+            t = tries_mod.LessonTries.from_lesson(les)
+            if t:
+                self.tries = t
+                self.mode = "tries"
+                self._reset_requested = True
+                return
+
     def _keep_death_shot(self) -> None:
         """The AI just died on screen: keep the picture from about a third of a second earlier."""
         if not self._death_pending or not self._recent_frames:
@@ -462,6 +560,9 @@ class Game:
         if self._lesson_end_pending:
             self._end_lesson(self._lesson_end_pending)
             self._lesson_end_pending = None
+            if self._after_teach == "watch" and self.mode == "watch":
+                self._start_tries()
+            self._session_lessons = [] if self.mode != "teach" else self._session_lessons
         if self.mode != "teach" or self.lesson is not None or self.state is None:
             return
         st = self.state
@@ -471,6 +572,7 @@ class Game:
             "state": env.em.get_state(),  # before this frame's buttons: playback starts here
             "level": st.level,
             "start_x": st.x,
+            "max_x": st.x,  # how far David got: what the tries after it aim for
             "recorder": replay.Recorder(),
         }
 
@@ -478,6 +580,8 @@ class Game:
         les, st = self.lesson, self.state
         if les is None or st is None:
             return
+        if st.level == les["level"] and self._live and not (st.dying or st.in_pit):
+            les["max_x"] = max(les["max_x"], st.x)
         if st.dying or st.in_pit or terminated:
             self._end_lesson("death")
         elif st.level != les["level"]:
@@ -500,6 +604,11 @@ class Game:
         if lid:
             self.lessons_saved += 1
             self.last_lesson = lid
+            self.last_lesson_level = les["level"]
+            self._session_lessons.append(
+                {"id": lid, "state": les["state"], "level": les["level"], "start_x": les["start_x"],
+                 "max_x": les["max_x"], "end": end, "seconds": round(les["recorder"].count / 60, 1)}
+            )
             if self.on_lesson:
                 self.on_lesson(lid)
 
@@ -554,12 +663,12 @@ class Game:
             self._start_level = level
         if self._episode_start_level is None:
             self._episode_start_level = level
-        watching = self.mode == "watch"
+        watching = self.mode in ("watch", "tries")
         if st.on_flagpole or st.victory:
             if not self._on_flag:
                 self.stats.clears += 1
                 self._on_flag = True
-                if self.run is None:  # a run is kept whole, at its end, if it was the best
+                if self.run is None and self.mode != "tries":  # a run is kept whole, at its end, if it was the best
                     self._record_flag(st)
             self._level_done = True
             return None

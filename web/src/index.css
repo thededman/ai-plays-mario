@@ -1858,3 +1858,155 @@ button {
   font-size: 2.6cqw;
   color: var(--amber);
 }
+
+/* --- the learning journey: the AI checks in, and tries what David showed it (#72) ------------ */
+
+.help-banner {
+  position: absolute;
+  left: 4cqw;
+  right: 4cqw;
+  top: 13cqw; /* below the game's own score line */
+  display: flex;
+  gap: 2.4cqw;
+  align-items: center;
+  padding: 2cqw;
+  background: rgb(5 6 7 / 0.9);
+  border: 0.4cqw solid var(--amber);
+  box-shadow: 0 0 2cqw rgb(255 179 71 / 0.35);
+  z-index: 2;
+  animation: help-in 0.35s steps(4);
+}
+
+@keyframes help-in {
+  from {
+    transform: translateY(-1.5cqw);
+    opacity: 0;
+  }
+}
+
+.help-banner img {
+  width: 26cqw;
+  flex: none;
+  image-rendering: pixelated;
+  border: 0.3cqw solid var(--red);
+}
+
+.help-text p {
+  margin: 0 0 1cqw;
+}
+
+.help-title {
+  font-family: var(--pixel);
+  font-size: 2.9cqw;
+  white-space: nowrap;
+  color: var(--amber);
+  letter-spacing: 0.1em;
+  animation: blink 1.1s steps(1) 3;
+}
+
+.help-where {
+  font-family: var(--pixel);
+  font-size: 1.8cqw;
+  color: var(--ink-dim);
+}
+
+.help-reason {
+  font-size: 3.4cqw;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.help-buttons {
+  display: flex;
+  gap: 1.6cqw;
+}
+
+.help-buttons button {
+  font-family: var(--pixel);
+  font-size: 1.7cqw;
+  padding: 1.2cqw 1.8cqw;
+  border: 0;
+  cursor: pointer;
+}
+
+.help-train {
+  color: var(--void);
+  background: var(--cyan);
+}
+
+.help-later {
+  color: var(--ink);
+  background: var(--cabinet-edge);
+}
+
+.run-card.tries .tries-thanks {
+  color: var(--cyan);
+  text-shadow: 0 0 1.2cqw rgb(63 216 255 / 0.5);
+}
+
+.tries-stage {
+  font-size: 2.2cqw;
+  color: var(--phosphor);
+  animation: blink 1.4s steps(1) infinite;
+}
+
+.run-card.tries.flash {
+  background: rgb(5 6 7 / 0.6);
+}
+
+.tries-result {
+  font-size: 8cqw;
+}
+
+.tries-result.made {
+  color: var(--phosphor);
+  text-shadow: 0 0 2cqw rgb(77 255 166 / 0.6);
+}
+
+.tries-result.fell {
+  color: var(--red);
+  text-shadow: 0 0 2cqw rgb(255 77 94 / 0.6);
+}
+
+.tries-marks {
+  display: inline-flex;
+  gap: 0.8em;
+  font-family: var(--pixel);
+}
+
+.run-card .tries-marks {
+  font-size: 4.2cqw;
+}
+
+.tries-marks .made {
+  color: var(--phosphor);
+}
+
+.tries-marks .fell {
+  color: var(--red);
+}
+
+.tries-marks .todo {
+  color: var(--ink-dim);
+}
+
+.tries-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 8px 12px;
+  text-align: center;
+  font-family: var(--pixel);
+  font-size: clamp(9px, 1vw, 13px);
+  letter-spacing: 1px;
+  color: var(--void);
+  background: var(--phosphor);
+  z-index: 2;
+}
+
+.tries-banner .tries-marks .made,
+.tries-banner .tries-marks .fell,
+.tries-banner .tries-marks .todo {
+  color: var(--void);
+}

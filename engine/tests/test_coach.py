@@ -165,3 +165,22 @@ def test_ollama_answer_counts_its_tokens(monkeypatch):
     client = coach_mod.Ollama()
     assert client.ask("sys", "text", [], {}) == {"note": "ok"}
     assert client.last_tokens == {"in": 1200, "out": 80}
+
+
+def test_check_ins_carry_a_picture_and_close_when_answered():
+    from mario.coach import Coach, nearest_shot
+
+    shots = [{"level": "1-3", "x": 700, "png": b"A"}, {"level": "1-3", "x": 1500, "png": b"B"}, {"level": "1-2", "x": 700, "png": b"C"}]
+    assert nearest_shot(shots, "1-3", 800) == b"A"
+    assert nearest_shot(shots, "1-3", 1300) == b"B"
+    assert nearest_shot(shots, "1-4", 700) is None
+    c = Coach.__new__(Coach)
+    from collections import deque
+    import time
+
+    c.lesson_requests = deque([{"id": 1, "at": time.time(), "level": "1-3", "x": 700, "reason": "Hey, I need help", "png": b"A"},
+                               {"id": 2, "at": time.time(), "level": "1-2", "x": 300, "reason": "", "png": None}], maxlen=5)
+    assert c.picture(1) == b"A" and c.picture(9) is None
+    c.answered("1-3")
+    assert c.dismiss(2)["level"] == "1-2"
+    assert all(r.get("closed") for r in c.lesson_requests)

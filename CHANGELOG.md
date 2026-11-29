@@ -6,6 +6,33 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.22.0] — 2026-11-29
+
+### Added
+- **The learning journey: LEARN, TRAIN, WATCH** (#72), in David's words: the AI plays on its
+  own to figure out the game, checks in when it needs help, tries what he showed it, and
+  shows what it has learned so far.
+  - **The buttons** are now **LEARN** (it plays on its own in 8 emulators; was TRAIN),
+    **TRAIN** (you play, saved as lessons; was TEACH), and **WATCH** (whole runs from 1-1).
+    TAKE OVER and RESET stay.
+  - **"Hey, I need help":** when Qwen asks for a lesson, the AI checks in over the game: the
+    level and place, Qwen's words in the AI's voice, and the picture from just before a death
+    there. **TRAIN ME HERE** opens TRAIN at the start of that level; **LATER** puts it away.
+    A lesson saved on that level answers it.
+  - **🔔 ALERTS** under the game: a desktop notification when it checks in (the browser asks
+    first).
+  - **5 tries after TRAIN:** press DONE TRAINING and the screen says THANKS! while the lesson
+    is made into examples and studied. Then the AI tries your newest lesson 5 times from where
+    you began. A try is MADE IT once it gets as far as you did (or into the next level, if you
+    finished it), and FELL, STUCK, or TOO SLOW otherwise. A summary follows (3 OF 5…), then
+    WATCH.
+  - Training now studies a new lesson even while LEARN is paused, so the tries use it.
+
+### Fixed
+- A lesson being recorded is ended cleanly when the screen jumps to another start (RESET or
+  TRAIN ME HERE while training it). Before, its moves ran on past the jump and no longer
+  matched where it began.
+
 ## [0.21.0] — 2026-11-29
 
 ### Changed

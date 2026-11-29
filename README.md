@@ -24,6 +24,8 @@
 
 The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FULL SCREEN** hides the browser around it.
 
+**The journey, in three buttons:** **LEARN** and the AI plays on its own in 8 emulators, figuring the game out. When it gets stuck, it checks in: **HEY, I NEED HELP**. Press **TRAIN** and show it how; when you press **DONE TRAINING** it studies what you did and tries it 5 times on the screen. **WATCH** shows what it has learned so far: whole runs from 1-1.
+
 | | |
 |---|---|
 | **The live game** | The newest network plays on the CRT screen, whole runs from 1-1 with 3 lives, the way a person plays, until game over. A start card comes before each run, a run clock shows in the corner, and a results card comes after: how far it got, the run clock, each level's split, and whether it beat its best run. The network is swapped in after every round of training, so you see it improve as it happens. |
@@ -33,10 +35,11 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 | **Learning chart** | Average distance per generation, with each generation's best run and the flagpole. |
 | **Network** | **◉ NETWORK** under the game (or the tab beside the learning chart) shows or hides the network as it decides, drawn like the diagram in [Chrispresso's SuperMarioBros-AI](https://github.com/Chrispresso/SuperMarioBros-AI): the frames it sees, the busiest filter maps in each of its 3 picture layers, the 16 nodes that pushed hardest, and the 12 moves lit by how likely each was, the chosen one green. Cyan lines helped the move; red ones held it back. |
 | **Eyes** | **◉ EYES** under the game lays a heat map over it: where the network looked, meaning the pixels that moved its choice most. In the corner, **IT SEES** shows the small gray picture it is given. |
-| **Coach** | Qwen's latest note in plain words, the problems it sees, what it changed (✓) or wasn't allowed to (✗), and any lesson it asks you for. **ASK** for a look now. |
+| **Coach** | Qwen's latest note in plain words, the problems it sees, and what it changed (✓) or wasn't allowed to (✗). **ASK** for a look now. |
+| **Hey, I need help** | When Qwen sees it stuck, the AI checks in over the game: where, in its own words, and the picture from just before it died there. **TRAIN ME HERE** opens TRAIN at the start of that level; **LATER** puts it away. **🔔 ALERTS** under the game adds a desktop notification (your browser asks first). |
 | **Hall of Fame** | Every run that reaches a flag is recorded. Press ▶ to replay it on the CRT, or **MAKE MP4** to save a video. **HIDE** folds it to its title bar so the other panels get its room. |
 | **Take over** | Press **Y** on an Xbox controller (or **T**) and play yourself. Hand back the same way. |
-| **Teach** | Press **TEACH** (or **View + Y**, or **L**) and show it how. Your play is saved as lessons; it learns to copy them, then practices from where you began. |
+| **Train** | Press **TRAIN** (or **View + Y**, or **L**) and show it how. Your play is saved as lessons. Press **DONE TRAINING**: it studies them (THANKS! STUDYING WHAT YOU SHOWED ME), then tries your newest lesson 5 times from where you began, each **MADE IT!** or **FELL**, and goes back to WATCH. Training keeps practicing from there too. |
 | **Engine off** | The screen turns to snow, like an old TV on a dead channel, with the command to start the engine. |
 
 <p align="center">
@@ -62,18 +65,18 @@ flowchart LR
     N -->|"the newest network"| S["The CRT screen<br/>you watch"]
     D["Where runs keep dying"] -->|"practice there"| E
     R["Every level in order<br/>(no warps)"] -->|"unlock the next level"| E
-    T["Your lessons<br/>(Teach mode)"] -->|"copy these moves"| N
+    T["Your lessons<br/>(TRAIN)"] -->|"copy these moves"| N
     T -->|"start attempts here"| E
     Q["Qwen 3.6 coach<br/>(local, in Ollama)"] -->|"explains deaths, tunes<br/>training within limits"| N
-    Q -.->|"asks you for a lesson"| T
+    Q -.->|"Hey, I need help"| T
 ```
 
 - **It learns by trying.** It's rewarded for getting further right and for reaching the flag, more the more time is left on the clock (as the game scores it), and penalized for dying. A warp pipe ends the try with nothing. Nobody tells it how to play. It uses PPO, a standard reinforcement-learning method.
 - **It sees what you see**, the last four frames of the screen (shrunk to 84×84 in gray: it reads pixels, not the game's memory), plus its own hands: the move it just made, and how long it has held jump. The second part is how it learned that holding A longer makes it jump higher.
 - **It practices the hard parts.** It saves the game as it plays, notices where runs keep dying, and starts half of its attempts just before those spots.
 - **It follows the route.** When it clears a level reliably (60% of runs), the next level unlocks: 1-1, 1-2, 1-3, 1-4, 2-1, and on to 8-4. It keeps playing the earlier levels so it doesn't forget them.
-- **You can teach it.** In Teach mode, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull toward your moves while it trains, and starts some attempts exactly where your lessons began. Show it a hard jump once, and it gets hundreds of tries from there.
-- **A coach keeps an eye on it.** A local **Qwen 3.6** model (through [Ollama](https://ollama.com)) checks training every 5 minutes, or when you press ASK. It knows the game the way the instruction book teaches it (the controls, the power-ups, which enemies can be stomped), written into its instructions in our own words. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or ask you for a lesson. Every change is checked against fixed limits, and anything outside them is refused and shown.
+- **You can train it.** In TRAIN, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull toward your moves while it trains, and starts some attempts exactly where your lessons began. Show it a hard jump once, and it gets hundreds of tries from there, and 5 on the screen right away so you can see if it got it.
+- **A coach keeps an eye on it.** A local **Qwen 3.6** model (through [Ollama](https://ollama.com)) checks training every 5 minutes, or when you press ASK. It knows the game the way the instruction book teaches it (the controls, the power-ups, which enemies can be stomped), written into its instructions in our own words. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or check in with you for a lesson ("Hey, I need help"). Every change is checked against fixed limits, and anything outside them is refused and shown.
 
 ## How far it has got
 
@@ -100,7 +103,7 @@ People have taught computers to play *Super Mario Bros.* before, but mostly one 
 | **A neural network that learns by trying (PPO)** | Common. The furthest result we found, [numz/Super-mario-bros-PPO-pytorch](https://github.com/numz/Super-mario-bros-PPO-pytorch), cleared 29 of 32 levels, with a separate network for each level. Most projects, such as [ppo_mario](https://github.com/BSP36/ppo_mario) and [a Hugging Face 1-1 model](https://huggingface.co/tsilva/SuperMarioBros-NES_Level1), stop at 1-1 or world 1. | One network, every level from 1-1 to 8-4 in order (no warps), with levels unlocking in turn. |
 | **An LLM that plays Mario itself** | A newer research topic. [A Stanford student project](https://cs224r.stanford.edu/projects/pdfs/CS_224R__Final_Project_Report.pdf) trained a Qwen vision model with PPO, [VL-RL](https://github.com/Vxtzq/VL-RL) has Qwen 3.6 play directly, and the [Orak benchmark](https://arxiv.org/pdf/2506.03610) tests LLMs on Mario. Their common finding ([ICLR 2026](https://iclr.cc/media/iclr-2026/Slides/10007223.pdf)): an LLM can *say* "jump over the pipe" but can't time the jump. | The LLM doesn't play. Qwen **coaches** a fast network that does. |
 | **An LLM coaching the player** | Not found. | Qwen reads training's numbers and screenshots, explains what's going wrong, adjusts training within fixed limits, and asks you for lessons. |
-| **Learning from a person** | Not found in the Mario projects we looked at. | **Teach mode**: it copies your play, then practices from where you began. |
+| **Learning from a person** | Not found in the Mario projects we looked at. | **TRAIN**: it copies your play, tries it 5 times on screen, then practices from where you began. It checks in when it needs you. |
 | **Practicing the hard parts** | The idea comes from research (Go-Explore: return to promising places and try again). | Save points as it plays, and half its attempts start just before where it keeps failing. |
 | **Speedrunning every level** | Speedrun projects usually go for warps and glitches; RL projects usually stop at a level or a world. | All 32 levels in order with no warps, scored by the game's own time bonus, with each level's fastest clear and the sum of best. |
 | **Watching it live** | Usually a training log or a video afterward. | A CRT viewer with live training, a Hall of Fame of replays, sound, and a TV layout. |
@@ -138,8 +141,8 @@ cd ai-plays-mario/web && npm install && npm run dev
 
 Then open **http://localhost:5173**.
 
-- **First start ever:** the engine recognizes your cartridge and makes a start point for each of the 32 levels. Press **TRAIN** once.
-- **Every start after that:** training picks up exactly where it stopped, and switches itself back on if it was on. You don't need to press anything. If the screen says **TRAINING IS OFF**, it was paused, so press TRAIN.
+- **First start ever:** the engine recognizes your cartridge and makes a start point for each of the 32 levels. Press **LEARN** once.
+- **Every start after that:** training picks up exactly where it stopped, and switches itself back on if it was on. You don't need to press anything. If the screen says **LEARN IS OFF**, it was paused, so press LEARN.
 - **For a long run** (overnight), stop the Mac from sleeping, since sleep pauses training. Start the engine like this instead:
 
   ```bash
@@ -157,7 +160,7 @@ Then open **http://localhost:5173**.
 ### Stop without losing anything
 
 - **Press Ctrl+C in the engine's window.** It saves the network and its history, remembers whether training was on, and stops within a few seconds. Tested: stopped at generation 3,398, it saved generation 3,399.
-- **PAUSE TRAINING** in the viewer saves too.
+- **PAUSE LEARNING** in the viewer saves too.
 - **It also saves on its own every 5 generations** (every 10–15 seconds), so a crash or power cut loses only the last few seconds.
 - **Closing the viewer is harmless.** Training runs in the engine.
 - **If the engine was started from Claude Code** (its preview), it stops when that session closes, and it saves as it stops. To keep training independent of Claude Code, start it in your own Terminal as above.
@@ -179,7 +182,7 @@ Everything is in `runs/` on your Mac. It is never put in git, so **back it up**.
 | `Level1-1/training.json` | whether training was on (so it switches back on after a restart) |
 | `Level1-1/latest.v1.pt`, `latest.v2.pt` | older networks, kept when the network changed shape |
 | `mario.db` | every run's result (where it died, how far it got) |
-| `lessons/` | your Teach mode lessons |
+| `lessons/` | your lessons (from TRAIN) |
 | `replays/`, `videos/` | Hall of Fame recordings and MP4s |
 | `coach.jsonl` | the coach's notes |
 
@@ -206,7 +209,7 @@ This copies `runs/` into `~/AI-Plays-Mario-backups/runs-<date-time>/`. Add a fol
 | Run | A or X | Z or J |
 | Start / Select | Menu / View | Enter / Shift |
 | Take over / hand back | Y | T |
-| Teach (play, saved as lessons) | View + Y | L |
+| Train it (play, saved as lessons) | View + Y | L |
 
 The pad uses the NES layout: jump on the right-hand button (B), run on the bottom and left ones (A, X), as on the NES pad. To jump on A instead, press **JUMP ON B ⇄** in the controller panel. The choice is remembered.
 
