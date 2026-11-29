@@ -25,11 +25,12 @@ import json
 import subprocess
 import sys
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -80,7 +81,13 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     )
 
     builder = LessonBuilder()
-    game.on_lesson = lambda lid: builder.request()
+
+    def lesson_saved(lid: str) -> None:
+        builder.request()
+        coach.answered(game.last_lesson_level)  # David trained it there: its check-in is answered
+
+    game.on_lesson = lesson_saved
+    game.lesson_stage = lambda saved_at: lesson_stage(builder, trainer, saved_at)
     app.state.builder = builder
     app.state.coach = coach
 
@@ -102,6 +109,14 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
             return replay.load(rid)
         except (ValueError, OSError):
             raise HTTPException(404, "No such recording.")
+
+    @app.get("/api/help/{rid}.png")
+    def help_picture(rid: int):
+        """The AI's check-in: the screen just before a death near where it asks for help."""
+        png = coach.picture(rid)
+        if png is None:
+            raise HTTPException(404, "No picture for that check-in.")
+        return Response(png, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
 
     @app.get("/api/replays")
     def replays():
@@ -175,7 +190,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                 if msg.get("type") == "coach" and msg.get("action") == "ask":
                     coach.ask_now()
                     continue
-                handle(game, trainer, msg, builder)
+                handle(game, trainer, msg, builder, coach)
 
         async def send():
             last_frame, last_status = -1, 0.0
@@ -253,6 +268,7 @@ class LessonBuilder:
 
     def __init__(self):
         self.status = "idle"  # idle, building, error
+        self.built_at = 0.0  # when the last build ended
         self._lock = threading.Lock()
         self._again = False
         self._running = False
@@ -270,6 +286,7 @@ class LessonBuilder:
             self.status = "building"
             done = subprocess.run([sys.executable, "-m", "mario.lessons", "build"], capture_output=True, text=True)
             self.status = "idle" if done.returncode == 0 else "error"
+            self.built_at = time.time()
             if done.returncode != 0:
                 print("lesson build failed:", done.stderr[-500:], flush=True)
             with self._lock:
@@ -279,7 +296,17 @@ class LessonBuilder:
                 self._again = False
 
 
-def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | None" = None) -> None:
+def lesson_stage(builder: LessonBuilder, trainer: Trainer, saved_at: float) -> str:
+    """How far a lesson saved at `saved_at` has got: building (examples), studying (training will
+    copy it), ready, or unstudied (training isn't running, so it won't be studied for now)."""
+    if builder.status == "building" or (builder.status != "error" and builder.built_at < saved_at):
+        return "building"
+    if trainer.lessons_waiting():
+        return "studying" if trainer.can_study() else "unstudied"
+    return "ready"
+
+
+def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | None" = None, coach: "Coach | None" = None) -> None:
     kind = msg.get("type")
     if kind == "buttons":
         game.human.set_buttons(msg.get("buttons", []))
@@ -300,6 +327,12 @@ def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | No
             game.last_lesson = None
             if builder:
                 builder.request()
+    elif kind == "help" and coach:
+        # The AI's check-in ("Hey, I need help"): LATER puts it away; TRAIN ME HERE opens Teach
+        # mode at the start of that level.
+        req = coach.dismiss(msg.get("id"))
+        if req and msg.get("action") == "train" and game.cartridge.ok:
+            game.teach_at(req["level"])
     elif kind == "train":
         if msg.get("action") == "start":
             if game.cartridge.ok:

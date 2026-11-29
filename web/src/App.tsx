@@ -8,6 +8,8 @@ import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
 import { RunCard } from './Run'
+import { HelpBanner, TriesCard } from './Journey'
+import { useCheckInAlerts } from './alerts'
 
 const SPEEDS = [1, 2, 4, 8]
 
@@ -76,6 +78,10 @@ export default function App() {
     send({ type: 'mode', mode: teaching ? 'watch' : 'teach' })
   }, [send, teaching])
 
+  // The AI's check-in ("Hey, I need help"): the newest open one
+  const ask = status?.coach?.lesson_requests.at(-1)
+  const alerts = useCheckInAlerts(ask)
+
   const [padLayout, setPadLayout] = useState<PadLayout>(loadLayout)
   const swapPad = useCallback(() => {
     setPadLayout((l) => {
@@ -121,6 +127,10 @@ export default function App() {
               <div className="scanlines" aria-hidden />
               <div className="vignette" aria-hidden />
               {connected && hasFrame && status?.mode === 'watch' && <RunCard run={status.run} />}
+              {connected && hasFrame && status?.mode === 'tries' && <TriesCard tries={status.tries} />}
+              {connected && hasFrame && status?.mode === 'watch' && status.run?.phase === 'playing' && (
+                <HelpBanner ask={ask} send={send} />
+              )}
               <ScreenOverlay status={status} connected={connected} />
               <TrainingOffBanner status={status} />
               <TeachBanner status={status} />
@@ -144,6 +154,16 @@ export default function App() {
               >
                 ◉ NETWORK
               </button>
+              {alerts.supported && (
+                <button
+                  className={`eyes-toggle ${alerts.on ? 'on' : ''}`}
+                  onClick={() => void alerts.toggle()}
+                  aria-pressed={alerts.on}
+                  title="A desktop notification when the AI checks in for help (your browser asks first)"
+                >
+                  🔔 ALERTS
+                </button>
+              )}
               <span className="mode-tag">{playerLabel(status)}</span>
             </div>
           </div>
@@ -233,7 +253,7 @@ function TeachBanner({ status }: { status: Status | null }) {
     <div className={`teach-banner ${t.recording ? 'rec' : ''}`} role="status">
       {t.recording
         ? `● REC LESSON ${clock(t.seconds)} · PLAY IT THE WAY YOU WANT IT LEARNT`
-        : 'TEACH · THE LESSON STARTS WHEN MARIO CAN MOVE'}
+        : 'TRAIN · SHOW IT HOW · THE LESSON STARTS WHEN MARIO CAN MOVE'}
     </div>
   )
 }
@@ -243,10 +263,10 @@ function TrainingOffBanner({ status }: { status: Status | null }) {
   if (!status?.cartridge.ok || status.mode !== 'watch') return null
   const t = status.training
   if (t.status === 'training' || t.status === 'starting' || t.status === 'studying') return null
-  const why = t.status === 'error' ? 'TRAINING STOPPED' : t.status === 'paused' ? 'TRAINING PAUSED' : 'TRAINING IS OFF'
+  const why = t.status === 'error' ? 'LEARNING STOPPED' : t.status === 'paused' ? 'LEARNING PAUSED' : 'LEARN IS OFF'
   return (
     <div className="off-banner" role="status">
-      {why} · THIS NETWORK IS NOT LEARNING · PRESS TRAIN
+      {why} · THIS NETWORK IS NOT LEARNING · PRESS LEARN
     </div>
   )
 }
@@ -258,7 +278,8 @@ function playerLabel(status: Status | null) {
     const who = r.player === 'human' ? 'YOUR RUN' : r.generation ? `GEN ${r.generation}` : 'AI RUN'
     return `▶ REPLAY · ${who} · ${Math.round(r.progress * 100)}%`
   }
-  if (status.mode === 'teach') return status.teach.recording ? `● TEACHING · ${clock(status.teach.seconds)}` : '● TEACHING'
+  if (status.mode === 'teach') return status.teach.recording ? `● TRAINING IT · ${clock(status.teach.seconds)}` : '● TRAINING IT'
+  if (status.mode === 'tries') return `● TRYING YOUR LESSON · GEN ${status.generation_playing ?? 0}`
   if (status.mode === 'takeover') return '● YOU HAVE CONTROL'
   if (status.player === 'network') {
     const frozen = status.training.status !== 'training' && status.training.status !== 'starting'
@@ -362,7 +383,7 @@ function CoachPanel({ status, send }: { status: Status | null; send: ReturnType<
         {c && (c.status === 'offline' || c.status === 'error') && <div className="warn">&gt; {c.message}</div>}
         {ask && (
           <div className="request">
-            ★ ASKS YOU: TEACH {ask.level} AT X {ask.x}. {ask.reason}
+            ★ CHECKS IN: TRAIN IT AT {ask.level} X {ask.x}. {ask.reason}
           </div>
         )}
         {note ? (
@@ -435,7 +456,7 @@ function PadPanel({
       <p className={pad ? 'ok' : 'dim'}>{pad ?? 'NO PAD: PRESS A BUTTON ON IT'}</p>
       <PadView fallback={held} />
       <p className="hint">
-        {takeover ? 'Y / T: HAND BACK TO THE AI' : 'Y / T: TAKE OVER · VIEW+Y / L: TEACH'}
+        {takeover ? 'Y / T: HAND BACK TO THE AI' : 'Y / T: TAKE OVER · VIEW+Y / L: TRAIN'}
         <br />
         JUMP: {keys.jump} · KEY X &nbsp; RUN: {keys.run} · KEY Z
       </p>
@@ -604,20 +625,26 @@ function ControlDeck({
         className={`arcade green ${training ? 'pressed' : ''}`}
         disabled={!canTrain}
         onClick={() => send({ type: 'train', action: training ? 'pause' : 'start' })}
+        title="LEARN: the AI plays on its own in 8 emulators and figures the game out"
       >
-        {training ? 'PAUSE TRAINING' : 'TRAIN'}
+        {training ? 'PAUSE LEARNING' : 'LEARN'}
       </button>
       <button
         className={`arcade ${status?.mode === 'watch' ? 'pressed' : ''}`}
         onClick={() => status?.mode !== 'watch' && send({ type: 'mode', mode: 'watch' })}
+        title="WATCH: the AI plays what it has learned so far, whole runs from 1-1"
       >
-        WATCH AI
+        WATCH
       </button>
       <button className={`arcade red ${takeover ? 'pressed' : ''}`} onClick={() => !takeover && toggle()}>
         TAKE OVER
       </button>
-      <button className={`arcade teach ${status?.mode === 'teach' ? 'pressed' : ''}`} onClick={toggleTeach}>
-        {status?.mode === 'teach' ? 'STOP TEACHING' : 'TEACH'}
+      <button
+        className={`arcade teach ${status?.mode === 'teach' ? 'pressed' : ''}`}
+        onClick={toggleTeach}
+        title="TRAIN: you play and it is saved as a lesson; press DONE TRAINING and the AI tries what you did, 5 times"
+      >
+        {status?.mode === 'teach' ? 'DONE TRAINING' : 'TRAIN'}
       </button>
       <button
         className={`arcade sound ${wantSound ? 'on' : ''}`}
@@ -694,7 +721,7 @@ function LearningPanel({ training: t, tab, pickTab }: { training?: Training; tab
     <div className="panel chart">
       <ChartTabs tab={tab} pickTab={pickTab} frontier={t?.frontier} />
       {hist.length < 2 ? (
-        <p className="empty">PRESS TRAIN. EACH GENERATION ADDS A POINT HERE.</p>
+        <p className="empty">PRESS LEARN. EACH GENERATION ADDS A POINT HERE.</p>
       ) : (
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Average and best distance per generation">
           <line className="flagline" x1={pad} x2={W - pad} y1={sy(flag)} y2={sy(flag)} />

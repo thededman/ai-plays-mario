@@ -64,7 +64,7 @@ export type Practice = {
 export type Status = {
   type: 'status'
   cartridge: { ok: boolean; message: string }
-  mode: 'watch' | 'takeover' | 'teach' | 'replay'
+  mode: 'watch' | 'takeover' | 'teach' | 'replay' | 'tries' // teach: TRAIN; tries: it tries David's lesson
   player: 'network' | 'random' | 'human' | 'replay'
   generation_playing: number | null
   speed: number
@@ -82,6 +82,25 @@ export type Status = {
   teach: { recording: boolean; seconds: number; level: string | null; saved: number; last: string | null; building: string }
   coach?: Coach
   run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 with 3 lives (#70)
+  tries?: LessonTries | null // after TRAIN: it tries what David showed it, 5 times (#72)
+}
+
+/** The AI checking in: "Hey, I need help" (a lesson asked for by the coach). */
+export type CheckIn = { id: number; at: number; level: string; x: number; reason: string; picture: boolean }
+
+export type LessonTries = {
+  lesson: string
+  level: string
+  start_x: number
+  goal_x: number | null // how far David got; null: he finished the level
+  phase: 'studying' | 'trying' | 'between' | 'done'
+  stage: 'building' | 'studying' | 'ready' | 'unstudied'
+  try: number
+  tries: number
+  results: ('made' | 'fell' | 'stuck' | 'time')[]
+  last: string | null
+  made: number
+  x: number
 }
 
 export type RunBest = {
@@ -129,7 +148,7 @@ export type Coach = {
   last_at: number | null
   next_in: number | null
   notes: CoachNote[]
-  lesson_requests: { at: number; level: string; x: number; reason: string }[]
+  lesson_requests: CheckIn[]
 }
 
 export type Recording = {
@@ -206,6 +225,7 @@ export type Control =
   | { type: 'speed'; value: number }
   | { type: 'reset' }
   | { type: 'train'; action: 'start' | 'pause' }
+  | { type: 'help'; action: 'train' | 'later'; id: number }
   | { type: 'replay'; id: string }
 
 export function useLive(onFrame: (frame: ImageBitmap) => void, onSound?: (pcm: Int16Array) => void) {

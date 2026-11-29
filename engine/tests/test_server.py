@@ -94,3 +94,22 @@ def test_resume_waits_for_the_cartridge(tmp_path):
     game.cartridge = romcheck.RomStatus(True, "", romcheck.COMBO)
     assert asyncio.run(resume_training(game, t, wait=0.6)) is True
     assert started == [False]  # started without rewriting David's choice
+
+
+def test_a_lesson_is_built_then_studied_before_the_tries():
+    from types import SimpleNamespace
+
+    from mario.server import lesson_stage
+
+    b = SimpleNamespace(status="idle", built_at=100.0)
+    waiting = [True]
+    t = SimpleNamespace(lessons_waiting=lambda: waiting[0], can_study=lambda: True)
+    assert lesson_stage(b, t, saved_at=150.0) == "building"  # its build hasn't run yet
+    b.status = "building"
+    assert lesson_stage(b, t, 150.0) == "building"
+    b.status, b.built_at = "idle", 160.0
+    assert lesson_stage(b, t, 150.0) == "studying"
+    t.can_study = lambda: False
+    assert lesson_stage(b, t, 150.0) == "unstudied"  # LEARN was never started
+    waiting[0] = False
+    assert lesson_stage(b, t, 150.0) == "ready"

@@ -357,7 +357,12 @@ class Trainer:
                 if not self._go.is_set():
                     p.status, p.message = "paused", "Paused."
                     self.save()
-                    self._go.wait()
+                    while not self._go.wait(timeout=2) and not self._stop.is_set():
+                        if self._new_lessons() and self._recent_screens is not None:
+                            # A lesson while learning is paused: study it anyway, so the tries
+                            # on screen after it use what David showed (#72).
+                            self._study(envs)
+                            p.status, p.message = "paused", "Paused."
                     continue
                 p.status, p.message = "training", ""
                 self._apply_coach(envs)
@@ -544,6 +549,14 @@ class Trainer:
     @property
     def lessons_path(self) -> Path:
         return lessons_mod.LESSONS_DIR / lessons_mod.DATASET
+
+    def lessons_waiting(self) -> bool:
+        """New lessons not studied yet."""
+        return self._new_lessons()
+
+    def can_study(self) -> bool:
+        """Training is running (or paused) and will study new lessons soon."""
+        return bool(self._thread and self._thread.is_alive() and self._recent_screens is not None)
 
     def _new_lessons(self) -> bool:
         try:
