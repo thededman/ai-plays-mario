@@ -44,6 +44,13 @@ export default function App() {
     localStorage.setItem('chartTab', tab)
     setChartTab(tab)
   }, [])
+  // The NETWORK button under the game: shows the diagram in the learning panel, or hides it
+  // (back to the chart), and brings the panel into view on a page that scrolls.
+  const toggleNetwork = useCallback(() => {
+    const show = chartTab !== 'network'
+    pickTab(show ? 'network' : 'learning')
+    if (show) requestAnimationFrame(() => document.querySelector('.panel.chart')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }, [chartTab, pickTab])
   useEffect(() => {
     if (connected) send({ type: 'net', on: eyes || chartTab === 'network' })
   }, [send, connected, eyes, chartTab])
@@ -126,6 +133,14 @@ export default function App() {
                 title="Where the network looks: a heat map of the pixels that moved its choice most, and the small gray picture it is given"
               >
                 ◉ EYES
+              </button>
+              <button
+                className={`eyes-toggle ${chartTab === 'network' ? 'on' : ''}`}
+                onClick={toggleNetwork}
+                aria-pressed={chartTab === 'network'}
+                title="The network's layers and paths, from what it sees to the move it picks (shown in the learning panel)"
+              >
+                ◉ NETWORK
               </button>
               <span className="mode-tag">{playerLabel(status)}</span>
             </div>
