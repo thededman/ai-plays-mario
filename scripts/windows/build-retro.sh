@@ -8,9 +8,9 @@ set -euo pipefail
 VERSION="${RETRO_VERSION:-1.0.2}"
 work="$(pwd)/build/retro"
 rm -rf "$work" && mkdir -p "$work" dist
-python -m pip download --no-binary :all: --no-deps "stable-retro==${VERSION}" -d "$work"
-tar -xzf "$work"/stable_retro-"${VERSION}".tar.gz -C "$work"
-src="$work/stable_retro-${VERSION}"
+# From the GitHub tag: the source package on PyPI lacks the C++ files (src/*.cpp).
+src="$work/stable-retro"
+git clone --depth 1 --branch "v${VERSION}" https://github.com/Farama-Foundation/stable-retro.git "$src"
 
 # Every core but the NES one is left out.
 python - "$src/CMakeLists.txt" <<'PY'
