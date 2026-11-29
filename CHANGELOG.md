@@ -6,6 +6,17 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.19.1] — 2026-11-29
+
+### Changed
+- **The README shows the viewer as it is now** (#54): a fresh TV screenshot with the live
+  NETWORK diagram, and close-ups of the controller's pad and frame stream, the warp route
+  with its WARP DRILL line, the NETWORK tab, EYES, and the TV snow. The panels table adds
+  the network (and its ◉ NETWORK button), EYES, and the Hall of Fame's HIDE; "How it
+  learns" explains the warp drill; "How far it has got" is brought up to generation 7,841
+  (1-2's first warps from whole runs, 32 lessons); and "How it compares" adds seeing inside
+  the network.
+
 ## [0.19.0] — 2026-11-29
 
 ### Added
