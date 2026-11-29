@@ -54,7 +54,7 @@ def _game_at_1_1():
     g.cartridge = romcheck.RomStatus(True, "", romcheck.COMBO)
     g._new_episode(frame=np.zeros((224, 240, 3), "uint8"))
     g.state = st(100)
-    assert g._track() is False
+    assert g._track() is None
     return g
 
 
@@ -63,12 +63,12 @@ def test_ai_carries_on_into_the_next_level(monkeypatch):
     monkeypatch.setattr(game_mod.replay, "prune", lambda *a, **kw: 0)
     g = _game_at_1_1()
     g.state = st(3160, flag=True)
-    assert g._track() is False
+    assert g._track() is None
     g.state = st(40, level=(1, 2))  # the next level: no restart, the screen goes on
-    assert g._track() is False
+    assert g._track() is None
     assert g._start_level == "1-2"
     g.state = MarioState(1, 2, 300, 0, 2, 0, 300, 0, 0, True, False, False)  # dies in 1-2
-    assert g._track() is True  # the caller restarts the level Mario is on, 1-2
+    assert g._track() == "death"  # outside a run the AI starts over; in a run it costs a life
 
 
 def test_off_route_level_asks_for_a_start_point(tmp_path, monkeypatch):
@@ -149,9 +149,9 @@ def test_a_levels_ending_is_never_stuck():
     g._track()
     for _ in range(STUCK_FRAMES + 120):  # 12 s at the castle: the count-down and fireworks
         g.state = st(3266)
-        assert g._track() is False
+        assert g._track() is None
     g.state = st(40, level=(1, 2))
-    assert g._track() is False and g._start_level == "1-2"
+    assert g._track() is None and g._start_level == "1-2"
 
 
 def test_stuck_still_counts_before_the_flag():
@@ -159,18 +159,7 @@ def test_stuck_still_counts_before_the_flag():
 
     g = _game_at_1_1()
     out = [g._track() for _ in range(STUCK_FRAMES + 1) if not setattr(g, "state", st(100))]
-    assert out[-1] is True
-
-
-def test_the_ai_restarts_at_the_level_being_learned():
-    g = Game()
-    g.focus = lambda: ("1-2", ["1-1", "1-2"])
-    assert g.restart_target("1-1") == "1-2"  # mastered: back to what's being learned
-    assert g.restart_target("1-2") == "1-2"
-    assert g.restart_target("1-3") == "1-3"  # ahead of training (on through 1-2's flag): stay and watch
-    assert g.restart_target("4-1") == "4-1"
-    g.focus = None
-    assert g.restart_target("1-1") == "1-1"
+    assert out[-2] == "stuck" and out.count("stuck") == 1  # then time for the life it costs
 
 
 def test_pad_changes_are_logged_for_the_viewer():
@@ -201,3 +190,38 @@ def test_pad_frames_count_from_each_attempt():
     assert g.input_snapshot()["log"] == [] and g.frame_no == 0
     g._note_input(frozenset({"RIGHT"}), "network")  # held across the restart: still logged as the first change
     assert [e["frame"] for e in g.input_snapshot()["log"]] == [1]
+
+
+def test_a_lost_life_plays_out_before_stuck_counts_again():
+    from mario.game import STUCK_FRAMES
+
+    g = _game_at_1_1()
+    g.state = st(700)
+    g._track()
+    g.state = MarioState(1, 1, 700, 0, 2, 0, 300, 0, 0, True, False, False)  # dies at x 700
+    assert g._track() == "death"
+    out = []
+    for _ in range(STUCK_FRAMES):  # the death and "WORLD 1-1" (Mario still reads x 700)
+        g.state = MarioState(1, 1, 700, 0, 1, 0, 300, 0, 0, False, False, False)
+        out.append(g._track())
+    for x in range(40, 140):  # back at the start: new ground from x 40 counts, though it's behind 700
+        g.state = st(x)
+        out.append(g._track())
+    assert "stuck" not in out and g._attempt_best == 139
+
+
+def test_a_new_level_counts_its_ground_once_it_is_running():
+    from mario.game import STUCK_FRAMES
+
+    g = _game_at_1_1()
+    g._level_done = True
+    g._live = False  # 1-1's ending: the level number turns 1-2 while x still reads 1-1's
+    for _ in range(300):
+        g.state = st(3266, level=(1, 2))
+        assert g._track() is None
+    g._live = True
+    out = []
+    for i in range(STUCK_FRAMES):
+        g.state = st(40 + i // 4, level=(1, 2))
+        out.append(g._track())
+    assert "stuck" not in out and g._attempt_best == 40 + (STUCK_FRAMES - 1) // 4

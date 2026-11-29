@@ -6,6 +6,33 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-11-29
+
+### Changed
+- **The screen plays whole runs, from 1-1 with 3 lives** (#70). David asked why the screen
+  started at 1-2: it had always shown the level being learned. Now, in WATCH, every run starts
+  at 1-1 and goes on level after level, the way a person plays, until game over (or the end
+  of 8-4).
+  - **A lost life** plays out as it does on the NES: "WORLD 1-2", Mario's lives, then the
+    level again, from its middle if he got that far. Getting stuck for 10 seconds costs a life
+    too, through the game's own TIME UP.
+  - **A start card** shows before each run: its number, WORLD 1-1, Mario × 3, and the best run
+    to beat, with a 3-2-1 countdown.
+  - **A results card** shows after it for 9 seconds: how far it got, the run clock, each
+    level's split, the lives lost, and NEW BEST RUN or the best so far. Then the next run
+    starts. The run count and the best run are kept between engine starts, and the best run's
+    recording goes to the Hall of Fame (shown as 1-1→1-3, for example).
+  - **The run clock** shows in the corner of the screen while it plays: the run's time, the
+    level's time, and the lives left.
+  - RESET in WATCH starts a new run. Take over, Teach, and replays work as before.
+  - Training doesn't change: it still learns level by level, from each level's start.
+
+### Fixed
+- When a level ended, the screen read the next level's number before Mario's position had
+  reset, so the new level began with the old level's x (3,266 after 1-1's flag). That counted
+  10 seconds of 1-2 as being stuck and inflated 1-2's best x. Position now counts only while a
+  level is being played.
+
 ## [0.20.0] — 2026-11-29
 
 ### Changed

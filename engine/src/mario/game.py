@@ -3,7 +3,7 @@
 The emulator allows one instance per process, so it lives here alone. Training runs its own
 emulators in worker processes; this one is what David watches and plays. In WATCH mode the
 latest trained network plays it (a random stand-in until there is one), so the learning shows
-on screen as it happens.
+on screen as it happens: whole runs from 1-1 with 3 lives, as a person plays (see screenrun.py).
 """
 
 from __future__ import annotations
@@ -20,13 +20,13 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
-from . import lessons, replay, romcheck
+from . import lessons, replay, romcheck, screenrun
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
 from . import ram as ram_map
 from .ram import MarioState, read_state
-from .reward import ROUTE
 
 FPS = 60
+RESPAWN_FRAMES = 900  # longest a lost life takes to play out (TIME UP, "WORLD 1-1", the level again)
 STUCK_FRAMES = 600  # watch mode: restart an attempt after 10 s without getting farther
 # (never during a level's ending: from 1-1's flag to 1-2 takes 13.5 s, 10.8 s of it with no new
 # ground, and counting that as stuck sent fast clears back to the start of 1-1)
@@ -73,12 +73,19 @@ class Game:
         self._was_dying = False
         self._attempt_best = 0
         self._since_best = 0
+        self._respawn_wait = 0  # frames left for a lost life to play out (Mario not back yet)
+        self._live = True  # Mario is in play: a level is running and he isn't dying
+        self._death_x = 0
         self._start_level: str | None = None
         self._on_flag = False
         self._level_done = False  # the flag (or the axe) was reached: the ending plays out
-        # Set by the server: () -> (level being learned, levels unlocked). The screen shows the
-        # level training is learning, not ones it has mastered or ones off the route.
+        # Set by the server: () -> (level being learned, levels unlocked). RESET in Take over and
+        # Teach goes to the level training is learning.
         self.focus = None
+        # WATCH: the run on the screen, from 1-1 with 3 lives (None while David plays, or after
+        # he hands back mid-level: the next run starts when that attempt ends)
+        self.runbook = screenrun.RunBook()
+        self.run: screenrun.ScreenRun | None = None
         self._episode_start_level: str | None = None
         self.recorder = replay.Recorder()  # every frame of the attempt on screen
         self._players_used: set[str] = set()
@@ -194,6 +201,7 @@ class Game:
                 "last": self.last_lesson,
             },
             "last_recording": self.last_recording,
+            "run": self.run.view(self.runbook.best) if self.run else None,
         }
 
     def input_snapshot(self) -> dict:
@@ -257,22 +265,27 @@ class Game:
             return (romcheck.game_dir(self.cartridge.cartridge) / f"{name}.state").exists()
 
         def reset():
-            # A recording starts from its own start point; RESET and the first start go to the
-            # start of the level training is learning.
+            # A recording starts from its own start point. In WATCH a new run starts at 1-1 (the
+            # start card shows first); in Take over and Teach, RESET goes to the start of the
+            # level training is learning.
+            self.run = None
             if self.mode == "replay" and self.replaying:
                 return load(self.replaying.rec["state"])
+            if self.mode == "watch":
+                self.run = self.runbook.new_run()
+                self.episode_state = self.start_state
+                return load(self.start_state)
             focus = self._focus_level()
             name = romcheck.state_name(focus) if focus else self.start_state
             self.episode_state = name if have(name) else self.start_state
             return load(self.episode_state)
 
         def restart_level():
-            """After a death, getting stuck or a game over: the start of the level Mario is on,
-            or, for the AI, the level being learned if Mario is on one already mastered or off
-            the route (see restart_target)."""
-            level = self.state.level if self.state else None
+            """After a game over (or, for the AI outside a run, a death or getting stuck): for the
+            AI a new run from 1-1; for David the start of the level Mario is on."""
             if self.mode == "watch":
-                level = self.restart_target(level)
+                return reset()
+            level = self.state.level if self.state else None
             name = romcheck.state_name(level) if level else self.start_state
             if not have(name):
                 name = self.start_state
@@ -284,11 +297,32 @@ class Game:
             self._new_episode(frame)
             tick = time.perf_counter()
             frames, fps_t0 = 0, tick
+            card_shown = False  # the picture under a start or results card has been sent
             while not self._stop.is_set():
                 if self._reset_requested:
                     self._reset_requested = False
                     frame, _ = reset()
                     self._new_episode(frame)
+                    card_shown = False
+                run = self.run
+                if run and self.mode != "watch":
+                    self.run = run = None  # David took over (or a recording plays): the run is set aside
+                if run and run.phase != "playing":
+                    # Under the start or the results card the game holds still.
+                    if run.phase_done():
+                        if run.phase == "start":
+                            run.go()
+                        else:
+                            frame, _ = reset()  # the next run
+                            self._new_episode(frame)
+                            card_shown = False
+                    if not card_shown:
+                        self.frame_png = encode_png(frame)
+                        self.frame_id += 1
+                        card_shown = True
+                    self._stop.wait(1 / FPS)
+                    tick = time.perf_counter()
+                    continue
                 for _ in range(self.speed):
                     self._teach_before_frame(env)
                     player = self.player
@@ -310,12 +344,28 @@ class Game:
                             break
                         continue
                     self._teach_after_frame(terminated)
-                    restart = self._track()
+                    r = env.get_ram()  # x counts only in play (not across a level's change)
+                    self._live = r[ram_map.OPER_TASK] == 3 and r[ram_map.PLAYER_STATE] == 0x08
+                    outcome = self._track()
                     self._keep_death_shot()
                     self._maybe_capture_level_start(env)
-                    if restart or terminated or truncated:
+                    run = self.run
+                    if run and run.phase == "playing":
+                        end = self._run_frame(run, outcome, terminated or truncated, self._live)
+                        if outcome == "stuck" and not end:
+                            # Stuck for 10 s costs a life, as the clock running out would: one
+                            # tick left on it, and the game's own TIME UP takes the life.
+                            for addr, digit in zip(ram_map.TIME_DIGITS, (0, 0, 1)):
+                                env.data.memory.assign(addr, "|u1", digit)
+                        if end:
+                            self._end_run(run, end)
+                            card_shown = False
+                            break
+                        continue
+                    if outcome or terminated or truncated:
                         frame, _ = restart_level()
                         self._new_episode(frame)
+                        card_shown = False
                         break
                 self.frame_png = encode_png(frame)
                 self.frame_id += 1
@@ -342,6 +392,7 @@ class Game:
         self._was_dying = False
         self._attempt_best = 0
         self._since_best = 0
+        self._respawn_wait = 0
         self._start_level = None
         self._on_flag = False
         self._level_done = False
@@ -351,6 +402,28 @@ class Game:
         self.state = None
         for p in (self.policy, self.random, self.human):
             p.reset(frame)
+
+    def _run_frame(self, run: screenrun.ScreenRun, outcome: str | None, over: bool, live: bool = True) -> str | None:
+        """One frame of a run: how it is going, and how it ended if it just did. `live`: Mario is
+        in play (his x is the level's, not the last one's while the next loads)."""
+        st = self.state
+        run.tick(st.x if live else None, st.lives)
+        if outcome == "death":
+            run.died()
+        if over:
+            return "game_over"  # the last life is gone
+        if not run.next_level(st.level):
+            return "warp"  # off the speedrun: a warp pipe isn't allowed
+        if st.victory and st.level == "8-4":
+            return "won"
+        return None
+
+    def _end_run(self, run: screenrun.ScreenRun, end: str) -> None:
+        """The results card shows; the best run is kept, and so is its recording."""
+        summary = run.finish(end, self.runbook.best)
+        self.runbook.finished(summary, run.new_best)
+        if run.new_best and summary["cleared"] and self.state:
+            self._record_flag(self.state, reason="run")
 
     def _keep_death_shot(self) -> None:
         """The AI just died on screen: keep the picture from about a third of a second earlier."""
@@ -447,8 +520,8 @@ class Game:
         self._capture_pending = None
 
     def _record_flag(self, st: MarioState, reason: str = "flag") -> None:
-        """A run on screen reached a flag: keep it, from the start
-        of the attempt."""
+        """A run on screen reached a flag (David's), or was the AI's best run so far: keep it,
+        from the start of the attempt."""
         players = self._players_used - {"replay"}
         player = "human" if players == {"human"} else "network" if players == {"network"} else "+".join(sorted(players))
         self.last_recording = replay.save(
@@ -470,21 +543,12 @@ class Game:
         f = self.focus() if self.focus else None
         return f[0] if f else None
 
-    def restart_target(self, level: str | None) -> str | None:
-        """Where the AI starts again: the level it's on if that's the one being learned or one
-        ahead of it on the route (it played on through a flag), else the level being learned."""
-        frontier = self._focus_level()
-        if not frontier or not level:
-            return level
-        if level in ROUTE and frontier in ROUTE and ROUTE.index(level) >= ROUTE.index(frontier):
-            return level
-        return frontier
-
-    def _track(self) -> bool:
-        """Record progress and deaths. True when the AI's attempt should restart."""
+    def _track(self) -> str | None:
+        """Record progress and deaths. "death" or "stuck" when the AI's attempt has one (outside a
+        run it then restarts; in a run it costs a life)."""
         st = self.state
         if st is None:
-            return False
+            return None
         level = st.level
         if self._start_level is None:
             self._start_level = level
@@ -495,9 +559,10 @@ class Game:
             if not self._on_flag:
                 self.stats.clears += 1
                 self._on_flag = True
-                self._record_flag(st)
+                if self.run is None:  # a run is kept whole, at its end, if it was the best
+                    self._record_flag(st)
             self._level_done = True
-            return False
+            return None
         self._on_flag = False
         if level != self._start_level:
             # On into the next level (a flagpole, or a warp pipe now and then): the screen carries on there,
@@ -507,13 +572,23 @@ class Game:
             self._level_done = False
             if not (romcheck.game_dir(self.cartridge.cartridge) / f"{romcheck.state_name(level)}.state").exists():
                 self._capture_pending = level
-        if st.x > self._attempt_best:
+        if not self._live:
+            pass  # a level changing, a death, "WORLD 1-2": Mario's x isn't the level's yet
+        elif self._respawn_wait:
+            # A life was lost: wait for Mario to be back (at the level's start or its middle,
+            # behind where he died), then new ground counts from there.
+            self._respawn_wait -= 1
+            if (st.x < self._death_x and not (st.dying or st.in_pit)) or not self._respawn_wait:
+                self._respawn_wait = 0
+                self._attempt_best, self._since_best = st.x, 0
+        elif st.x > self._attempt_best:
             self._attempt_best, self._since_best = st.x, 0
         else:
             self._since_best += 1
             if watching and not self._level_done and self._since_best >= STUCK_FRAMES:
-                return True
-        if st.x > self.stats.best_x.get(level, 0):
+                self._since_best = -STUCK_FRAMES  # (time for the life it costs to play out)
+                return "stuck"
+        if self._live and st.x > self.stats.best_x.get(level, 0):
             self.stats.best_x[level] = st.x
         died = (st.dying or st.in_pit) and not self._was_dying
         self._was_dying = st.dying or st.in_pit
@@ -522,9 +597,12 @@ class Game:
                 self._death_pending = (level, st.x, "pit" if st.in_pit else "hit")
             self.stats.deaths += 1
             self.stats.death_x.setdefault(level, []).append(st.x)
-            # The AI starts over at once; David plays on through his lives as the game does.
-            return watching
-        return False
+            # Mario comes back at the level's start or its middle: ground counts anew once he's
+            # back, and the death and the "WORLD 1-2" screen aren't being stuck.
+            self._respawn_wait, self._death_x = RESPAWN_FRAMES, st.x
+            # In a run the game plays on through its lives; outside one the AI starts over.
+            return "death" if watching else None
+        return None
 
 
 def pad_list(held) -> list[str]:

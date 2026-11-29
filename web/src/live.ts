@@ -81,6 +81,34 @@ export type Status = {
   last_recording: string | null
   teach: { recording: boolean; seconds: number; level: string | null; saved: number; last: string | null; building: string }
   coach?: Coach
+  run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 with 3 lives (#70)
+}
+
+export type RunBest = {
+  number: number
+  cleared: number
+  level: string
+  x: number
+  seconds: number
+  deaths: number
+  end: 'game_over' | 'won' | 'warp' | null
+}
+
+export type ScreenRun = {
+  number: number
+  phase: 'start' | 'playing' | 'over' // the start card, the run, the results card
+  phase_left: number | null // seconds left on a card
+  level: string
+  x: number
+  seconds: number // the run clock
+  level_seconds: number
+  lives: number
+  deaths: number
+  splits: { level: string; seconds: number }[] // each level finished in this run
+  end: 'game_over' | 'won' | 'warp' | null
+  end_text: string | null
+  new_best: boolean
+  best: RunBest | null
 }
 
 
