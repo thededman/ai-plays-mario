@@ -153,12 +153,40 @@ const subscribePad = (fn: () => void) => {
 }
 export const usePadInput = () => useSyncExternalStore(subscribePad, () => padInput)
 
+// A look inside the network at its latest decision (engine: netview.py), up to 10 a second,
+// only while this viewer shows the EYES overlay or the NETWORK panel.
+export type NetView =
+  | { type: 'net'; available: false; why: string }
+  | {
+      type: 'net'
+      available: true
+      generation: number
+      action: number
+      moves: string[] // ▶+B+A ... in the network's move order
+      probs: number[]
+      value: number // the reward it expects from here
+      seen: string // PNG, base64: the 4 frames it was given, 84x84 gray, oldest first, side by side
+      heat: { size: number; data: string } // where it looked: size x size bytes, base64
+      maps: { size: number; ids: number[]; data: string }[] // 8 strongest maps per picture layer
+      nodes: { ids: number[]; act: number[] } // 16 of the 512 that pushed hardest
+      links: { c1_c2: number[][]; c2_c3: number[][]; c3_nodes: number[][]; nodes_moves: number[][] }
+    }
+
+let netView: NetView | null = null
+const netListeners = new Set<() => void>()
+const subscribeNet = (fn: () => void) => {
+  netListeners.add(fn)
+  return () => netListeners.delete(fn)
+}
+export const useNetView = () => useSyncExternalStore(subscribeNet, () => netView)
+
 export type Control =
   | { type: 'buttons'; buttons: string[] }
   | { type: 'mode'; mode: 'watch' | 'takeover' | 'teach' }
   | { type: 'lesson'; action: 'discard_last' }
   | { type: 'sound'; on: boolean }
   | { type: 'pad'; on: boolean }
+  | { type: 'net'; on: boolean }
   | { type: 'coach'; action: 'ask' }
   | { type: 'speed'; value: number }
   | { type: 'reset' }
@@ -194,6 +222,9 @@ export function useLive(onFrame: (frame: ImageBitmap) => void, onSound?: (pcm: I
           if (msg.type === 'input') {
             padInput = msg
             padListeners.forEach((fn) => fn())
+          } else if (msg.type === 'net') {
+            netView = msg
+            netListeners.forEach((fn) => fn())
           } else setStatus(msg)
           return
         }

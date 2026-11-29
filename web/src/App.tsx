@@ -6,6 +6,7 @@ import { JUMP_RUN_LABELS, loadLayout, saveLayout, type PadLayout } from './padma
 import { levelLength, ROUTE } from './route'
 import { PadView } from './Pad'
 import { Static } from './Static'
+import { EyesOverlay, NetDiagram } from './Net'
 
 const SPEEDS = [1, 2, 4, 8]
 
@@ -28,6 +29,24 @@ export default function App() {
   const [sound] = useState(() => new GameSound())
   const playSound = useCallback((pcm: Int16Array) => sound.push(pcm), [sound])
   const { status, connected, send } = useLive(draw, playSound)
+
+  // The look inside the network: EYES over the game, NETWORK in the learning panel. Both
+  // remembered; the engine works it out only while one of them is showing.
+  const [eyes, setEyes] = useState(() => localStorage.getItem('eyes') === 'on')
+  const [chartTab, setChartTab] = useState<ChartTab>(() => (localStorage.getItem('chartTab') === 'network' ? 'network' : 'learning'))
+  const toggleEyes = useCallback(() => {
+    setEyes((on) => {
+      localStorage.setItem('eyes', on ? 'off' : 'on')
+      return !on
+    })
+  }, [])
+  const pickTab = useCallback((tab: ChartTab) => {
+    localStorage.setItem('chartTab', tab)
+    setChartTab(tab)
+  }, [])
+  useEffect(() => {
+    if (connected) send({ type: 'net', on: eyes || chartTab === 'network' })
+  }, [send, connected, eyes, chartTab])
   useEffect(() => {
     if (status?.audio_rate) sound.setRate(status.audio_rate)
   }, [status?.audio_rate, sound])
@@ -77,6 +96,11 @@ export default function App() {
             >
               <canvas ref={canvas} width={240} height={224} aria-label="Live game" />
               {(!connected || !hasFrame) && <Static />}
+              {eyes && connected && hasFrame && (
+                <div className="eyes">
+                  <EyesOverlay />
+                </div>
+              )}
               <div className="scanlines" aria-hidden />
               <div className="vignette" aria-hidden />
               <ScreenOverlay status={status} connected={connected} />
@@ -86,6 +110,14 @@ export default function App() {
             <div className="bezel-foot">
               <span className={`led ${connected ? 'lit' : ''}`} />
               <span>{connected ? 'ENGINE LINKED' : 'NO SIGNAL'}</span>
+              <button
+                className={`eyes-toggle ${eyes ? 'on' : ''}`}
+                onClick={toggleEyes}
+                aria-pressed={eyes}
+                title="Where the network looks: a heat map of the pixels that moved its choice most, and the small gray picture it is given"
+              >
+                ◉ EYES
+              </button>
               <span className="mode-tag">{playerLabel(status)}</span>
             </div>
           </div>
@@ -108,7 +140,7 @@ export default function App() {
 
         <section className="col col-right" aria-label="Progress">
           <RouteStrip status={status} />
-          <LearningChart training={status?.training} />
+          <LearningChart training={status?.training} tab={chartTab} pickTab={pickTab} />
           <HallOfFame status={status} send={send} />
           <CostPanel cost={status?.cost} />
           <CoachPanel status={status} send={send} />
@@ -601,7 +633,33 @@ function routeTitle(level: string, t: Training | undefined, unlocked: Set<string
   return `${level}: ${st.attempts} runs · clears ${st.clear_rate ?? 0}% · best ${st.best}${extra}`
 }
 
-function LearningChart({ training: t }: { training?: Training }) {
+type ChartTab = 'learning' | 'network'
+
+function LearningChart({ training: t, tab, pickTab }: { training?: Training; tab: ChartTab; pickTab: (t: ChartTab) => void }) {
+  if (tab === 'network')
+    return (
+      <div className="panel chart network">
+        <ChartTabs tab={tab} pickTab={pickTab} frontier={t?.frontier} />
+        <NetDiagram />
+      </div>
+    )
+  return <LearningPanel training={t} tab={tab} pickTab={pickTab} />
+}
+
+function ChartTabs({ tab, pickTab, frontier }: { tab: ChartTab; pickTab: (t: ChartTab) => void; frontier?: string }) {
+  return (
+    <h2 className="tabs" role="tablist">
+      <button role="tab" aria-selected={tab === 'learning'} className={tab === 'learning' ? 'on' : ''} onClick={() => pickTab('learning')}>
+        LEARNING {frontier ?? '1-1'}
+      </button>
+      <button role="tab" aria-selected={tab === 'network'} className={tab === 'network' ? 'on' : ''} onClick={() => pickTab('network')}>
+        NETWORK
+      </button>
+    </h2>
+  )
+}
+
+function LearningPanel({ training: t, tab, pickTab }: { training?: Training; tab: ChartTab; pickTab: (t: ChartTab) => void }) {
   const W = 600
   const H = 150
   const pad = 6
@@ -616,9 +674,7 @@ function LearningChart({ training: t }: { training?: Training }) {
     .join(' ')
   return (
     <div className="panel chart">
-      <h2>
-        LEARNING {t?.frontier ?? '1-1'} <span className="sub">DISTANCE PER GENERATION</span>
-      </h2>
+      <ChartTabs tab={tab} pickTab={pickTab} frontier={t?.frontier} />
       {hist.length < 2 ? (
         <p className="empty">PRESS TRAIN. EACH GENERATION ADDS A POINT HERE.</p>
       ) : (

@@ -6,6 +6,24 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-11-29
+
+### Added
+- **A look inside the network** (#57), like the network diagram in Chrispresso's
+  SuperMarioBros-AI, for a network that reads the screen's pixels:
+  - **◉ EYES** (under the game) lays a heat map over the game of where it looked: the pixels
+    that moved its choice most. In the corner, **IT SEES** shows the small gray picture it is
+    actually given.
+  - The learning panel gets a **NETWORK** tab that draws its layers live: the 4 frames it sees,
+    the 8 strongest filter maps in each of its 3 picture layers, the 16 of its 512 nodes that
+    pushed hardest, and the 12 moves lit by how likely each was, the chosen one green. Lines
+    are the strongest links right now: cyan helped the move, red held it back. Below it:
+    the move, how sure it was, and the reward it expects. In the TV layout it takes the Hall
+    of Fame's room.
+  - The engine works this out only while a viewer shows one of them, at most 10 times a
+    second (about 1.5 ms each), so the game and training don't slow down. When you have the
+    pad or a replay is playing, both say so.
+
 ## [0.16.1] — 2026-11-28
 
 ### Fixed
