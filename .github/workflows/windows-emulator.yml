@@ -1,0 +1,54 @@
+# #73 spike: can the emulator (stable-retro) be built for Windows? It publishes no Windows wheel.
+name: windows-emulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fan-apps]
+    paths:
+      - .github/workflows/windows-emulator.yml
+      - scripts/windows/**
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit # the Windows Python above stays first on PATH
+          install: >-
+            make
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-pkgconf
+
+      - name: Build tools for the wheel
+        run: python -m pip install --upgrade pip setuptools wheel
+
+      - name: Build stable-retro (NES core only)
+        shell: msys2 {0}
+        run: |
+          which python gcc cmake make
+          python --version
+          bash scripts/windows/build-retro.sh
+
+      - name: Install it and load the NES core
+        run: |
+          python -m pip install (Get-ChildItem dist\*.whl).FullName
+          python -c "import stable_retro, os, ctypes; d = os.path.join(os.path.dirname(stable_retro.__file__), 'cores'); print(os.listdir(d)); [ctypes.CDLL(os.path.join(d, f)) for f in os.listdir(d) if f.endswith('.dll')]; print('cores load'); print(stable_retro.data.list_games()[:5])"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stable-retro-windows
+          path: dist/*.whl

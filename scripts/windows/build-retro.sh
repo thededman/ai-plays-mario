@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Build stable-retro for Windows (#73): no Windows wheel is published, so we build one with
+# MSYS2's MinGW GCC against the regular Windows Python (the one PyTorch's wheels are for).
+# Only the NES core is built: it's the only system this project plays.
+# Runs in an MSYS2 UCRT64 shell with the Windows Python first on PATH. Output: dist/*.whl
+set -euo pipefail
+
+VERSION="${RETRO_VERSION:-1.0.2}"
+work="$(pwd)/build/retro"
+rm -rf "$work" && mkdir -p "$work" dist
+python -m pip download --no-binary :all: --no-deps "stable-retro==${VERSION}" -d "$work"
+tar -xzf "$work"/stable_retro-"${VERSION}".tar.gz -C "$work"
+src="$work/stable_retro-${VERSION}"
+
+# Every core but the NES one is left out.
+python - "$src/CMakeLists.txt" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+s = re.sub(r"^(\s*)add_core\((?!nes )", r"\1# add_core(", s, flags=re.M)
+open(p, "w").write(s)
+print([l.strip() for l in s.splitlines() if "add_core(" in l and not l.strip().startswith("#") and "function" not in l])
+PY
+
+export CMAKE_ARGS="-DBUILD_TESTS=OFF -DBUILD_FBNEO=OFF -DBUILD_N64=OFF -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++"
+(cd "$src" && python -m pip wheel . --no-deps --no-build-isolation -w "$(cd - >/dev/null; pwd)/dist" -v)
+ls -l dist
