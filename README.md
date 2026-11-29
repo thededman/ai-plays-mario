@@ -19,7 +19,7 @@
 
 ## Watch it learn
 
-![The viewer on a TV: training numbers on the left, the live game in the middle, the warp route, learning chart and Hall of Fame on the right](docs/images/viewer-tv.png)
+![The viewer on a TV: training numbers, buttons and frame stream on the left, the live game in the middle, the warp route, the live network diagram and the coach on the right](docs/images/viewer-tv.png)
 
 The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FULL SCREEN** hides the browser around it.
 
@@ -30,9 +30,10 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 | **Controller** | A pad that lights up with the buttons the game is getting right now, whoever is playing (the AI, you, or a replay), and what they do: **AI · RUN-JUMP RIGHT**, **DUCK / DOWN A PIPE**. Beside it, a frame stream of the latest presses: the frame, the buttons, Mario's x, and how many frames they were held. |
 | **Warp route** | The way to the end: 1-1 › 1-2 ⇒ 4-1 › 4-2 ⇒ 8-1 › 8-2 › 8-3 › 8-4. Each level shows as locked, open with its clear rate, or being learned. The bar marks where training dies (red) and the hard spots it is practicing (▼). On a warp level, **WARP DRILL** shows how far back from the warp pipe it is rehearsing and how often it makes it. |
 | **Learning chart** | Average distance per generation, with each generation's best run and the flagpole. |
+| **Network** | The tab beside the learning chart draws the network as it decides, like the diagram in [Chrispresso's SuperMarioBros-AI](https://github.com/Chrispresso/SuperMarioBros-AI): the frames it sees, the busiest filter maps in each of its 3 picture layers, the 16 nodes that pushed hardest, and the 12 moves lit by how likely each was, the chosen one green. Cyan lines helped the move; red ones held it back. |
+| **Eyes** | **◉ EYES** under the game lays a heat map over it: where the network looked, meaning the pixels that moved its choice most. In the corner, **IT SEES** shows the small gray picture it is given. |
 | **Coach** | Qwen's latest note in plain words, the problems it sees, what it changed (✓) or wasn't allowed to (✗), and any lesson it asks you for. **ASK** for a look now. |
-| **Hall of Fame** | Every run that reaches a flag is recorded. Press ▶ to replay it on the CRT, or **MAKE MP4** to save a video. |
-| **Claude tokens** | What Claude has spent building this project, read from the Claude Code session logs on the Mac and priced at Claude's API rates. It also shows the latest release's share and the Qwen coach's tokens, which are free. Hover for the breakdown. On a Mac without the logs, it says so. |
+| **Hall of Fame** | Every run that reaches a flag is recorded. Press ▶ to replay it on the CRT, or **MAKE MP4** to save a video. **HIDE** folds it to its title bar so the other panels get its room. |
 | **Take over** | Press **Y** on an Xbox controller (or **T**) and play yourself. Hand back the same way. |
 | **Teach** | Press **TEACH** (or **View + Y**, or **L**) and show it how. Your play is saved as lessons; it learns to copy them, then practices from where you began. |
 | **Engine off** | The screen turns to snow, like an old TV on a dead channel, with the command to start the engine. |
@@ -43,9 +44,12 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
   <img src="docs/images/route-panel.png" alt="The warp route panel: 1-1 at 93%, 1-2 being learned, the warp drill at step 7 of 13, and the practice spots" width="400">
 </p>
 <p align="center">
-  <img src="docs/images/tokens-panel.png" alt="The Claude tokens panel: 350,061,884 tokens, about $100.34 at API prices" width="400">
+  <img src="docs/images/network-panel.png" alt="The NETWORK tab: the frames it sees, 3 columns of filter maps, 16 nodes, and 12 moves with RUN RIGHT lit green at 95%" width="400">
   &nbsp;
-  <img src="docs/images/tv-snow.jpg" alt="The screen with the engine off: TV snow, CH 03, and the command to start the engine" width="400">
+  <img src="docs/images/eyes.jpg" alt="EYES: a heat map over the game, brightest on the pipe Mario is jumping at and the bricks ahead, with the network's small gray view in the corner" width="400">
+</p>
+<p align="center">
+  <img src="docs/images/tv-snow.jpg" alt="The screen with the engine off: TV snow, CH 03, and the command to start the engine" width="300">
 </p>
 
 ## How it learns
@@ -64,7 +68,7 @@ flowchart LR
 ```
 
 - **It learns by trying.** It's rewarded for getting further right and for reaching the flag (most of all for taking a warp zone), and penalized for dying. Nobody tells it how to play. It uses PPO, a standard reinforcement-learning method.
-- **It sees what you see**, the last four frames of the screen, plus its own hands: the move it just made, and how long it has held jump. The second part is how it learned that holding A longer makes it jump higher.
+- **It sees what you see**, the last four frames of the screen (shrunk to 84×84 in gray: it reads pixels, not the game's memory), plus its own hands: the move it just made, and how long it has held jump. The second part is how it learned that holding A longer makes it jump higher.
 - **It practices the hard parts.** It saves the game as it plays, notices where runs keep dying, and starts half of its attempts just before those spots.
 - **It follows the route.** When it clears a level reliably (60% of runs), the next level on the warp route unlocks. It keeps playing the earlier levels so it doesn't forget them.
 - **You can teach it.** In Teach mode, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull toward your moves while it trains, and starts some attempts exactly where your lessons began. Show it a warp once, and it gets hundreds of tries from there.
@@ -84,7 +88,6 @@ flowchart LR
 - **1-2's warp:** whole runs from the start of 1-2 have now taken the world-4 pipe 3 times; 7,428 runs took the normal exit instead. The warp drill is at step 7 of 13: it starts 12.5 seconds before the pipe and warps 20% of the time from there. 4-1 unlocks at 60% warps.
 - **Taught:** 32 lessons (12 minutes of play). It picks the same move as David 93% of the time. 5 of the lessons end in the world-4 warp and feed the drill.
 - **Coach:** Qwen 3.6 looks at training every 5 minutes and writes its notes in the COACH panel.
-- **Built with Claude:** 353 million Claude tokens so far, over two days, about $101 at API prices. The CLAUDE TOKENS panel keeps the live count, and each release's share is at `/api/cost`.
 
 Every release is in the [changelog](CHANGELOG.md), and what's planned is in the [issues](../../issues).
 
@@ -101,6 +104,7 @@ People have taught computers to play *Super Mario Bros.* before, but mostly one 
 | **Practicing the hard parts** | The idea comes from research (Go-Explore: return to promising places and try again). | Save points as it plays, and half its attempts start just before where it keeps failing. |
 | **Going for the warp zones** | Not found. | Rewards for the route's warp (the world-4 pipe in 1-2), and less for the wrong pipe. |
 | **Watching it live** | Usually a training log or a video afterward. | A CRT viewer with live training, a Hall of Fame of replays, sound, and a TV layout. |
+| **Seeing inside the network** | [Chrispresso's SuperMarioBros-AI](https://github.com/Chrispresso/SuperMarioBros-AI) draws its whole network: 789 weights reading the level's tile map from memory. | A network of 1.7 million weights that reads pixels, shown live: where it looked, its busiest layers, and the moves it weighed. |
 
 The methods themselves are known. As far as we could find, this combination isn't. That comes from a web search, not a full survey, so something similar could exist unpublished. Recent research is moving toward agents that handle many levels, for example [a 2026 NYU paper on generalizing Mario agents](https://arxiv.org/pdf/2611.16175). A possible next step for this project is a "world model" learner (such as DreamerV3), which practices inside its own model of the game and needs fewer real attempts.
 
