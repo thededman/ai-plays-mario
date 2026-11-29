@@ -1435,24 +1435,6 @@ button {
   outline-offset: 2px;
 }
 
-/* --- the warp drill ---------------------------------------------------------------------- */
-
-.drill-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 10px;
-  margin: 8px 0 0;
-  font-size: 20px;
-  color: var(--phosphor);
-}
-
-.drill-line .lbl {
-  font-family: var(--pixel);
-  font-size: 9px;
-  color: var(--ink-dim);
-}
-
 /* --- no engine: TV snow ------------------------------------------------------------------- */
 
 .crt canvas.static {
@@ -1692,4 +1674,50 @@ button {
 
 .fame.folded h2 {
   margin-bottom: 0;
+}
+
+/* --- the speedrun route: 8 worlds across, their 4 levels down (#68) ------------------------- */
+
+.stops.speedrun {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(4, auto);
+  grid-auto-flow: column;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.stops.speedrun li {
+  display: block;
+}
+
+.stops.speedrun .tile {
+  display: block;
+  padding: 4px 2px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.stops.speedrun .tile small {
+  display: block;
+  margin: 3px 0 0;
+  font-size: 0.75em;
+  min-height: 1em;
+}
+
+.splits {
+  margin: 0 0 10px;
+  font-size: 18px;
+  color: var(--amber);
+}
+
+.splits .lbl {
+  font-family: var(--pixel);
+  font-size: 8px;
+  color: var(--void);
+  background: var(--amber);
+  padding: 2px 4px;
+  margin-right: 6px;
+  vertical-align: 2px;
 }

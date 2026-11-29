@@ -1,4 +1,4 @@
-"""Training along the warp route: 1-1, 1-2 (warp to 4), 4-1, 4-2 (vine warp to 8), 8-1 to 8-4.
+"""Training along the route: every level, 1-1 to 8-4, in order (no warps; a speedrun, #68).
 
 Training starts on 1-1 only. Once full runs of the newest level (the "frontier") clear it
 the route's way in at least 60% of the last 100 tries, the next route level unlocks. Attempts

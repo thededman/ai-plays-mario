@@ -277,13 +277,7 @@ def build(lessons_dir: Path | None = None) -> dict:
         lesson=np.array(ls, dtype=np.int64),
     )
     tmp.replace(d / DATASET)
-    from . import drill
-
-    # (kept beside the lessons folder, not in it: an engine from before the drill lists every
-    # JSON file in lessons/ as a lesson)
-    warp = drill.build_save_points(recs, lambda lid: load(lid, d), d.parent / drill.DRILL_FILE)
-    return {"lessons": len(recs), "examples": len(ys), "minutes": round(sum(r["seconds"] for r in recs) / 60, 1),
-            "warp_lessons": warp}
+    return {"lessons": len(recs), "examples": len(ys), "minutes": round(sum(r["seconds"] for r in recs) / 60, 1)}
 
 
 class LessonSet:

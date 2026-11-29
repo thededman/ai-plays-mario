@@ -80,8 +80,8 @@ class PracticePlan:
         self.coach_spots = [s for s in self.coach_spots if abs(s - x) >= SPOT_BUCKET][-2:] + [x]
 
     def note(self, episode: dict) -> None:
-        if episode.get("from_lesson") or episode.get("drill") is not None:
-            return  # started where a lesson began, or in the warp drill: not a hard spot's practice
+        if episode.get("from_lesson"):
+            return  # started where a lesson began: not a hard spot's practice
         spot = episode.get("practice") or 0
         if spot:
             self.attempts += 1

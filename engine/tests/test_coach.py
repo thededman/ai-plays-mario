@@ -12,7 +12,7 @@ from mario.game import Game
 from mario.train import Trainer
 
 CURRENT = {"practice_share": 0.5, "exploration": 0.01, "frontier_share": 0.6,
-           "rewards": {"powerup": 30.0, "hurt": 10.0, "score": 0.01, "stuck": 15.0, "time_penalty": 0.1, "death": 25.0, "warp": 150.0}}
+           "rewards": {"powerup": 30.0, "hurt": 10.0, "score": 0.01, "stuck": 15.0, "time_penalty": 0.1, "death": 25.0, "time_bonus": 0.2}}
 UNLOCKED = ["1-1", "1-2"]
 
 
@@ -44,14 +44,19 @@ def test_out_of_range_or_unknown_is_refused():
 
 def test_facts_name_the_numbers_and_the_shots():
     training = {"generation": 3000, "frontier": "1-2", "unlocked": UNLOCKED,
-                "levels": {"1-2": {"attempts": 900, "clear_rate": 0.0, "best": 3161, "avg": 2700, "warps": 0, "other_warps": 3, "exits": 40}},
-                "recent_ends": {"1-2": {"death": 60, "stuck": 30, "exit": 10}},
+                "levels": {"1-2": {"attempts": 900, "clear_rate": 0.0, "best": 3161, "avg": 2700, "warps": 3, "best_time": 41.5}},
+                "recent_ends": {"1-2": {"death": 60, "stuck": 30, "flag": 10}},
                 "practice": {"1-2": {"spots": [{"x": 2900, "deaths": 80, "pass_rate": 40.0}]}}}
     text = facts(training, [{"level": "1-2", "x": 2890, "how": "pit"}], [], CURRENT)
-    assert "1-2: 900 runs" in text and "warps elsewhere 3" in text and "x 2900" in text
-    assert "fell in a pit" in text and "exploration 0.01" in text
-    training["drill"] = {"1-2": {"lessons": 4, "step": 3, "steps": 13, "before": 3.5, "rate": 55.0}}
-    assert "Warp drill in 1-2" in facts(training, [], [], CURRENT)
+    assert "1-2: 900 runs" in text and "fastest clear 41.5 s" in text and "warp pipes taken (worth nothing) 3" in text
+    assert "x 2900" in text and "fell in a pit" in text and "exploration 0.01" in text
+
+
+def test_the_coach_knows_the_goal_and_the_book():
+    from mario.coach import SYSTEM
+
+    assert "NO warps" in SYSTEM and "1-1, 1-2, 1-3, 1-4, 2-1" in SYSTEM
+    assert "Holding A longer jumps higher" in SYSTEM and "Spiny" in SYSTEM and "time bonus" in SYSTEM
 
 
 class FakeOllama:

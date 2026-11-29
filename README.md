@@ -4,7 +4,8 @@
 
 <p align="center">
   A small neural network teaches itself <b>Super Mario Bros.</b> on a Mac, and you watch it learn
-  live on a retro CRT arcade screen. It aims for the end of the game by the warp-zone route.
+  live on a retro CRT arcade screen. It plays every level from 1-1 to 8-4 as a speedrun, with no
+  warps, learning the way we did as kids: by playing, with the instruction book.
   <br>
   Everything runs on your own machine: no cloud and no account.
 </p>
@@ -19,7 +20,7 @@
 
 ## Watch it learn
 
-![The viewer on a TV: training numbers, buttons and frame stream on the left, the live game in the middle, the warp route, the live network diagram and the coach on the right](docs/images/viewer-tv.png)
+![The viewer on a TV: training numbers, buttons and frame stream on the left, the live game in the middle, the speedrun route, the live network diagram and the coach on the right](docs/images/viewer-tv.png)
 
 The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FULL SCREEN** hides the browser around it.
 
@@ -28,7 +29,7 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 | **The live game** | The newest network plays on the CRT screen. It is swapped in after every round of training, so you see it improve as it happens. |
 | **Training** | Generation, the level it is learning, how often it clears it, average distance, flags reached, and moves per second across 8 emulators. |
 | **Controller** | A pad that lights up with the buttons the game is getting right now, whoever is playing (the AI, you, or a replay), and what they do: **AI · RUN-JUMP RIGHT**, **DUCK / DOWN A PIPE**. Beside it, a frame stream of the latest presses: the frame, the buttons, Mario's x, and how many frames they were held. |
-| **Warp route** | The way to the end: 1-1 › 1-2 ⇒ 4-1 › 4-2 ⇒ 8-1 › 8-2 › 8-3 › 8-4. Each level shows as locked, open with its clear rate, or being learned. The bar marks where training dies (red) and the hard spots it is practicing (▼). On a warp level, **WARP DRILL** shows how far back from the warp pipe it is rehearsing and how often it makes it. |
+| **Speedrun** | All 32 levels, 8 worlds across and their 4 levels down, no warps. Each shows as locked, open with its clear rate, or with its fastest clear; the level being learned is outlined and the one on screen is lit. **SUM OF BEST** adds up the fastest clear of every level: the best full run it could do so far. The bar marks where training dies (red) and the hard spots it is practicing (▼). |
 | **Learning chart** | Average distance per generation, with each generation's best run and the flagpole. |
 | **Network** | **◉ NETWORK** under the game (or the tab beside the learning chart) shows or hides the network as it decides, drawn like the diagram in [Chrispresso's SuperMarioBros-AI](https://github.com/Chrispresso/SuperMarioBros-AI): the frames it sees, the busiest filter maps in each of its 3 picture layers, the 16 nodes that pushed hardest, and the 12 moves lit by how likely each was, the chosen one green. Cyan lines helped the move; red ones held it back. |
 | **Eyes** | **◉ EYES** under the game lays a heat map over it: where the network looked, meaning the pixels that moved its choice most. In the corner, **IT SEES** shows the small gray picture it is given. |
@@ -41,7 +42,7 @@ The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FUL
 <p align="center">
   <img src="docs/images/pad-panel.png" alt="The controller panel: a pad with the D-pad's right and B lit, AI RUN RIGHT, and a frame stream of the latest presses" width="400">
   &nbsp;
-  <img src="docs/images/route-panel.png" alt="The warp route panel: 1-1 at 93%, 1-2 being learned, the warp drill at step 7 of 13, and the practice spots" width="400">
+  <img src="docs/images/route-panel.png" alt="The speedrun panel: 32 levels in 8 world columns, the fastest clears of the first levels, the sum of best, and the practice spots" width="400">
 </p>
 <p align="center">
   <img src="docs/images/network-panel.png" alt="The NETWORK tab: the frames it sees, 3 columns of filter maps, 16 nodes, and 12 moves with RUN RIGHT lit green at 95%" width="400">
@@ -60,33 +61,32 @@ flowchart LR
     N -->|"a better network,<br/>every ~2 seconds"| E
     N -->|"the newest network"| S["The CRT screen<br/>you watch"]
     D["Where runs keep dying"] -->|"practice there"| E
-    R["The warp route"] -->|"unlock the next level"| E
+    R["Every level in order<br/>(no warps)"] -->|"unlock the next level"| E
     T["Your lessons<br/>(Teach mode)"] -->|"copy these moves"| N
     T -->|"start attempts here"| E
     Q["Qwen 3.6 coach<br/>(local, in Ollama)"] -->|"explains deaths, tunes<br/>training within limits"| N
     Q -.->|"asks you for a lesson"| T
 ```
 
-- **It learns by trying.** It's rewarded for getting further right and for reaching the flag (most of all for taking a warp zone), and penalized for dying. Nobody tells it how to play. It uses PPO, a standard reinforcement-learning method.
+- **It learns by trying.** It's rewarded for getting further right and for reaching the flag, more the more time is left on the clock (as the game scores it), and penalized for dying. A warp pipe ends the try with nothing. Nobody tells it how to play. It uses PPO, a standard reinforcement-learning method.
 - **It sees what you see**, the last four frames of the screen (shrunk to 84×84 in gray: it reads pixels, not the game's memory), plus its own hands: the move it just made, and how long it has held jump. The second part is how it learned that holding A longer makes it jump higher.
 - **It practices the hard parts.** It saves the game as it plays, notices where runs keep dying, and starts half of its attempts just before those spots.
-- **It follows the route.** When it clears a level reliably (60% of runs), the next level on the warp route unlocks. It keeps playing the earlier levels so it doesn't forget them.
-- **You can teach it.** In Teach mode, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull toward your moves while it trains, and starts some attempts exactly where your lessons began. Show it a warp once, and it gets hundreds of tries from there.
-- **It rehearses the warps backward.** On its own it always took 1-2's nearer normal exit and never found the warp, so the warp's reward was never learned. Now, as OpenAI did for *Montezuma's Revenge* from a single demonstration, some attempts start at the end of your warp lessons, one second before the pipe. Once it warps from there half the time, the start moves a step further back, until it plays the whole stretch. The normal exit on a warp level earns nothing extra.
-- **A coach keeps an eye on it.** A local **Qwen 3.6** model (through [Ollama](https://ollama.com)) checks training every 5 minutes, or when you press ASK. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or ask you for a lesson. Every change is checked against fixed limits, and anything outside them is refused and shown.
+- **It follows the route.** When it clears a level reliably (60% of runs), the next level unlocks: 1-1, 1-2, 1-3, 1-4, 2-1, and on to 8-4. It keeps playing the earlier levels so it doesn't forget them.
+- **You can teach it.** In Teach mode, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull toward your moves while it trains, and starts some attempts exactly where your lessons began. Show it a hard jump once, and it gets hundreds of tries from there.
+- **A coach keeps an eye on it.** A local **Qwen 3.6** model (through [Ollama](https://ollama.com)) checks training every 5 minutes, or when you press ASK. It knows the game the way the instruction book teaches it (the controls, the power-ups, which enemies can be stomped), written into its instructions in our own words. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or ask you for a lesson. Every change is checked against fixed limits, and anything outside them is refused and shown.
 
 ## How far it has got
 
-*Updated Nov 28, 2026, noon (generation 7,841 on an Apple M5 Pro).*
+*Updated Nov 29, 2026 (generation 7,841 on an Apple M5 Pro). That day the goal changed from the warp route to a speedrun of every level with no warps ([#68](../../issues/68)).*
 
-| Level | Status | Runs | Clears | Best · average | What the coach says |
-|---|---|---:|---:|---|---|
-| 1-1 | ✅ learned | 18,370 | 93% | flag · x 3,040 | Mastered. |
-| 1-2 | 🟢 learning now | 14,490 | 3 warps to world 4 | x 3,161 · x 2,995 | Still loses runs at x 928 and x 2,592 on the way to the warp: *practice those spots.* |
-| 4-1 → 8-4 | 🔒 unlock in turn | | | | |
+| Level | Status | Runs | Clears | Fastest clear | What the coach says |
+|---|---|---:|---:|---:|---|
+| 1-1 | ✅ learned | 18,370 | 93% | 21.6 s | Mastered. |
+| 1-2 | 🟢 learning now | 14,490 | about half, now that the normal exit counts | about 25 s | Loses runs at x 928 and x 2,592: *practice those spots.* |
+| 1-3 → 8-4 | 🔒 unlock in turn | | | | |
 
-- **1-2's warp:** whole runs from the start of 1-2 have now taken the world-4 pipe 3 times; 7,428 runs took the normal exit instead. The warp drill is at step 7 of 13: it starts 12.5 seconds before the pipe and warps 20% of the time from there. 4-1 unlocks at 60% warps.
-- **Taught:** 32 lessons (12 minutes of play). It picks the same move as David 93% of the time. 5 of the lessons end in the world-4 warp and feed the drill.
+- **No warps:** the 1-2 warp zone used to be the goal, and 5 of David's lessons taught it. Those lessons are gone, and a warp pipe now ends a try with nothing. The normal exit, which the AI already took about half the time, is the way on.
+- **Taught:** 28 lessons (9 minutes of play) in 1-2 to 5-3.
 - **Coach:** Qwen 3.6 looks at training every 5 minutes and writes its notes in the COACH panel.
 
 Every release is in the [changelog](CHANGELOG.md), and what's planned is in the [issues](../../issues).
@@ -97,12 +97,12 @@ People have taught computers to play *Super Mario Bros.* before, but mostly one 
 
 | | Others | This project |
 |---|---|---|
-| **A neural network that learns by trying (PPO)** | Common. The furthest result we found, [numz/Super-mario-bros-PPO-pytorch](https://github.com/numz/Super-mario-bros-PPO-pytorch), cleared 29 of 32 levels, with a separate network for each level. Most projects, such as [ppo_mario](https://github.com/BSP36/ppo_mario) and [a Hugging Face 1-1 model](https://huggingface.co/tsilva/SuperMarioBros-NES_Level1), stop at 1-1 or world 1. | One network, from 1-1 toward 8-4 along the warp route, with levels unlocking in turn. |
+| **A neural network that learns by trying (PPO)** | Common. The furthest result we found, [numz/Super-mario-bros-PPO-pytorch](https://github.com/numz/Super-mario-bros-PPO-pytorch), cleared 29 of 32 levels, with a separate network for each level. Most projects, such as [ppo_mario](https://github.com/BSP36/ppo_mario) and [a Hugging Face 1-1 model](https://huggingface.co/tsilva/SuperMarioBros-NES_Level1), stop at 1-1 or world 1. | One network, every level from 1-1 to 8-4 in order (no warps), with levels unlocking in turn. |
 | **An LLM that plays Mario itself** | A newer research topic. [A Stanford student project](https://cs224r.stanford.edu/projects/pdfs/CS_224R__Final_Project_Report.pdf) trained a Qwen vision model with PPO, [VL-RL](https://github.com/Vxtzq/VL-RL) has Qwen 3.6 play directly, and the [Orak benchmark](https://arxiv.org/pdf/2506.03610) tests LLMs on Mario. Their common finding ([ICLR 2026](https://iclr.cc/media/iclr-2026/Slides/10007223.pdf)): an LLM can *say* "jump over the pipe" but can't time the jump. | The LLM doesn't play. Qwen **coaches** a fast network that does. |
 | **An LLM coaching the player** | Not found. | Qwen reads training's numbers and screenshots, explains what's going wrong, adjusts training within fixed limits, and asks you for lessons. |
 | **Learning from a person** | Not found in the Mario projects we looked at. | **Teach mode**: it copies your play, then practices from where you began. |
 | **Practicing the hard parts** | The idea comes from research (Go-Explore: return to promising places and try again). | Save points as it plays, and half its attempts start just before where it keeps failing. |
-| **Going for the warp zones** | Not found. | Rewards for the route's warp (the world-4 pipe in 1-2), and less for the wrong pipe. |
+| **Speedrunning every level** | Speedrun projects usually go for warps and glitches; RL projects usually stop at a level or a world. | All 32 levels in order with no warps, scored by the game's own time bonus, with each level's fastest clear and the sum of best. |
 | **Watching it live** | Usually a training log or a video afterward. | A CRT viewer with live training, a Hall of Fame of replays, sound, and a TV layout. |
 | **Seeing inside the network** | [Chrispresso's SuperMarioBros-AI](https://github.com/Chrispresso/SuperMarioBros-AI) draws its whole network: 789 weights reading the level's tile map from memory. | A network of 1.7 million weights that reads pixels, shown live: where it looked, its busiest layers, and the moves it weighed. |
 
@@ -138,7 +138,7 @@ cd ai-plays-mario/web && npm install && npm run dev
 
 Then open **http://localhost:5173**.
 
-- **First start ever:** the engine recognizes your cartridge and makes a start point for every level on the route. Press **TRAIN** once.
+- **First start ever:** the engine recognizes your cartridge and makes a start point for each of the 32 levels. Press **TRAIN** once.
 - **Every start after that:** training picks up exactly where it stopped, and switches itself back on if it was on. You don't need to press anything. If the screen says **TRAINING IS OFF**, it was paused, so press TRAIN.
 - **For a long run** (overnight), stop the Mac from sleeping, since sleep pauses training. Start the engine like this instead:
 

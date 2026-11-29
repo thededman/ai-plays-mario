@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 
 from mario.ram import MarioState
@@ -5,8 +6,8 @@ from mario.reward import RewardWeights, score_step
 from mario.train import finished_attempts
 
 
-def st(x=100, level=(1, 1), dying=False, pit=False, flag=False, lives=2):
-    return MarioState(level[0], level[1], x, 0, lives, 0, 400, 0, 0, dying, pit, flag)
+def st(x=100, level=(1, 1), dying=False, pit=False, flag=False, lives=2, time=400):
+    return MarioState(level[0], level[1], x, 0, lives, 0, time, 0, 0, dying, pit, flag)
 
 
 def test_finished_attempts_reads_final_info():
@@ -54,10 +55,10 @@ def test_death_and_flag_end_the_attempt():
     assert f.done and f.reason == "flag" and f.reward > 0
 
 
-def test_warp_to_another_world_counts_as_a_clear_not_a_step_back():
+def test_a_warp_to_another_world_ends_the_attempt_with_nothing():
     w = RewardWeights()
     out = score_step(st(3000, level=(1, 2)), st(40, level=(4, 1)), w, "1-2")
-    assert out.reason == "warp" and out.reward > 0
+    assert out.reason == "warp" and out.done and out.reward == -w.time_penalty / w.scale
 
 
 def test_held_tracker_counts_how_long_a_is_held():
@@ -113,23 +114,24 @@ def test_only_one_engine_trains_a_run(tmp_path):
 
 
 def test_route_scoring():
-    from mario.reward import cleared, route_next, warps_after
+    from mario.reward import ROUTE, cleared, route_next
 
-    assert route_next("1-1") == "1-2" and route_next("1-2") == "4-1" and route_next("8-4") is None
-    assert warps_after("1-2") and warps_after("4-2") and not warps_after("1-1") and not warps_after("8-1")
+    # every level, in order (#68): no warps
+    assert len(ROUTE) == 32 and ROUTE[0] == "1-1" and ROUTE[-1] == "8-4"
+    assert route_next("1-2") == "1-3" and route_next("1-4") == "2-1" and route_next("8-4") is None
     w = RewardWeights()
-    # 1-1's flagpole is the route's way on
-    assert score_step(st(), st(flag=True), w, "1-1").reason == "flag"
-    # 1-2: the warp pipe to world 4 beats the flagpole (which leads off the route, to 1-3)
-    warp = score_step(st(3000, level=(1, 2)), st(40, level=(4, 1)), w, "1-2")
-    exit_ = score_step(st(3000, level=(1, 2)), st(3000, level=(1, 2), flag=True), w, "1-2")
-    off = score_step(st(3000, level=(1, 2)), st(40, level=(1, 3)), w, "1-2")
-    assert warp.reason == "warp" and exit_.reason == "exit" and off.reason == "exit"
-    world2 = score_step(st(3000, level=(1, 2)), st(40, level=(2, 1)), w, "1-2")
-    assert world2.reason == "other_warp"
-    assert warp.reward > world2.reward > 0  # world 4 pays most, the wrong pipe less
-    assert exit_.reward == -w.time_penalty / w.scale  # the normal exit: no bonus, no penalty
-    assert cleared("warp") and cleared("flag") and not cleared("exit")
+    # the flagpole is the way on, everywhere; the time left on the clock pays on top
+    flag = score_step(st(3000, level=(1, 2)), st(3000, level=(1, 2), flag=True, time=300), w, "1-2")
+    slow = score_step(st(3000, level=(1, 2)), st(3000, level=(1, 2), flag=True, time=100), w, "1-2")
+    assert flag.reason == slow.reason == "flag" and flag.reward > slow.reward > 0
+    assert flag.reward - slow.reward == pytest.approx(200 * w.time_bonus / w.scale)
+    # into the next level through the end pipe or a castle's axe: the flag too
+    assert score_step(st(3000, level=(1, 4)), st(40, level=(2, 1)), w, "1-4").reason == "flag"
+    # 1-2's warp zone (any pipe) and 4-2's vine: nothing
+    for to in ((2, 1), (3, 1), (4, 1)):
+        assert score_step(st(3000, level=(1, 2)), st(40, level=to), w, "1-2").reason == "warp"
+    assert score_step(st(2000, level=(4, 2)), st(40, level=(8, 1)), w, "4-2").reason == "warp"
+    assert cleared("flag") and not cleared("warp") and not cleared("exit")
 
 
 def test_growing_a_v2_network_keeps_what_it_learnt():

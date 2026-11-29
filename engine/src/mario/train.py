@@ -29,9 +29,9 @@ import torch
 from . import lessons as lessons_mod
 from . import replay, romcheck
 from .practice import PracticePlan
+from .preprocess import FRAME_SKIP
 from .reward import RewardWeights, cleared
 from .route import Curriculum
-from .drill import DRILL_FILE, Drill
 from .agent import MODEL_VERSION, ActorCritic, pick_device
 from .env import make_env
 from .store import RUNS_DIR, Store
@@ -95,10 +95,10 @@ class Progress:
     # Teach mode: {count, examples, minutes, copies (% of held-back lesson moves it picks the
     # same as David), weight (of the copying term now)}
     lessons: dict = field(default_factory=dict)
-    drill: dict = field(default_factory=dict)  # level -> the warp drill: step, seconds before the warp, warp rate
     # The settings the coach may change (saved with the checkpoint, so they survive a restart)
     settings: dict = field(default_factory=dict)
     recent_ends: dict = field(default_factory=dict)  # level -> how its last 100 full runs ended
+    sum_of_best: float = 0.0  # the speedrun: each level's fastest clear, added up (seconds)
 
 
 class Trainer:
@@ -121,8 +121,6 @@ class Trainer:
         self._recent_screens: tuple | None = None  # (frames, hands) from the last generation, on the GPU
         self.weights = RewardWeights()
         self._coach_queue: list[dict] = []
-        self.drill = Drill(lessons_mod.LESSONS_DIR.parent / DRILL_FILE)  # the warp drill (see drill.py)
-        self._drill_moved = False
         self._ends: dict[str, deque] = {}
         self._deaths: dict[str, deque] = {}  # level -> where recent full runs died
         self._go = threading.Event()  # set while training should run
@@ -183,7 +181,7 @@ class Trainer:
             "practice_share": self.cfg.practice_share,
             "exploration": self.cfg.entropy,
             "frontier_share": self.route.frontier_share,
-            "rewards": {k: getattr(self.weights, k) for k in ("powerup", "hurt", "score", "stuck", "time_penalty", "death", "warp")},
+            "rewards": {k: getattr(self.weights, k) for k in ("powerup", "hurt", "score", "stuck", "time_penalty", "death", "time_bonus")},
         }
 
     def queue_coach(self, actions: list[dict]) -> None:
@@ -225,10 +223,10 @@ class Trainer:
         self.cfg.entropy = s.get("exploration", self.cfg.entropy)
         self.route.frontier_share = s.get("frontier_share", self.route.frontier_share)
         for k, v in (s.get("rewards") or {}).items():
-            setattr(self.weights, k, v)
+            if hasattr(self.weights, k):  # rewards that no longer exist (the warp's) are dropped
+                setattr(self.weights, k, v)
         for lv, xs in (s.get("coach_spots") or {}).items():
             self.plan(lv).coach_spots = list(xs)
-        self.drill.step = dict(s.get("drill_step") or {})
 
     def plan(self, level: str) -> PracticePlan:
         if level not in self.plans:
@@ -376,10 +374,6 @@ class Trainer:
                 store.add_episodes(self.state, p.generation, episodes)
                 for level in {e["level"] for e in episodes if e.get("replay")}:
                     replay.prune(romcheck.state_name(level))
-                if self._drill_moved:  # the drill moved a step back: new starts for the emulators
-                    self._drill_moved = False
-                    p.message = "Warp drill: one step further back."
-                    self._tell_workers(envs)
                 unlocked = self.route.maybe_unlock(set(romcheck.ROUTE) - set(self._missing_starts()))
                 if unlocked:
                     with self._lock:
@@ -413,7 +407,6 @@ class Trainer:
         # set_attr reads a list as one value per emulator, so each gets its own copy of the list
         envs.set_attr("levels", [self.route.weights()] * self.cfg.n_envs)
         envs.set_attr("practice", {lv: self.plan(lv).for_workers() for lv in self.route.unlocked if self.plan(lv).has_spots()})
-        envs.set_attr("drill", self.drill.for_workers(self.route.unlocked))
         if not getattr(self, "_told", False):
             envs.set_attr("weights", self.weights)  # new emulators: the rewards as they stand
         self._told = True
@@ -427,8 +420,6 @@ class Trainer:
         for e in episodes:
             level = e["level"]
             self.plan(level).note(e)
-            if self.drill.note(e):
-                self._drill_moved = True
             if e.get("practice"):
                 continue  # practice attempts don't start at the level's start: kept apart
             by_level.setdefault(level, []).append(e)
@@ -442,12 +433,16 @@ class Trainer:
             if cleared(e["reason"]):
                 st["clears"] += 1
                 p.clears += 1
+                # The speedrun's numbers: the fastest clear from the level's start, in seconds
+                # (4 frames a decision, 60 frames a second), and where the flag (or axe) is.
+                secs = round(e["steps"] * FRAME_SKIP / 60, 2)
+                if st.get("best_time") is None or secs < st["best_time"]:
+                    st["best_time"] = secs
+                st["flag_x"] = max(st.get("flag_x", 0), e["end_x"])
             if e["reason"] == "warp":
-                st["warps"] += 1
+                st["warps"] += 1  # warp pipes taken: no reward, and the attempt ends
             if e["reason"] == "exit":
                 st["exits"] += 1
-            if e["reason"] == "other_warp":
-                st["other_warps"] = st.get("other_warps", 0) + 1
             if e.get("replay"):
                 p.recordings += 1
             if e["reason"] in ("death", "stuck"):
@@ -462,9 +457,8 @@ class Trainer:
         p.death_x = {lv: list(d) for lv, d in self._deaths.items()}
         p.practice = {lv: plan.snapshot() for lv, plan in self.plans.items() if plan.has_spots()}
         p.recent_ends = {lv: dict(Counter(d)) for lv, d in self._ends.items()}
-        p.settings = {**self.coach_settings(), "coach_spots": {lv: pl.coach_spots for lv, pl in self.plans.items() if pl.coach_spots},
-                      "drill_step": dict(self.drill.step)}
-        p.drill = self.drill.snapshot()
+        p.settings = {**self.coach_settings(), "coach_spots": {lv: pl.coach_spots for lv, pl in self.plans.items() if pl.coach_spots}}
+        p.sum_of_best = round(sum(st["best_time"] for st in p.levels.values() if st.get("best_time")), 2)
         self._frontier_view()
 
     def _generation(self, envs, obs):
@@ -585,8 +579,6 @@ class Trainer:
             self._copy_weight = self.cfg.copy_start
             p.status, p.message = "training", ""
         envs.set_attr("lesson_starts", lessons_mod.starts_by_level())
-        self.drill.reload()  # new lessons may end in the route's warp: new drill save points
-        envs.set_attr("drill", self.drill.for_workers(self.route.unlocked))
         self._measure_copying()
         if self.on_weights:
             self.on_weights(self.cpu_weights())
@@ -662,13 +654,10 @@ def main() -> None:
                 flush=True,
             )
             levels = "  ".join(
-                f"{lv}:{st['clear_rate']}%" + (f" ({st['warps']} warps)" if st["warps"] else "")
+                f"{lv}:{st['clear_rate']}%" + (f" {st['best_time']}s" if st.get("best_time") else "")
                 for lv, st in s.levels.items() if lv in s.unlocked
             )
             print(f"           frontier {s.frontier}   clear rates {levels}", flush=True)
-            for lv, dr in (s.drill or {}).items():
-                print(f"           warp drill {lv}: step {dr['step']}/{dr['steps']} ({dr['before']} s before the warp), "
-                      f"warps {dr['rate']}% of the last tries, {dr['tries']} tries", flush=True)
             for lv, pr in (s.practice or {}).items():
                 spots = "  ".join(f"x{sp['x']}:{sp['pass_rate']}%" for sp in pr["spots"])
                 print(f"           practice {lv} {pr['attempts']:5d} tries   {spots}", flush=True)
