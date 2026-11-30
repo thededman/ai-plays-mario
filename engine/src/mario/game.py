@@ -75,6 +75,8 @@ class Game:
         self._thread: threading.Thread | None = None
         self._was_dying = False
         self._attempt_best = 0
+        self._map_best: dict[int, int] = {}
+        self._area = None
         self._since_best = 0
         self._respawn_wait = 0  # frames left for a lost life to play out (Mario not back yet)
         self._live = True  # Mario is in play: a level is running and he isn't dying
@@ -174,6 +176,14 @@ class Game:
         self._reset_requested = True
         return {k: v for k, v in rec.items() if k != "frames"}
 
+    def set_lives(self, on: bool) -> None:
+        """LIVES: the game's own 3 lives, or lives that never run out. A WATCH run starts over."""
+        if bool(on) == self.runbook.lives_on:
+            return
+        self.runbook.set_lives(on)
+        if self.mode == "watch":
+            self._reset_requested = True
+
     def teach_at(self, level: str, x: int | None = None, state: bytes | None = None) -> None:
         """TRAIN ME HERE: Teach mode just before the spot the AI asked for help with: the exact
         place when the check-in carries one (after the tries), else the newest WATCH save point
@@ -253,6 +263,7 @@ class Game:
             },
             "last_recording": self.last_recording,
             "run": self.run.view(self.runbook.best) if self.run else None,
+            "lives_on": self.runbook.lives_on,
             "tries": self.tries.view() if self.tries and self.mode == "tries" else None,
         }
 
@@ -461,6 +472,12 @@ class Game:
                         continue
                     run = self.run
                     if run and run.phase == "playing":
+                        if not run.lives_on:
+                            # Lives never run out (#77): keep the game's count topped up, so it
+                            # never reaches game over. A death still costs the try.
+                            lives = int(env.get_ram()[ram_map.LIVES])
+                            if lives < 2 or lives >= 0x80:
+                                env.data.memory.assign(ram_map.LIVES, "|u1", 2)
                         end = self._run_frame(run, outcome, terminated or truncated, self._live)
                         if outcome == "stuck" and not end:
                             # Stuck for 10 s costs a life, as the clock running out would: one
@@ -501,6 +518,8 @@ class Game:
         self.stats.episodes += 1
         self._was_dying = False
         self._attempt_best = 0
+        self._map_best: dict[int, int] = {}  # each map's furthest x (bonus rooms start x again)
+        self._area = None
         self._since_best = 0
         self._respawn_wait = 0
         self._start_level = None
@@ -518,8 +537,8 @@ class Game:
         in play (his x is the level's, not the last one's while the next loads)."""
         st = self.state
         run.tick(st.x if live else None, st.lives)
-        if outcome == "death":
-            run.died()
+        if outcome == "death" and run.died():
+            return "stuck"  # endless lives: the level's last try (STUCK AT 1-3)
         if over:
             return "game_over"  # the last life is gone
         if not run.next_level(st.level):
@@ -724,10 +743,18 @@ class Game:
             # On into the next level (a flagpole, or a warp pipe now and then): the screen carries on there,
             # with the AI or with David, and a death from now on restarts this level.
             self._start_level, self._attempt_best, self._since_best = level, 0, 0
+            self._map_best, self._area = {}, None
             self._was_dying = False
             self._level_done = False
             if not (romcheck.game_dir(self.cartridge.cartridge) / f"{romcheck.state_name(level)}.state").exists():
                 self._capture_pending = level
+        if self._live and st.area_ptr != self._area:
+            # Into a bonus room, or back out (#77): new ground counts on each map from its own
+            # furthest x, as in training, so a coin room isn't 10 s of being stuck.
+            if self._area is not None:
+                self._map_best[self._area] = self._attempt_best
+            self._area = st.area_ptr
+            self._attempt_best, self._since_best = self._map_best.get(st.area_ptr, 0), 0
         if not self._live:
             pass  # a level changing, a death, "WORLD 1-2": Mario's x isn't the level's yet
         elif self._respawn_wait:

@@ -654,6 +654,18 @@ function ControlDeck({
       >
         {soundLabel}
       </button>
+      <button
+        className={`arcade grey ${status?.lives_on ? 'pressed' : ''}`}
+        onClick={() => send({ type: 'lives', on: !status?.lives_on })}
+        aria-pressed={!!status?.lives_on}
+        title={
+          status?.lives_on
+            ? "LIVES: the game's own 3 lives, then game over. Press for lives that never run out."
+            : 'LIVES: they never run out while it learns (10 tries a level). Press for the real 3 lives. A WATCH run starts over.'
+        }
+      >
+        {status?.lives_on ? 'LIVES: 3' : 'LIVES: ∞'}
+      </button>
       <button className="arcade grey" onClick={() => send({ type: 'reset' })}>
         RESET
       </button>

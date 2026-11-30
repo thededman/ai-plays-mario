@@ -77,3 +77,39 @@ def test_cards_wait_their_time(monkeypatch):
 
 def test_clock():
     assert clock(83.4) == "1:23.40" and clock(5) == "0:05.00"
+
+
+def test_endless_lives_end_a_run_stuck_after_ten_on_one_level():
+    r = ScreenRun(number=1)  # lives never run out (the default)
+    r.go()
+    assert r.mode == "endless"
+    for _ in range(screenrun.STUCK_DEATHS - 1):
+        assert not r.died()
+    assert r.view(None)["tries_left"] == 1
+    assert r.died()  # the 10th on 1-1: STUCK AT 1-1
+    r.finish("stuck", None)
+    assert r.view(None)["end_text"] == "STUCK AT 1-1" and r.summary()["mode"] == "endless"
+    three = ScreenRun(number=2, lives_on=True)
+    assert not any(three.died() for _ in range(20))  # with 3 lives the game decides (game over)
+
+
+def test_fewer_lives_lost_ranks_higher():
+    base = {"cleared": 2, "x": 700, "seconds": 90.0, "end": "stuck", "deaths": 14}
+    assert better({**base, "deaths": 9, "x": 300}, base)
+    assert not better({**base, "deaths": 15, "x": 900}, base)
+
+
+def test_each_lives_setting_keeps_its_own_best(tmp_path):
+    path = tmp_path / "screen_runs.json"
+    path.write_text('{"count": 4, "best": {"number": 2, "cleared": 2, "level": "1-3", "x": 902, "seconds": 118.0, "deaths": 3, "end": "game_over", "splits": []}}')
+    book = RunBook(path)  # a file from before #77: its best was a 3-lives run
+    assert book.lives_on is False and book.best is None and book.bests["lives"]["number"] == 2
+    r = book.new_run()
+    assert r.number == 5 and not r.lives_on
+    r.go()
+    s = r.finish("stuck", book.best)
+    book.finished(s, r.new_best)
+    book.set_lives(True)
+    again = RunBook(path)
+    assert again.lives_on and again.best["number"] == 2 and again.bests["endless"]["number"] == 5
+    assert again.new_run().lives_on

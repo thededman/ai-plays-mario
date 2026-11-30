@@ -334,6 +334,8 @@ def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | No
         req = coach.dismiss(msg.get("id"))
         if req and msg.get("action") == "train" and game.cartridge.ok:
             game.teach_at(req["level"], req.get("x"), req.get("state"))  # near the spot it asked about
+    elif kind == "lives":
+        game.set_lives(bool(msg.get("on")))  # the game's own 3 lives, or lives that never run out (#77)
     elif kind == "train":
         if msg.get("action") == "start":
             if game.cartridge.ok:
