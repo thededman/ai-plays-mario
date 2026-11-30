@@ -6,6 +6,14 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.24.1] — 2026-11-29
+
+### Added
+- **A Reddit post for r/LocalLLaMA and r/ollama** (#79): `docs/reddit/local-llm-coach.md`.
+  - Its angle is the local Qwen 3.6 coach: what it sees, its bounded JSON actions, how it checks
+    in, the 4–7 s reviews, and the 23 GB model next to training on one Mac.
+  - It tells the 1-3 story honestly, including the fix that backfired.
+  - It has a title for each subreddit, and only real numbers from the run.
 ## [0.24.0] — 2026-11-29
 
 ### Changed
