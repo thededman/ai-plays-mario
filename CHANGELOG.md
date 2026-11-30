@@ -6,6 +6,41 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.27.0] — 2026-11-30
+
+### Changed
+- **It keeps what it has learned** (#90). David, after the first night: "This barely made past
+  the level, very disappointed in the learning curve."
+  - **What the night showed:**
+    - 1-1 to 1-4 held at 83–91% all night.
+    - 2-1 rose from 1% to 49%, then a lucky stretch unlocked 2-2, and 2-1 slid back to 12%.
+    - 2-2 (under water) got 1 clear in about 22,000 tries.
+    - The levels that held all have David's lessons; 2-1 had almost none.
+  - **Its own fastest clears become lessons:**
+    - The 3 fastest of each level it trains, remade about every 15 minutes and when a level
+      unlocks.
+    - They pull at half the weight of David's, so a level it learned on its own isn't lost
+      while it works on the next.
+    - The controller panel shows them: LESSONS … + 15 OF ITS OWN. They aren't in David's list,
+      and COPIES YOU still counts only his.
+  - **Levels it clears least get the most practice:** the tries not on the level being learned
+    are split by need, not evenly. 2-1 at 12% gets about four times 1-1's share. Copying
+    lessons follows the same split.
+  - **The next level unlocks at 65% of the last 200 runs** (it was 60% of 100), so a lucky
+    stretch can't move training on too early.
+  - **The coach's requests match its notes:** a request without a level or place takes them
+    from the problem the coach just described. (A note about 2-1 x 1536 had become a request
+    for 2-2 x 1232.)
+- **OVERNIGHT is quiet, and the morning report says where it needs help** (#90):
+  - **No check-ins in the night** (119 went unanswered on Nov 29). The coach still asks; the
+    asks are kept.
+  - **"Where it wants your help"** in the report and the OVERNIGHT panel: the 3 places it asked
+    about most, with how many tries got there and how many got past.
+  - **When the night ends, the top place becomes one check-in** (HEY, I NEED HELP), ready for
+    TRAIN.
+  - **A clear rate from fewer than 20 runs shows as "-"**, not 0%: just after a restart there
+    are too few.
+
 ## [0.26.0] — 2026-11-29
 
 ### Added

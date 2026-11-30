@@ -476,6 +476,11 @@ function PadPanel({
         <span className="lbl">LESSONS</span>
         <span>
           {ls.count ?? 0} · {ls.minutes ?? 0} MIN
+          {(ls.own ?? 0) > 0 && (
+            <span title="Its own fastest clears of each level, kept as lessons so it doesn't forget a level it learned on its own">
+              {' '}+ {ls.own} OF ITS OWN
+            </span>
+          )}
           {ls.copies != null && ` · COPIES YOU ${Math.round(ls.copies)}%`}
           {teach?.building === 'building' && ' · STUDYING…'}
         </span>

@@ -56,6 +56,19 @@ export function OvernightPanel({ report, send }: { report: OvernightReport | nul
           </tbody>
         </table>
       )}
+      {r.help && r.help.length > 0 && (
+        <div className="night-help">
+          <span className="lbl">WANTS YOUR HELP</span>
+          <ol>
+            {r.help.map((h) => (
+              <li key={`${h.level}-${h.x}`}>
+                {h.level} X {h.x.toLocaleString()} · ASKED {h.asks}× · {h.passed.toLocaleString()} OF{' '}
+                {h.reached.toLocaleString()} GOT PAST
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       <p className="night-foot">
         {r.restarts > 0 ? `TRAINING RESTARTED ${r.restarts}× BY THE WATCHDOG · ` : ''}
         REPORT FILE: runs/overnight-report.md

@@ -37,7 +37,7 @@ export type Training = {
   history: [number, number, number, number][] // the frontier's: generation, avg distance, best this gen, clear %
   death_x: Record<string, number[]>
   practice: Record<string, Practice>
-  lessons: { count?: number; examples?: number; minutes?: number; copies?: number | null; weight?: number }
+  lessons: { count?: number; examples?: number; minutes?: number; copies?: number | null; weight?: number; own?: number }
   sum_of_best?: number // the speedrun: each level's fastest clear, added up (seconds)
   whole_runs?: number // non-stop (#88): whole runs from 1-1 so far
   best_whole_run?: WholeRun | null
@@ -120,7 +120,11 @@ export type OvernightReport = {
   restarts: number
   awake: boolean
   file: string
+  help?: HelpSpot[] // where it asked for help tonight (#90)
 }
+
+/** A place the coach asked David for help overnight, with how many tries got there and past it (#90). */
+export type HelpSpot = { level: string; x: number; asks: number; reached: number; passed: number }
 
 export type CheckIn = { id: number; at: number; level: string; x: number; reason: string; picture: boolean }
 

@@ -21,6 +21,13 @@ OVER mode (not TEACH) can still teach: David's 1-2 warp to world 4 on Nov 28 was
 The trainer loads the examples, first learns to copy them (behaviour cloning), then keeps a
 copying term in every update so it doesn't drift from them, and starts some attempts where
 lessons began.
+
+Its own lessons (#90): the network's fastest clears of each level it trains become lessons too,
+kept apart in runs/lessons/self/ with their own examples. They pull at half the weight of
+David's, so a level it learns on its own (2-1 overnight, with no lesson of David's) isn't lost
+when training moves on to the next one. The trainer refreshes them as it goes:
+
+    uv run python -m mario.lessons own 1-1 1-2 1-3 1-4 2-1
 """
 
 from __future__ import annotations
@@ -48,6 +55,9 @@ MAX_IDLE_SHARE = 0.7  # a lesson that is more standing still than this teaches n
 TRIM_BEFORE_DEATH = 120  # frames (2 s) cut from the end of a lesson that ends in a death
 MIN_FRAMES = 180  # a lesson shorter than 3 s is not kept
 MAX_FRAMES = 60 * 120  # a lesson ends after 2 minutes; the next one starts straight away
+OWN_DIR = "self"  # under the lessons folder: the network's own lessons (#90)
+OWN_PER_LEVEL = 3  # its fastest clears kept as lessons, per level
+OWN_WEIGHT = 0.5  # how hard one of its own examples pulls, against one of David's oldest (1)
 
 
 # --- buttons -> the network's moves --------------------------------------------------
@@ -98,9 +108,11 @@ def save(
     start_x: int,
     end: str,
     lessons_dir: Path | None = None,
+    extra: dict | None = None,
 ) -> str | None:
     """Keep a lesson. `end` is how it ended: handback, death, level, long. Returns its id, or
-    None when it was too short to keep (after trimming a death)."""
+    None when it was too short to keep (after trimming a death). `extra`: more fields to keep
+    with it (an own lesson's source recording)."""
     frames = recorder.frames
     count = recorder.count
     if end == "death":
@@ -121,6 +133,7 @@ def save(
         "end": end,
         "frame_count": count,
         "seconds": round(count / 60, 1),
+        **(extra or {}),
         "frames": frames,
     }
     (d / f"{lid}.json").write_text(json.dumps(rec, separators=(",", ":")))
@@ -251,7 +264,8 @@ def examples(rec: dict, state: bytes, starts: list | None = None):
         env.close()
 
 
-def from_recording(rid: str, from_x: int, lessons_dir: Path | None = None) -> str:
+def from_recording(rid: str, from_x: int, lessons_dir: Path | None = None, extra: dict | None = None,
+                   replays_dir: Path | None = None) -> str:
     """Make a lesson from a recording, starting the first time Mario stands (alive, on the
     ground, in the recording's first level) at or past `from_x`. Needs an emulator: run it as
     its own process (the CLI). Returns the lesson's id."""
@@ -261,7 +275,7 @@ def from_recording(rid: str, from_x: int, lessons_dir: Path | None = None) -> st
     from .preprocess import button_array
     from .ram import OPER_TASK, read_state
 
-    rec = replay.load(rid)
+    rec = replay.load(rid, replays_dir)
     romcheck.check()
     env = retro.make(rec["cartridge"], state=rec["state"], inttype=romcheck.inttype(),
                      use_restricted_actions=retro.Actions.ALL, render_mode="rgb_array")
@@ -277,7 +291,7 @@ def from_recording(rid: str, from_x: int, lessons_dir: Path | None = None) -> st
                 for h2 in held[i:]:
                     rest.add(h2)
                 lid = save(cartridge=rec["cartridge"], state=env.em.get_state(), recorder=rest,
-                           level=st.level, start_x=st.x, end="recording", lessons_dir=lessons_dir)
+                           level=st.level, start_x=st.x, end="recording", lessons_dir=lessons_dir, extra=extra)
                 if lid is None:
                     raise ValueError(f"from x {st.x} only {rest.count} frames are left: too short for a lesson")
                 return lid
@@ -285,6 +299,58 @@ def from_recording(rid: str, from_x: int, lessons_dir: Path | None = None) -> st
         raise ValueError(f"Mario never stood at or past x {from_x} in {first_level} in this recording")
     finally:
         env.close()
+
+
+# --- its own lessons (#90) -------------------------------------------------------------
+
+
+def own_dir(lessons_dir: Path | None = None) -> Path:
+    return (lessons_dir or LESSONS_DIR) / OWN_DIR
+
+
+def pick_own(levels: list[str], replays_dir: Path | None = None, per_level: int = OWN_PER_LEVEL) -> dict[str, list[str]]:
+    """The network's fastest clears of each level, from training tries that started at the
+    level's own start (the recordings training keeps): {level: [recording id, ...]}."""
+    from . import romcheck
+    from .reward import cleared
+
+    out: dict[str, list[str]] = {}
+    for lv in levels:
+        recs = [
+            r for r in replay.listing(replays_dir)
+            if r.get("source") == "training" and r.get("player") == "network" and r.get("level") == lv
+            and r.get("state") == romcheck.state_name(lv) and cleared(r.get("reason", ""))
+        ]
+        out[lv] = [r["id"] for r in sorted(recs, key=lambda r: (r["frame_count"], r["at"]))[:per_level]]
+    return out
+
+
+def refresh_own(levels: list[str], lessons_dir: Path | None = None, replays_dir: Path | None = None,
+                make=None, builder=None) -> dict:
+    """Keep the network's own lessons in step with its fastest clears: make a lesson from each
+    new one, drop those no longer among the fastest (or on a level not trained any more), and
+    remake its examples when anything changed. Needs an emulator: run it as its own process.
+    (`make` and `builder` stand in for the emulator in tests.)"""
+    d = own_dir(lessons_dir)
+    make = make or (lambda rid: from_recording(rid, 0, d, extra={"source": "own", "recording": rid},
+                                               replays_dir=replays_dir))
+    builder = builder or build
+    want = {rid for rids in pick_own(levels, replays_dir).values() for rid in rids}
+    have = {r.get("recording"): r["id"] for r in listing(d)}
+    added, removed, failed = [], [], []
+    for rec_id, lid in have.items():
+        if rec_id not in want:
+            discard(lid, d)
+            removed.append(lid)
+    for rid in sorted(want - set(have)):
+        try:
+            added.append(make(rid))
+        except (OSError, ValueError, KeyError) as e:
+            failed.append(f"{rid}: {e}")
+    out = {"own_lessons": len(listing(d)), "added": len(added), "removed": len(removed), "failed": failed}
+    if added or removed or not (d / DATASET).exists() or not fits(d / DATASET):
+        out["build"] = builder(d)
+    return out
 
 
 def trim_idle(moves: list[int]) -> int:
@@ -360,15 +426,44 @@ def fits(path: Path) -> bool:
 
 class LessonSet:
     """The trainer's side: the examples, a tenth of them held back to measure how closely the
-    network copies David."""
+    network copies David. With `own`, the network's own lessons' examples too (#90), marked so
+    they pull at OWN_WEIGHT and don't count in how closely it copies David."""
 
-    def __init__(self, path: Path):
-        data = np.load(path)
-        self.frames, self.held, self.moves = data["frames"], data["held"], data["moves"]
-        self.lesson = data["lesson"]
-        self.lessons = int(self.lesson.max()) + 1 if len(self.lesson) else 0
-        self.lesson_level = data["lesson_level"] if "lesson_level" in data else None
-        self.lesson_at = data["lesson_at"] if "lesson_at" in data else None
+    def __init__(self, path: Path | None, own: Path | None = None):
+        parts = []
+        for src, is_own in ((path, False), (own, True)):
+            if src is None or not Path(src).exists():
+                continue
+            if is_own and not fits(Path(src)):
+                continue  # made for other moves: the next refresh remakes them (David's: see Trainer._study)
+            with np.load(src) as z:
+                d = {k: z[k] for k in z.files}
+            n_lessons = len(d["lesson_level"]) if "lesson_level" in d else (int(d["lesson"].max()) + 1 if len(d["lesson"]) else 0)
+            d["_own"] = np.full(n_lessons, is_own)
+            parts.append(d)
+        frames, held, moves, lesson, levels, ats, own_l = [], [], [], [], [], [], []
+        offset = 0
+        for d in parts:
+            frames.append(d["frames"])
+            held.append(d["held"])
+            moves.append(d["moves"])
+            lesson.append(d["lesson"] + offset)
+            n = len(d["_own"])
+            levels.append(d["lesson_level"] if "lesson_level" in d else np.full(n, ""))
+            ats.append(d["lesson_at"] if "lesson_at" in d else np.zeros(n))
+            own_l.append(d["_own"])
+            offset += n
+        cat = lambda xs, empty: np.concatenate(xs) if xs else empty  # noqa: E731
+        self.frames = cat(frames, np.zeros((0, 4, 84, 84), np.uint8))
+        self.held = cat(held, np.zeros((0, len(ACTIONS) + 1), np.float32))
+        self.moves = cat(moves, np.zeros(0, np.int64))
+        self.lesson = cat(lesson, np.zeros(0, np.int64))
+        self.lesson_level = cat(levels, np.zeros(0, str))
+        self.lesson_at = cat(ats, np.zeros(0))
+        self.lesson_own = cat(own_l, np.zeros(0, bool))
+        self.lessons = offset
+        self.own_lessons = int(self.lesson_own.sum())
+        self.own = self.lesson_own[self.lesson] if len(self.lesson) else np.zeros(0, bool)  # per example
         rng = np.random.default_rng(0)
         idx = rng.permutation(len(self.moves))
         cut = max(1, len(idx) // 10) if len(idx) >= 20 else 0
@@ -378,24 +473,40 @@ class LessonSet:
     def __len__(self) -> int:
         return len(self.train_idx)
 
-    def focus(self, frontier: str | None, unlocked: list[str], share: float = 0.6) -> None:
-        """Copy mostly from the level being learned (`share` of each batch), newer lessons there
-        twice as often as the oldest; the rest from the other unlocked levels; none from levels
-        not being trained (#76). Without levels in the data: every example alike."""
-        if self.lesson_level is None or not len(self.train_idx):
+    def focus(self, frontier: str | None, unlocked: list[str], share: float = 0.6,
+              needs: dict[str, float] | None = None) -> None:
+        """Copy mostly from the level being learned (`share` of each batch), newer lessons of
+        David's there up to twice as often as his oldest; the rest from the other unlocked levels,
+        split by `needs` (each level's need for practice, #90; else alike); none from levels not
+        being trained (#76). Within a level, one of its own examples pulls OWN_WEIGHT against one
+        of David's (#90)."""
+        if not len(self.train_idx) or not len(self.lesson_level):
             self._p = None
             return
-        lv = self.lesson_level[self.lesson[self.train_idx]]
-        at = self.lesson_at[self.lesson[self.train_idx]] if self.lesson_at is not None else np.zeros(len(lv))
-        on = lv == frontier
-        other = np.isin(lv, [u for u in unlocked if u != frontier])
+        les = self.lesson[self.train_idx]
+        lv, at, own = self.lesson_level[les], self.lesson_at[les], self.lesson_own[les]
+        others = [u for u in unlocked if u != frontier and (lv == u).any()]
+        level_share: dict[str, float] = {}
+        if frontier in unlocked and (lv == frontier).any():
+            level_share[frontier] = share if others else 1.0
+        rest = 1.0 - sum(level_share.values())
+        if others:
+            raw = {u: max(0.0, (needs or {}).get(u, 1.0)) for u in others}
+            total = sum(raw.values()) or float(len(raw))
+            for u in others:
+                level_share[u] = rest * (raw[u] / total if sum(raw.values()) else 1 / len(raw))
         w = np.zeros(len(lv))
-        if on.any():
-            span = at[on].max() - at[on].min()
-            newer = 1.0 + ((at[on] - at[on].min()) / span if span > 0 else 1.0)  # 1 (oldest) to 2 (newest)
-            w[on] = (share if other.any() else 1.0) * newer / newer.sum()
-        if other.any():
-            w[other] = (1 - share if on.any() else 1.0) / other.sum()
+        for u, part in level_share.items():
+            on = lv == u
+            david = on & ~own
+            raw = np.where(own, OWN_WEIGHT, 1.0)
+            if u == frontier and david.any():
+                lo, hi = at[david].min(), at[david].max()
+                newer = 1.0 + ((at - lo) / (hi - lo) if hi > lo else 1.0)  # 1 (oldest) to 2 (newest)
+                raw = np.where(david, newer, raw)
+            raw = np.where(on, raw, 0.0)
+            if raw.sum() > 0:
+                w += part * raw / raw.sum()
         self._p = w / w.sum() if w.sum() > 0 else None
 
     def batch(self, rng: np.random.Generator, n: int):
@@ -409,12 +520,16 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("build")
     sub.add_parser("list")
+    own = sub.add_parser("own", help="refresh the network's own lessons from its fastest clears (#90)")
+    own.add_argument("levels", nargs="+")
     fr = sub.add_parser("from-recording", help="make a lesson from a Hall of Fame recording")
     fr.add_argument("id")
     fr.add_argument("--from-x", type=int, default=0, help="start the lesson where Mario first stands at or past this x")
     args = ap.parse_args()
     if args.cmd == "build":
         print(json.dumps(build()))
+    elif args.cmd == "own":
+        print(json.dumps(refresh_own(args.levels)))
     elif args.cmd == "from-recording":
         lid = from_recording(args.id, args.from_x)
         meta = next(r for r in listing() if r["id"] == lid)
