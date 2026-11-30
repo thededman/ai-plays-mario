@@ -28,6 +28,7 @@ TIME_DIGITS = (0x07F8, 0x07F9, 0x07FA)
 SCORE_DIGITS = (0x07DD, 0x07DE, 0x07DF, 0x07E0, 0x07E1, 0x07E2)
 
 STATE_DYING = (0x06, 0x0B)
+STATE_PIPE = (0x01, 0x02, 0x03)  # climbing a vine, into a sideways pipe, down a pipe
 FLOAT_FLAGPOLE = 0x03
 
 
@@ -55,6 +56,12 @@ class MarioState:
     on_ground: bool = False
     victory: bool = False  # the game is won (Bowser beaten in 8-4)
     area_ptr: int = 0
+    pstate: int = 0x08  # the player's state byte (PLAYER_STATE): 0x08 normal play, see STATE_*
+
+    @property
+    def piping(self) -> bool:
+        """Going down a pipe, into a sideways one, or up a vine (#78)."""
+        return self.pstate in STATE_PIPE
 
     @property
     def level(self) -> str:
@@ -83,4 +90,5 @@ def read_state(ram) -> MarioState:
         on_ground=int(ram[PLAYER_FLOAT]) == 0,
         victory=int(ram[OPER_MODE]) == 2,
         area_ptr=int(ram[AREA_POINTER]),
+        pstate=int(ram[PLAYER_STATE]),
     )

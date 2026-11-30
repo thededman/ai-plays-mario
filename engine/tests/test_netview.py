@@ -38,7 +38,7 @@ def test_a_look_inside_has_every_layer():
     assert len(v["nodes"]["ids"]) == netview.SHOW_NODES
     links = v["links"]
     assert np.shape(links["c1_c2"]) == (8, 8) and np.shape(links["c2_c3"]) == (8, 8)
-    assert np.shape(links["c3_nodes"]) == (16, 8) and np.shape(links["nodes_moves"]) == (16, 12)
+    assert np.shape(links["c3_nodes"]) == (16, 8) and np.shape(links["nodes_moves"]) == (16, 13)
 
 
 def test_nodes_shown_are_the_ones_that_pushed_hardest():

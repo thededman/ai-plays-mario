@@ -21,6 +21,7 @@ import numpy as np
 from PIL import Image
 
 from . import lessons, replay, romcheck, screenrun, tries as tries_mod
+from .preprocess import ACTION_NAMES
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
 from . import ram as ram_map
 from .ram import MarioState, read_state
@@ -262,6 +263,7 @@ class Game:
                 "last": self.last_lesson,
             },
             "last_recording": self.last_recording,
+            "moves": list(ACTION_NAMES),  # every move the network can choose (#78)
             "run": self.run.view(self.runbook.best) if self.run else None,
             "lives_on": self.runbook.lives_on,
             "tries": self.tries.view() if self.tries and self.mode == "tries" else None,

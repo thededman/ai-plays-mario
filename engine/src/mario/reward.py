@@ -47,6 +47,8 @@ class RewardWeights:
     hurt: float = 10.0  # hit and shrunk
     score: float = 0.01  # per game point (a brick 50, a coin 200, an enemy 100+), clipped per step
     score_clip: float = 1000.0
+    pipe: float = 10.0  # into a bonus room by a pipe (or a vine), once an attempt (#78)
+    skip_clip: float = 3000.0  # coming out of a pipe ahead: the ground skipped pays, up to this
     flag: float = 50.0
     time_bonus: float = 0.2  # per tick left on the game's clock at the flag (300 left: +60)
     scale: float = 10.0  # everything is divided by this, keeping rewards near 1
@@ -61,10 +63,12 @@ class StepOutcome:
 
 
 def score_step(
-    prev: MarioState, cur: MarioState, w: RewardWeights, start_level: str, furthest: int | None = None
+    prev: MarioState, cur: MarioState, w: RewardWeights, start_level: str, furthest: int | None = None,
+    new_map: bool = False,
 ) -> StepOutcome:
     """`furthest` is how far right this attempt has been on the map Mario is on now (None: count
-    every step right, the old way)."""
+    every step right, the old way). `new_map`: Mario just started down a pipe (or into a sideways
+    one, or up a vine) by his own choice: the pipe bonus."""
     level_changed = cur.level != start_level
     if furthest is None:
         gain = float(cur.x - prev.x)
@@ -72,8 +76,16 @@ def score_step(
         gain = float(max(0, cur.x - furthest))  # only new ground pays; going back costs nothing
     if level_changed:
         gain = 0.0  # x starts again in the next level
-    ground = w.progress * max(-w.progress_clip, min(w.progress_clip, gain))
+    clip = w.progress_clip
+    if cur.area_ptr != prev.area_ptr and not level_changed:
+        # Out of a pipe onto a map it had been on, further ahead (a bonus room's exit): the
+        # ground skipped pays as if run, so a pipe shortcut is worth taking (#78). (Into a map
+        # it hasn't been on, x starts there: nothing to pay.)
+        clip = w.skip_clip
+    ground = w.progress * max(-clip, min(clip, gain))
     r = ground - w.time_penalty
+    if new_map and not level_changed:
+        r += w.pipe
     if cur.powerup > prev.powerup:
         r += w.powerup
     elif cur.powerup < prev.powerup and not level_changed:

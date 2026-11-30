@@ -81,6 +81,7 @@ export type Status = {
   last_recording: string | null
   teach: { recording: boolean; seconds: number; level: string | null; saved: number; last: string | null; building: string }
   coach?: Coach
+  moves?: string[] // every move the network can choose (#78)
   run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 (#70)
   lives_on?: boolean // the game's own 3 lives; false: they never run out on screen (#77)
   tries?: LessonTries | null // after TRAIN: it tries what David showed it, 5 times (#72)

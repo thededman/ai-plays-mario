@@ -6,6 +6,35 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.25.0] — 2026-11-29
+
+### Added
+- **All the controls, and pipes** (#78). David: "The AI needs to know all of the controls too,
+  about pipes and going down them."
+  - **A 13th move, B on its own: a fireball** (with the fire flower). It already had DOWN (into
+    pipes) and UP (vines).
+  - **The network grows from 12 moves to 13 and keeps everything it learned.** The fireball
+    starts as a rarer copy of standing still. An older 7-move network grows straight to 13.
+  - **Your lesson examples are remade for the new moves on the next start.** B held on its own
+    in a lesson now counts as the fireball.
+  - **Pipes pay off:**
+    - Going down a pipe, into a sideways pipe, or up a vine earns a small bonus, once per try,
+      once Mario has got 200 px into the level himself. The game's own "Mario is in a pipe"
+      signal decides; a map change doesn't, since 2-1 changes map by itself.
+    - Coming out of its exit pipe further along pays for the ground skipped, as if Mario had run
+      it. Before, a shortcut was worth 15 px.
+    - Warp zone pipes still end the try with nothing.
+  - **The coach knows the controls:** how pipes are entered (Down on top, walking into sideways
+    ones), hidden rooms and their exit pipes, vines (Up), fireballs (B), and every move the
+    network can press.
+  - **The controller panel shows MOVES IT KNOWS:** all 13.
+  - **Tested on a copy of David's run for 20 minutes** (with the #76 training under it):
+    - The network grew to 13 moves, scoring the old 12 exactly as before, and the lesson
+      examples were remade.
+    - 1-1 held at 90% and 1-2 at 89%; 1-3 cleared 61% and 1-4 41%, and 2-1 unlocked.
+    - In 12 more minutes it went down 2-1's pipes and vines 17 times. It hasn't yet chosen
+      1-1's bonus pipe.
+
 ## [0.24.1] — 2026-11-29
 
 ### Added

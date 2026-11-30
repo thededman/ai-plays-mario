@@ -23,6 +23,7 @@ from collections import deque
 from .reward import RewardWeights, cleared, score_step
 
 LESSON_SHARE = 0.2  # share of attempts on a level started along one of David's lessons
+PIPE_AFTER = 200  # px into the level before going down a pipe counts as a choice (#78)
 CLAWBACK_STEPS = 15  # a death gives back the new ground of the last second (15 decisions)
 LESSON_LEAD = (32, 400)  # lesson starts this far before the hard spot are the ones to practise
 STUCK_STEPS = 150  # decisions (10 s of game time) without beating the attempt's best x
@@ -72,6 +73,7 @@ class MarioEnv(gym.Env):
         self.state = None
         self.start_level = None
         self._recent_ground: deque[float] = deque(maxlen=CLAWBACK_STEPS)
+        self._piped = False  # the pipe bonus is paid once an attempt
 
     def _open(self):
         status = romcheck.check()
@@ -139,7 +141,14 @@ class MarioEnv(gym.Env):
             cur = read_state(self.retro_env.get_ram())
             self._capture(cur)
             furthest = self.furthest.get(cur.area_ptr, cur.x if cur.area_ptr != self.state.area_ptr else self.state.x)
-            out = score_step(self.state, cur, self.weights, self.start_level, furthest)
+            # Down a pipe, into a sideways one, or up a vine: the pipe bonus, once a try (#78). The
+            # game says so itself (the player state); a map change alone doesn't (2-1 changes map
+            # at x 825 by itself). Only once Mario has got PIPE_AFTER into the level himself: 1-2's
+            # opening walk into its pipe isn't a choice.
+            new_map = (cur.piping and not self.state.piping and not self._piped
+                       and self.best_x - self.start_x >= PIPE_AFTER)
+            self._piped = self._piped or new_map
+            out = score_step(self.state, cur, self.weights, self.start_level, furthest, new_map)
             if cur.x > furthest:
                 new_ground = True
             self.furthest[cur.area_ptr] = max(furthest, cur.x)
@@ -199,6 +208,7 @@ class MarioEnv(gym.Env):
                 "from_lesson": self.from_lesson,
                 "time_left": self.state.time,  # the game's clock: what a flag's time bonus counts
                 "start_x": self.start_x,
+                "piped": self._piped,  # went down a pipe (or up a vine) into another map (#78)
             }
         obs = {"frames": self.stack.push(frame), "held": self.held.features()}
         return obs, reward, done, truncated, info
