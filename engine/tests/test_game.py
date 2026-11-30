@@ -225,3 +225,37 @@ def test_a_new_level_counts_its_ground_once_it_is_running():
         g.state = st(40 + i // 4, level=(1, 2))
         out.append(g._track())
     assert "stuck" not in out and g._attempt_best == 40 + (STUCK_FRAMES - 1) // 4
+
+
+def test_lives_setting_and_a_runs_last_try():
+    from mario import screenrun
+
+    g = Game()
+    g.runbook = screenrun.RunBook(__import__("pathlib").Path(__import__("tempfile").mkdtemp()) / "r.json")
+    g.state = st(500)
+    run = g.runbook.new_run()
+    run.go()
+    out = [g._run_frame(run, "death", False) for _ in range(screenrun.STUCK_DEATHS)]
+    assert out[-1] == "stuck" and out.count("stuck") == 1
+    g.set_lives(True)
+    assert g.runbook.lives_on and g._reset_requested and g.snapshot()["lives_on"] is True
+
+
+def test_a_bonus_room_is_not_being_stuck():
+    from mario.game import STUCK_FRAMES
+
+    g = _game_at_1_1()
+
+    def at(x, area):
+        return MarioState(1, 1, x, 0, 2, 0, 300, 0, 0, False, False, False, area_ptr=area)
+
+    for x in range(100, 900, 4):  # the main map
+        g.state = at(x, 0x25)
+        g._track()
+    out = []
+    for i in range(STUCK_FRAMES + 60):  # a coin room: x starts again at 40
+        g.state = at(40 + i // 6, 0xC0)
+        out.append(g._track())
+    assert "stuck" not in out
+    g.state = at(2600, 0x25)  # out of the exit pipe, far ahead: new ground
+    assert g._track() is None and g._attempt_best == 2600

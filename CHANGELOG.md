@@ -6,6 +6,24 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-11-29
+
+### Changed
+- **Lives never run out on the WATCH screen** (#77), a user's idea David passed on: "disable
+  the deaths until the AI can master the game then have button for enable lives."
+  - Mario still dies and tries the level again, as the game does, but there is no game over.
+  - After 10 lives lost on one level the run ends **STUCK AT 1-3**, and a new run starts at 1-1.
+  - **LIVES: ∞ / LIVES: 3** in the controls brings back the game's own 3 lives (and back again).
+    Switching starts a new run.
+  - Each way keeps its own best run. A run that loses fewer lives ranks higher. The 3-lives best
+    from before is kept.
+  - The run cards show **MARIO × ∞**, and the corner shows the tries left on the level.
+  - Training is unchanged: a death there still ends the attempt.
+
+### Fixed
+- On screen, a bonus room no longer counts as being stuck. Coming out of its pipe far ahead
+  counts as new ground. New ground is counted on each map from its own furthest point, as
+  training does; before, 10 s in a coin room cost Mario a life.
 ## [0.23.0] — 2026-11-29
 
 ### Changed

@@ -81,7 +81,8 @@ export type Status = {
   last_recording: string | null
   teach: { recording: boolean; seconds: number; level: string | null; saved: number; last: string | null; building: string }
   coach?: Coach
-  run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 with 3 lives (#70)
+  run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 (#70)
+  lives_on?: boolean // the game's own 3 lives; false: they never run out on screen (#77)
   tries?: LessonTries | null // after TRAIN: it tries what David showed it, 5 times (#72)
 }
 
@@ -110,7 +111,8 @@ export type RunBest = {
   x: number
   seconds: number
   deaths: number
-  end: 'game_over' | 'won' | 'warp' | null
+  end: 'game_over' | 'won' | 'warp' | 'stuck' | null
+  mode?: 'endless' | 'lives'
 }
 
 export type ScreenRun = {
@@ -124,8 +126,10 @@ export type ScreenRun = {
   lives: number
   deaths: number
   splits: { level: string; seconds: number }[] // each level finished in this run
-  end: 'game_over' | 'won' | 'warp' | null
+  end: 'game_over' | 'won' | 'warp' | 'stuck' | null
   end_text: string | null
+  lives_on?: boolean // false: lives never run out (#77)
+  tries_left?: number | null // lives never run out: tries left on this level before STUCK AT
   new_best: boolean
   best: RunBest | null
 }
@@ -225,6 +229,7 @@ export type Control =
   | { type: 'speed'; value: number }
   | { type: 'reset' }
   | { type: 'train'; action: 'start' | 'pause' }
+  | { type: 'lives'; on: boolean }
   | { type: 'help'; action: 'train' | 'later'; id: number }
   | { type: 'replay'; id: string }
 

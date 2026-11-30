@@ -7,7 +7,7 @@ import { levelLength, ROUTE, runClock } from './route'
 import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
-import { RunCard } from './Run'
+import { Inf, RunCard } from './Run'
 import { HelpBanner, TriesCard } from './Journey'
 import { useCheckInAlerts } from './alerts'
 
@@ -653,6 +653,18 @@ function ControlDeck({
         title="The game's sound (1x speed only)"
       >
         {soundLabel}
+      </button>
+      <button
+        className={`arcade grey ${status?.lives_on ? 'pressed' : ''}`}
+        onClick={() => send({ type: 'lives', on: !status?.lives_on })}
+        aria-pressed={!!status?.lives_on}
+        title={
+          status?.lives_on
+            ? "LIVES: the game's own 3 lives, then game over. Press for lives that never run out."
+            : 'LIVES: they never run out while it learns (10 tries a level). Press for the real 3 lives. A WATCH run starts over.'
+        }
+      >
+        LIVES: {status?.lives_on ? '3' : <Inf />}
       </button>
       <button className="arcade grey" onClick={() => send({ type: 'reset' })}>
         RESET

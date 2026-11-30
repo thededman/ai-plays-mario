@@ -1,5 +1,10 @@
 """A run on the screen: the AI plays the game the way a person does (David, Nov 29 2026, #70).
 
+Lives (#77, a user's idea that David passed on): until the AI masters the game, lives never run
+out on screen. Mario still dies and tries the level again, but there is no game over; after
+STUCK_DEATHS lives lost on one level the run ends (STUCK AT 1-3) and a new one starts at 1-1.
+The LIVES button brings back the game's own 3 lives. Each way keeps its own best run.
+
 Every run starts at 1-1 with the game's 3 lives and goes on level after level until game over
 (or the end of 8-4). A death costs a life and the game carries on as it does on the NES:
 "WORLD 1-2", Mario's lives, and the level again (from its middle, if he got that far). People
@@ -23,12 +28,15 @@ from .store import RUNS_DIR
 FPS = 60
 START_SECONDS = 3.0  # the start card: RUN n, 1-1, GO
 RESULT_SECONDS = 9.0  # the results card, before the next run
-RUNS_FILE = "screen_runs.json"  # how many runs there have been, and the best one
+RUNS_FILE = "screen_runs.json"  # how many runs there have been, the best ones, and LIVES
+STUCK_DEATHS = 10  # endless lives: this many lost on one level ends the run (STUCK AT)
+MODES = ("endless", "lives")  # lives never run out / the game's own 3 lives
 
 ENDS = {
     "game_over": "GAME OVER",
     "won": "THE END: 8-4 BEATEN",
     "warp": "A WARP PIPE (NOT ALLOWED)",
+    "stuck": "STUCK AT {level}",
 }
 
 
@@ -40,6 +48,7 @@ def clock(seconds: float) -> str:
 @dataclass
 class ScreenRun:
     number: int
+    lives_on: bool = False  # the game's own 3 lives (else they never run out)
     phase: str = "start"  # start (the start card), playing, over (the results card)
     phase_at: float = field(default_factory=lambda: time.monotonic())
     frames: int = 0  # frames played since GO: the run clock, at the NES's own 60 a second
@@ -51,6 +60,7 @@ class ScreenRun:
     x: int = 0  # farthest on the level it is on
     end: str | None = None
     new_best: bool = False
+    level_deaths: dict = field(default_factory=dict)  # level -> lives lost there this run
 
     # --- what happens in a run ---------------------------------------------------------
 
@@ -64,8 +74,15 @@ class ScreenRun:
             self.x = max(self.x, x)
         self.lives = 0 if lives_ram >= 0x80 else lives_ram + 1  # after the last life it wraps round
 
-    def died(self) -> None:
+    @property
+    def mode(self) -> str:
+        return "lives" if self.lives_on else "endless"
+
+    def died(self) -> bool:
+        """A life lost. True when, with endless lives, it is the level's last try (STUCK AT)."""
         self.deaths += 1
+        self.level_deaths[self.level] = self.level_deaths.get(self.level, 0) + 1
+        return not self.lives_on and self.level_deaths[self.level] >= STUCK_DEATHS
 
     def next_level(self, level: str) -> bool:
         """Mario is on a new level. False when it isn't the next one (a warp pipe): the run ends."""
@@ -106,6 +123,7 @@ class ScreenRun:
             "deaths": self.deaths,
             "end": self.end,
             "splits": list(self.splits),
+            "mode": self.mode,
             "at": time.time(),
         }
 
@@ -123,16 +141,19 @@ class ScreenRun:
             "deaths": self.deaths,
             "splits": self.splits,
             "end": self.end,
-            "end_text": ENDS.get(self.end or ""),
+            "end_text": ENDS[self.end].format(level=self.level) if self.end in ENDS else None,
+            "lives_on": self.lives_on,
+            "tries_left": None if self.lives_on else STUCK_DEATHS - self.level_deaths.get(self.level, 0),
             "new_best": self.new_best,
             "best": best,
         }
 
 
 def rank(s: dict) -> tuple:
-    """Which run went better: more levels cleared, then farther on the last one, then faster."""
+    """Which run went better: more levels cleared, then fewer lives lost, then farther on the
+    last one, then faster."""
     won = s.get("end") == "won"
-    return (s["cleared"], won, s["x"] if not won else 0, -s["seconds"])
+    return (s["cleared"], won, -s.get("deaths", 0), s["x"] if not won else 0, -s["seconds"])
 
 
 def better(s: dict, best: dict | None) -> bool:
@@ -145,28 +166,44 @@ class RunBook:
     def __init__(self, path: Path | None = None):
         self.path = path or RUNS_DIR / RUNS_FILE
         self.count = 0
-        self.best: dict | None = None
+        self.bests: dict[str, dict] = {}  # mode -> its best run
+        self.lives_on = False  # LIVES: the game's own 3 lives (False: they never run out)
         try:
             d = json.loads(self.path.read_text())
-            self.count, self.best = int(d.get("count", 0)), d.get("best")
+            self.count = int(d.get("count", 0))
+            self.bests = d.get("bests") or ({"lives": d["best"]} if d.get("best") else {})  # before #77: 3 lives
+            self.lives_on = bool(d.get("lives_on", False))
         except (OSError, ValueError):
             pass
+
+    @property
+    def mode(self) -> str:
+        return "lives" if self.lives_on else "endless"
+
+    @property
+    def best(self) -> dict | None:
+        """The best run with the lives as they are set now."""
+        return self.bests.get(self.mode)
+
+    def set_lives(self, on: bool) -> None:
+        self.lives_on = bool(on)
+        self._save()
 
     def new_run(self) -> ScreenRun:
         self.count += 1
         self._save()
-        return ScreenRun(number=self.count)
+        return ScreenRun(number=self.count, lives_on=self.lives_on)
 
     def finished(self, summary: dict, new_best: bool) -> None:
         if new_best:
-            self.best = summary
+            self.bests[summary.get("mode", "lives")] = summary
         self._save()
 
     def _save(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"count": self.count, "best": self.best}, indent=1))
+            tmp.write_text(json.dumps({"count": self.count, "bests": self.bests, "lives_on": self.lives_on}, indent=1))
             tmp.replace(self.path)
         except OSError:
             pass  # a run that can't be counted still plays

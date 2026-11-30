@@ -16,8 +16,10 @@ function StartCard({ run }: { run: ScreenRun }) {
     <div className="run-card start" role="status" aria-live="polite">
       <p className="run-no">RUN {run.number}</p>
       <p className="run-title">WORLD 1-1</p>
-      <p className="run-lives">MARIO × {run.lives}</p>
-      <p className="run-rules">EVERY LEVEL · NO WARPS · 3 LIVES</p>
+      <p className="run-lives">MARIO × {endless(run) ? <Inf /> : run.lives}</p>
+      <p className="run-rules">
+        EVERY LEVEL · NO WARPS · {endless(run) ? `LIVES NEVER RUN OUT · ${STUCK} TRIES A LEVEL` : '3 LIVES'}
+      </p>
       {run.best && <p className="run-best">TO BEAT: {bestLine(run.best)}</p>}
       <p className="run-count">{count > 0 ? count : 'GO!'}</p>
     </div>
@@ -69,12 +71,21 @@ function RunHud({ run }: { run: ScreenRun }) {
       <span>
         {run.level} · {runClock(run.level_seconds)}
       </span>
-      <span>× {run.lives}</span>
+      <span>
+        × {endless(run) ? <Inf /> : run.lives}
+        {endless(run) && ` · ${run.tries_left ?? STUCK} TRIES LEFT`}
+      </span>
     </div>
   )
 }
 
+/** ∞ in a font that has it (the pixel font doesn't). */
+export const Inf = () => <span className="inf">∞</span>
+
+const STUCK = 10 // lives lost on one level that end an endless run (engine: screenrun.STUCK_DEATHS)
+const endless = (run: ScreenRun) => run.lives_on === false
+
 function bestLine(b: RunBest) {
   const where = b.end === 'won' ? 'ALL 32 LEVELS' : `${b.level} X ${b.x}`
-  return `RUN ${b.number} · ${where} · ${runClock(b.seconds)}`
+  return `RUN ${b.number} · ${where} · ${b.deaths} LOST · ${runClock(b.seconds)}`
 }
