@@ -95,7 +95,16 @@ GAME_BOOK = """How Super Mario Bros. plays (from the instruction book):
 - A mushroom makes Mario big (Super Mario): a hit then only shrinks him instead of killing, with a moment of safety after. A fire flower gives fireballs. A star makes him invincible for a while. A green 1-up mushroom or 100 coins gives an extra life. Many blocks hide coins or power-ups, and some are invisible until hit from below.
 - Touching an enemy from the side or below kills small Mario; landing on top of most enemies beats them. Underwater, any touch hurts. Pits, lava, fire bars and the clock are deadly too.
 - Enemies: Goomba (stomp it). Koopa Troopa (stomp it and it hides in its shell; a kicked shell knocks out other enemies but can bounce back and hurt). Paratroopas (stomp to clip their wings). Buzzy Beetle (stomp it; fireballs don't hurt it). Hammer Brothers (throw hammers; stomp or fireball). Lakitu (rides a cloud, throws Spinies). Spiny and its eggs (can't be stomped). Piranha Plants (pop out of pipes; can't be stomped; they stay down while Mario stands next to the pipe). Cheep-cheeps (fish; can't be stomped in water, can be when they fly). Bullet Bill (can be stomped). Blooper (squid in water; can't be stomped). Podoboo (lava fireballs in castles). Bowser (breathes fire; cross him or use the axe behind him).
-- Springboards: jump on one and press A at the bottom of its bounce for a very high jump."""
+- Springboards: jump on one and press A at the bottom of its bounce for a very high jump.
+- Pipes: standing on top of a pipe that can be entered and pressing Down takes Mario down it; a \
+pipe lying on its side at the end of an underground stretch is entered by walking into it. Many \
+levels have a pipe down to a hidden room of coins, whose exit pipe comes back out further along \
+the level: a shortcut. (Warp zone pipes are different: they lead to other worlds and are not \
+used here.) Vines grow from some blocks when hit; pressing Up climbs them, often to a coin area \
+in the sky. With the fire flower, each press of B throws a fireball.
+- The network can press: nothing, Right, Right+A, Right+B, Right+A+B, A, Left, Left+A, Left+B, \
+Left+A+B, Down, Up, and B alone (a fireball). It gets a small bonus for going down a pipe into \
+a hidden room and is paid for the ground a pipe shortcut skips."""
 
 SYSTEM = """You coach a small neural network that is teaching itself Super Mario Bros. by trial \
 and error (reinforcement learning), the way children learned it: from the instruction book and \

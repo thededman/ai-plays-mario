@@ -66,7 +66,9 @@ def nearest_action(held: frozenset[str]) -> int:
             return ACTIONS.index(frozenset(want))
     if a:
         return ACTIONS.index(frozenset({"A"}))
-    return 0  # nothing, or only B / START / SELECT: stand still
+    if b:
+        return ACTIONS.index(frozenset({"B"}))  # B on its own: a fireball (#78)
+    return 0  # nothing, or only START / SELECT: stand still
 
 
 def group_action(frames_held: list[frozenset[str]]) -> int:
@@ -345,6 +347,15 @@ def build(lessons_dir: Path | None = None) -> dict:
     tmp.replace(d / STARTS)
     return {"lessons": len(kept), "skipped_idle": skipped, "idle_moves_trimmed": trimmed, "examples": len(ys),
             "minutes": round(sum(r["seconds"] for r in kept) / 60, 1), "start_points": len(start_x)}
+
+
+def fits(path: Path) -> bool:
+    """Were these examples made for today's moves? (The hands input is one wider per move.)"""
+    try:
+        with np.load(path) as z:
+            return z["held"].shape[1] == len(ACTIONS) + 1
+    except (OSError, KeyError, ValueError):
+        return True  # nothing to remake
 
 
 class LessonSet:

@@ -72,6 +72,7 @@ class MarioEnv(gym.Env):
         self.state = None
         self.start_level = None
         self._recent_ground: deque[float] = deque(maxlen=CLAWBACK_STEPS)
+        self._piped = False  # the pipe bonus is paid once an attempt
 
     def _open(self):
         status = romcheck.check()
@@ -139,7 +140,10 @@ class MarioEnv(gym.Env):
             cur = read_state(self.retro_env.get_ram())
             self._capture(cur)
             furthest = self.furthest.get(cur.area_ptr, cur.x if cur.area_ptr != self.state.area_ptr else self.state.x)
-            out = score_step(self.state, cur, self.weights, self.start_level, furthest)
+            # into a map this attempt hadn't been on (a bonus room): the pipe bonus, once (#78)
+            new_map = cur.area_ptr not in self.furthest and cur.area_ptr != self.state.area_ptr and not self._piped
+            self._piped = self._piped or new_map
+            out = score_step(self.state, cur, self.weights, self.start_level, furthest, new_map)
             if cur.x > furthest:
                 new_ground = True
             self.furthest[cur.area_ptr] = max(furthest, cur.x)

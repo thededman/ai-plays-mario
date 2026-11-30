@@ -460,6 +460,11 @@ function PadPanel({
         <br />
         JUMP: {keys.jump} · KEY X &nbsp; RUN: {keys.run} · KEY Z
       </p>
+      {status?.moves && (
+        <p className="moves-known" title="Every button combination the network can choose from">
+          <span className="lbl">MOVES IT KNOWS</span> {status.moves.length}: {status.moves.join(' · ')}
+        </p>
+      )}
       <div className="lessons-line">
         <span className="lbl">LESSONS</span>
         <span>

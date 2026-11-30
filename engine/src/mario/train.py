@@ -18,6 +18,8 @@ import fcntl
 import json
 import threading
 import time
+import sys
+import subprocess
 from collections import Counter, deque
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -29,10 +31,10 @@ import torch
 from . import lessons as lessons_mod
 from . import replay, romcheck
 from .practice import PracticePlan
-from .preprocess import FRAME_SKIP
+from .preprocess import ACTIONS, FRAME_SKIP
 from .reward import RewardWeights, cleared
 from .route import Curriculum
-from .agent import MODEL_VERSION, ActorCritic, pick_device
+from .agent import MODEL_VERSION, MOVES_IN, ActorCritic, pick_device
 from .env import make_env
 from .store import RUNS_DIR, Store
 
@@ -149,14 +151,14 @@ class Trainer:
             return False
         ck = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
         version = ck.get("model_version", 1)
-        if version == 2 and MODEL_VERSION == 3:
-            # Seven moves to twelve: grow the network, keep what it learnt. The optimizer's memory
-            # doesn't fit the new shapes, so it starts fresh.
-            from .agent import grow_v2
+        if version in MOVES_IN and version < MODEL_VERSION:
+            # Fewer moves than today: grow the network, keep what it learnt. The optimizer's
+            # memory doesn't fit the new shapes, so it starts fresh.
+            from .agent import grow
 
-            self.model.load_state_dict(grow_v2(ck["model"]))
+            self.model.load_state_dict(grow(ck["model"], MOVES_IN[version]))
             ck["optimizer"] = None
-            self.progress.message = "The network grew to 12 moves (backing up, jumping left, ducking, climbing); what it learnt is kept."
+            self.progress.message = f"The network grew to {len(ACTIONS)} moves (now with fireballs); what it learnt is kept."
         elif version != MODEL_VERSION:
             # The network's shape changed: this checkpoint can't be loaded into it. Keep it to one
             # side and start from generation 0; the episode history in runs/mario.db stays.
@@ -599,6 +601,11 @@ class Trainer:
         """New lessons: load the examples, learn to copy them, and tell the emulators where
         lessons began so some attempts start there."""
         p = self.progress
+        if not lessons_mod.fits(self.lessons_path):
+            # Made for a network with fewer moves (#78): make the examples again, in a child
+            # process (it needs an emulator, and this process's one is the screen's).
+            p.message = "Remaking the lesson examples for the network's new moves..."
+            subprocess.run([sys.executable, "-m", "mario.lessons", "build"], capture_output=True, check=False)
         self._lessons_seen = self.lessons_path.stat().st_mtime
         self.lesson_set = lessons_mod.LessonSet(self.lessons_path)
         self.lesson_set.focus(self.route.frontier, list(self.route.unlocked))

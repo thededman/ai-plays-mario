@@ -17,7 +17,8 @@ FRAME_SKIP = 4  # one decision every 4 frames (15 a second)
 
 # Button combinations the network chooses from. The first seven are the original set (and stay
 # in this order, so a network trained on them keeps its meaning); the rest let it back up,
-# jump back over or off things, duck into pipes and climb vines.
+# jump back over or off things, duck into pipes and climb vines; the last throws a fireball
+# (B on its own: with the fire flower, each new press of B throws one, #78).
 ACTIONS: tuple[frozenset[str], ...] = (
     frozenset(),
     frozenset({"RIGHT"}),
@@ -31,12 +32,14 @@ ACTIONS: tuple[frozenset[str], ...] = (
     frozenset({"LEFT", "A", "B"}),
     frozenset({"DOWN"}),
     frozenset({"UP"}),
+    frozenset({"B"}),
 )
 ACTION_NAMES = (
     "NOOP", "RIGHT", "JUMP RIGHT", "RUN RIGHT", "RUN JUMP RIGHT", "JUMP", "LEFT",
-    "JUMP LEFT", "RUN LEFT", "RUN JUMP LEFT", "DOWN", "UP",
+    "JUMP LEFT", "RUN LEFT", "RUN JUMP LEFT", "DOWN", "UP", "FIREBALL",
 )
 V2_ACTIONS = 7  # how many moves the v2 network had (the first seven above)
+V3_ACTIONS = 12  # ...and the v3 one
 
 
 def to_small_gray(frame: np.ndarray) -> np.ndarray:

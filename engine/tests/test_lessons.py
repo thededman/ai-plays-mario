@@ -13,7 +13,7 @@ def test_buttons_map_to_the_nearest_move():
     assert move("RIGHT", "A", "B") == {"RIGHT", "A", "B"}
     assert move("LEFT", "A") == {"LEFT", "A"}
     assert move("A") == {"A"}
-    assert move("B") == frozenset()  # running on the spot is standing still
+    assert move("B") == {"B"}  # B on its own: a fireball (#78)
     assert move("DOWN") == {"DOWN"}  # into a pipe
     assert move("UP") == {"UP"}  # up a vine
     assert move("RIGHT", "DOWN") == {"RIGHT"}  # a sideways press wins over a stray down
