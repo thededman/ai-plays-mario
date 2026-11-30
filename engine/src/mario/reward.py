@@ -67,8 +67,8 @@ def score_step(
     new_map: bool = False,
 ) -> StepOutcome:
     """`furthest` is how far right this attempt has been on the map Mario is on now (None: count
-    every step right, the old way). `new_map`: Mario just went down a pipe (or up a vine) into a
-    map this attempt hadn't been on, such as a bonus room."""
+    every step right, the old way). `new_map`: Mario just started down a pipe (or into a sideways
+    one, or up a vine) by his own choice: the pipe bonus."""
     level_changed = cur.level != start_level
     if furthest is None:
         gain = float(cur.x - prev.x)

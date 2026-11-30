@@ -439,6 +439,9 @@ class Trainer:
         for e in episodes:
             level = e["level"]
             self.plan(level).note(e)
+            if e.get("piped"):
+                st_all = self._level(level)
+                st_all["pipes"] = st_all.get("pipes", 0) + 1  # tries that went down a pipe (#78)
             if e.get("practice"):
                 continue  # practice attempts don't start at the level's start: kept apart
             by_level.setdefault(level, []).append(e)

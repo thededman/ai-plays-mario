@@ -1,4 +1,5 @@
 """#78: all the controls (a fireball move), and pipes that pay off."""
+import numpy as np
 import torch
 
 from mario.agent import MODEL_VERSION, ActorCritic, grow
@@ -49,3 +50,17 @@ def test_going_down_a_pipe_pays_a_small_bonus():
     plain = score_step(at(900), at(40, area=0xC0), w, "1-1", furthest=40)
     piped = score_step(at(900), at(40, area=0xC0), w, "1-1", furthest=40, new_map=True)
     assert round((piped.reward - plain.reward) * w.scale, 6) == w.pipe
+
+
+def test_the_pipe_bonus_is_only_for_a_pipe_mario_chose():
+    from dataclasses import replace
+
+    from mario.ram import read_state
+
+    r = np.zeros(0x800, np.uint8)
+    r[0x000E] = 0x03  # going down a pipe
+    assert read_state(r).piping
+    r[0x000E] = 0x08
+    assert not read_state(r).piping
+    down = replace(at(900), pstate=0x03)
+    assert down.piping and not at(900).piping
