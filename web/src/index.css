@@ -2011,14 +2011,14 @@ button {
   color: var(--void);
 }
 
-<<<<<<< HEAD
 /* ∞: the pixel font has no infinity sign (#77) */
 .inf {
   font-family: Menlo, Consolas, 'DejaVu Sans Mono', monospace;
   font-size: 1.35em;
   line-height: 1;
   vertical-align: -0.08em;
-=======
+}
+
 /* --- the moves the network can choose (#78) -------------------------------------------------- */
 
 .moves-known {
@@ -2035,5 +2035,4 @@ button {
   background: var(--ink-dim);
   padding: 2px 4px;
   margin-right: 4px;
->>>>>>> cebbf1a (All the controls (a fireball move) and pipes that pay off (#78))
 }
