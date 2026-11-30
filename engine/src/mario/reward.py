@@ -57,6 +57,7 @@ class StepOutcome:
     reward: float
     done: bool
     reason: str | None  # "death", "flag", "warp", "exit", or None
+    progress: float = 0.0  # the part of `reward` paid for new ground (scaled like it)
 
 
 def score_step(
@@ -71,7 +72,8 @@ def score_step(
         gain = float(max(0, cur.x - furthest))  # only new ground pays; going back costs nothing
     if level_changed:
         gain = 0.0  # x starts again in the next level
-    r = w.progress * max(-w.progress_clip, min(w.progress_clip, gain)) - w.time_penalty
+    ground = w.progress * max(-w.progress_clip, min(w.progress_clip, gain))
+    r = ground - w.time_penalty
     if cur.powerup > prev.powerup:
         r += w.powerup
     elif cur.powerup < prev.powerup and not level_changed:
@@ -94,7 +96,7 @@ def score_step(
         r += w.flag + w.time_bonus * max(0, cur.time)
     elif reason == "death":
         r -= w.death
-    return StepOutcome(r / w.scale, reason is not None, reason)
+    return StepOutcome(r / w.scale, reason is not None, reason, ground / w.scale)
 
 
 def is_warp(from_level: str, to_level: str) -> bool:

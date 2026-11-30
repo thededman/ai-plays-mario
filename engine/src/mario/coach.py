@@ -22,7 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,7 +38,7 @@ NOTES_FILE = "coach.jsonl"
 # What the coach may change, and how far. Rewards may also move at most 2x either way per review.
 LIMITS = {
     "practice_share": (0.2, 0.7),  # share of attempts started before a hard spot
-    "exploration": (0.005, 0.03),  # how much training tries other moves (entropy bonus)
+    "exploration": (0.005, 0.05),  # how much training tries other moves (entropy bonus); 0.03 was too low a cap (#76)
     "frontier_share": (0.4, 0.85),  # share of attempts on the level being learnt
 }
 REWARD_LIMITS = {
@@ -136,9 +136,11 @@ class Check:
     result: str  # what happened, in plain words
 
 
-def validate(action: dict, current: dict, unlocked: list[str]) -> Check:
+def validate(action: dict, current: dict, unlocked: list[str], hard: dict[str, int] | None = None) -> Check:
     """Is this action allowed? `current` holds the settings now: practice_share, exploration,
-    frontier_share, and rewards (a dict)."""
+    frontier_share, and rewards (a dict). `hard`: each level's worst death spot, used when a
+    practice spot or lesson request leaves out its level or place (#76: 8 of 15 reviews had a
+    request thrown away for that)."""
     t = action.get("type")
     if t not in ACTION_TYPES:
         return Check(False, action, f"unknown action {t!r}")
@@ -163,14 +165,29 @@ def validate(action: dict, current: dict, unlocked: list[str]) -> Check:
         return Check(True, action, f"reward {name} {now} -> {v}")
     if t in ("practice_spot", "ask_lesson"):
         level, x = action.get("level"), action.get("x")
+        if level is None and unlocked:
+            level = unlocked[-1]  # left out: the level being learned
         if level not in unlocked:
             return Check(False, action, f"level {level!r} isn't being trained")
         if not isinstance(x, int) or not 160 <= x <= 6000:
-            return Check(False, action, f"x must be a place in the level (asked {x})")
+            if not (hard or {}).get(level):
+                return Check(False, action, f"x must be a place in the level (asked {x})")
+            x = int(hard[level])  # left out or off the level: where it dies most
+        action = {**action, "level": level, "x": x}
         if t == "ask_lesson":
             return Check(True, action, f"asks David for a lesson at {level} x {x}")
         return Check(True, action, f"practises {level} x {x}")
     return Check(False, action, "not allowed")
+
+
+def worst_spots(death_x: dict, bucket: int = 32) -> dict[str, int]:
+    """Each level's worst place: the middle of the 32-px stretch where most attempts ended."""
+    out = {}
+    for level, xs in death_x.items():
+        if xs:
+            b, _ = Counter(int(x) // bucket for x in xs).most_common(1)[0]
+            out[level] = b * bucket + bucket // 2
+    return out
 
 
 def nearest_shot(death_shots, level: str, x: int, within: int = 600) -> bytes | None:
@@ -214,7 +231,7 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
         + ", ".join(f"{k} {v}" for k, v in current["rewards"].items())
     )
     lines.append(
-        "Limits: practice_share 0.2-0.7, exploration 0.005-0.03, frontier_share 0.4-0.85, rewards: "
+        "Limits: practice_share 0.2-0.7, exploration 0.005-0.05, frontier_share 0.4-0.85, rewards: "
         + ", ".join(f"{k} {lo}-{hi}" for k, (lo, hi) in REWARD_LIMITS.items())
         + " (and at most 2x up or down at a time)."
     )
@@ -313,11 +330,20 @@ class Coach:
             "notes": list(self.notes)[-6:],
             # a check-in stays up for half an hour, or until David answers it or puts it away
             "lesson_requests": [
-                {k: v for k, v in r.items() if k != "png"} | {"picture": r.get("png") is not None}
+                {k: v for k, v in r.items() if k not in ("png", "state")} | {"picture": r.get("png") is not None}
                 for r in self.lesson_requests
                 if time.time() - r["at"] < 1800 and not r.get("closed")
             ],
         }
+
+    def check_in(self, level: str, x: int, reason: str, png: bytes | None = None, state: bytes | None = None) -> dict:
+        """The AI asks David for help ("Hey, I need help"): from the coach's review, or from the
+        screen when its tries after a lesson mostly failed (with the exact place, `state`)."""
+        req = {"id": self._next_request, "at": time.time(), "level": level, "x": int(x), "reason": reason,
+               "png": png or nearest_shot(self.game.death_shots, level, x), "state": state}
+        self._next_request += 1
+        self.lesson_requests.append(req)
+        return req
 
     def dismiss(self, rid) -> dict | None:
         """David answered a check-in (TRAIN ME HERE) or put it away (LATER)."""
@@ -373,14 +399,11 @@ class Coach:
             self.status, self.message = "error", f"The coach couldn't answer: {e}"
             self._last = time.time()
             return None
-        checks = [validate(a, current, training.get("unlocked", [])) for a in answer.get("actions", [])[:MAX_ACTIONS]]
+        hard = worst_spots(training.get("death_x") or {})
+        checks = [validate(a, current, training.get("unlocked", []), hard) for a in answer.get("actions", [])[:MAX_ACTIONS]]
         for c in checks:
             if c.ok and c.action.get("type") == "ask_lesson":
-                level, x = c.action["level"], c.action["x"]
-                self.lesson_requests.append({"id": self._next_request, "at": time.time(), "level": level, "x": x,
-                                             "reason": c.action.get("reason", ""),
-                                             "png": nearest_shot(self.game.death_shots, level, x)})
-                self._next_request += 1
+                self.check_in(c.action["level"], c.action["x"], c.action.get("reason", ""))
         self.trainer.queue_coach([c.action for c in checks if c.ok and c.action.get("type") not in ("none", "ask_lesson")])
         note = {
             "at": time.time(),

@@ -33,6 +33,9 @@ STUCK_FRAMES = 600  # watch mode: restart an attempt after 10 s without getting 
 SPEEDS = (1, 2, 4, 8)
 PAD_ORDER = ("LEFT", "RIGHT", "UP", "DOWN", "B", "A", "SELECT", "START")  # how the viewer lists them
 INPUT_LOG = 8  # button changes kept for the viewer's frame stream
+SAVE_EVERY = 120  # frames between the screen's save points in WATCH (2 s), for TRAIN ME HERE
+SAVES_PER_LEVEL = 60
+SAVE_LEAD = 64  # TRAIN ME HERE starts at least this far before the spot asked about
 
 
 def encode_png(frame: np.ndarray) -> bytes:
@@ -101,6 +104,14 @@ class Game:
         self.last_lesson: str | None = None
         self.last_lesson_level: str | None = None
         self._teach_level: str | None = None  # TRAIN ME HERE: the level to teach at
+        self._teach_state: bytes | None = None  # ...or the exact place, when there is one
+        # Save points from WATCH: {level: deque([x, state])}, so TRAIN ME HERE can start near
+        # the spot the AI asked about instead of at the level's start (#76)
+        self.saves: dict[str, deque] = {}
+        self._save_frame = 0
+        # Set by the server: (level, x, reason, png, state) -> a new check-in, when the tries
+        # after a lesson mostly fail
+        self.check_in = None
         self._session_lessons: list[dict] = []  # lessons of this TRAIN session, for the tries after it
         self._after_teach = "watch"  # where David went when he left TRAIN
         # After a TRAIN session: the AI tries the newest lesson on screen (see tries.py)
@@ -163,11 +174,31 @@ class Game:
         self._reset_requested = True
         return {k: v for k, v in rec.items() if k != "frames"}
 
-    def teach_at(self, level: str) -> None:
-        """TRAIN ME HERE: Teach mode at the start of the level the AI asked for help with."""
+    def teach_at(self, level: str, x: int | None = None, state: bytes | None = None) -> None:
+        """TRAIN ME HERE: Teach mode just before the spot the AI asked for help with: the exact
+        place when the check-in carries one (after the tries), else the newest WATCH save point
+        on that level at least SAVE_LEAD before x, else the level's start."""
         self._teach_level = level
+        self._teach_state = state or (self.save_before(level, x) if x else None)
         self.set_mode("teach")
         self._reset_requested = True
+
+    def save_before(self, level: str, x: int) -> bytes | None:
+        """The save point on `level` closest before x - SAVE_LEAD (None: none there yet)."""
+        best = None
+        for sx, state in self.saves.get(level, ()):
+            if sx <= x - SAVE_LEAD and (best is None or sx > best[0]):
+                best = (sx, state)
+        return best[1] if best else None
+
+    def _keep_save(self, env) -> None:
+        """WATCH: keep a save point every 2 s where Mario stands alive, for TRAIN ME HERE."""
+        self._save_frame += 1
+        st = self.state
+        if self._save_frame < SAVE_EVERY or st is None or not self._live or not st.on_ground:
+            return
+        self._save_frame = 0
+        self.saves.setdefault(st.level, deque(maxlen=SAVES_PER_LEVEL)).append((st.x, env.em.get_state()))
 
     def _end_replay(self, to: str | None = None) -> None:
         self.replaying = None
@@ -303,6 +334,12 @@ class Game:
                 self.run = self.runbook.new_run()
                 self.episode_state = self.start_state
                 return load(self.start_state)
+            if self.mode == "teach" and self._teach_state:
+                env.em.set_state(self._teach_state)  # TRAIN ME HERE, near the spot
+                self._teach_state = self._teach_level = None
+                loaded_state = None
+                frame, *_ = env.step(np.zeros(len(buttons), np.int8))
+                return frame, {}
             focus = self._teach_level or self._focus_level()
             self._teach_level = None
             name = romcheck.state_name(focus) if focus else self.start_state
@@ -407,6 +444,8 @@ class Game:
                     self._live = r[ram_map.OPER_TASK] == 3 and r[ram_map.PLAYER_STATE] == 0x08
                     outcome = self._track()
                     self._keep_death_shot()
+                    if self.mode == "watch":
+                        self._keep_save(env)
                     self._maybe_capture_level_start(env)
                     if self.mode == "tries":
                         tr = self.tries
@@ -506,6 +545,11 @@ class Game:
         if tr.phase == "between" and tr.waited() >= tries_mod.BETWEEN_SECONDS:
             if tr.finished:
                 tr.set_phase("done")
+                if tr.made < tries_mod.CHECK_IN_BELOW and self.check_in:
+                    # It still can't: it asks again, at the same place (#76)
+                    self.check_in(tr.level, tr.goal_x or tr.start_x + SAVE_LEAD,
+                                  f"Hey, I only made it {tr.made} of {tries_mod.TRIES} times. Could you show me once more?",
+                                  self.frame_png, tr.state)
                 return None
             return "try"
         if tr.phase == "done" and tr.waited() >= tries_mod.DONE_SECONDS:
@@ -565,8 +609,11 @@ class Game:
             self._session_lessons = [] if self.mode != "teach" else self._session_lessons
         if self.mode != "teach" or self.lesson is not None or self.state is None:
             return
-        st = self.state
-        if st.dying or st.in_pit or env.get_ram()[ram_map.OPER_TASK] != 3:
+        r = env.get_ram()
+        st = read_state(r)
+        # Mario in play: after a death the level is running (task 3) a moment before he is put
+        # back, and his x then read 0 though he started at 1064 (#76)
+        if st.dying or st.in_pit or r[ram_map.OPER_TASK] != 3 or r[ram_map.PLAYER_STATE] != 0x08:
             return
         self.lesson = {
             "state": env.em.get_state(),  # before this frame's buttons: playback starts here
