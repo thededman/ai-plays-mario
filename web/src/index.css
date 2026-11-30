@@ -2036,3 +2036,9 @@ button {
   padding: 2px 4px;
   margin-right: 4px;
 }
+
+/* a run that cleared everything it has learned, or the whole game: a good ending (#84) */
+.run-card.over.good .run-end {
+  color: var(--phosphor);
+  text-shadow: 0 0 1.2cqw rgb(77 255 166 / 0.5);
+}

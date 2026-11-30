@@ -6,6 +6,16 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.25.1] — 2026-11-29
+
+### Fixed
+- **On screen, a run no longer stands still in a level training hasn't reached** (#84). David:
+  "when on world 1-4 the AI stands there and then time runs out and dies?"
+  - The network had never played 1-4: training was still on 1-3. It stood still, and the
+    screen's stuck rule ran the clock out, up to 10 times with endless lives.
+  - Now a WATCH run that reaches a level training hasn't unlocked ends there with a green
+    results card: **CLEARED ALL IT HAS LEARNED**, and which level comes next.
+
 ## [0.25.0] — 2026-11-29
 
 ### Added

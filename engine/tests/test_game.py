@@ -259,3 +259,26 @@ def test_a_bonus_room_is_not_being_stuck():
     assert "stuck" not in out
     g.state = at(2600, 0x25)  # out of the exit pipe, far ahead: new ground
     assert g._track() is None and g._attempt_best == 2600
+
+
+def test_a_run_ends_where_training_hasnt_reached():
+    from mario import screenrun
+
+    g = Game()
+    g.runbook = screenrun.RunBook(__import__("pathlib").Path(__import__("tempfile").mkdtemp()) / "r.json")
+    g.focus = lambda: ("1-3", ["1-1", "1-2", "1-3"])
+    run = g.runbook.new_run()
+    run.go()
+    run.level = "1-3"
+    g.state = st(3000, level=(1, 3))
+    assert g._run_frame(run, None, False) is None
+    g.state = st(40, level=(1, 4))  # through 1-3's axe... into 1-4, which training hasn't unlocked
+    assert g._run_frame(run, None, False) == "edge"
+    s = run.finish("edge", None)
+    assert s["cleared"] == 1 and run.view(None)["end_text"] == "CLEARED ALL IT HAS LEARNED"
+    g.focus = None  # nothing known about training: the run just goes on
+    run2 = g.runbook.new_run()
+    run2.go()
+    run2.level = "1-3"
+    g.state = st(40, level=(1, 4))
+    assert g._run_frame(run2, None, False) is None

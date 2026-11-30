@@ -545,6 +545,9 @@ class Game:
             return "game_over"  # the last life is gone
         if not run.next_level(st.level):
             return "warp"  # off the speedrun: a warp pipe isn't allowed
+        unlocked = (self.focus() or (None, None))[1] if self.focus else None
+        if unlocked and run.level not in unlocked:
+            return "edge"  # a level training hasn't unlocked: never played, so the run ends here (#84)
         if st.victory and st.level == "8-4":
             return "won"
         return None
