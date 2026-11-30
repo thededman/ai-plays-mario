@@ -2122,6 +2122,17 @@ button {
   color: var(--red);
 }
 
+.night-help {
+  margin: 6px 0;
+  font-size: 16px;
+  color: var(--amber, var(--cyan));
+}
+
+.night-help ol {
+  margin: 2px 0 0;
+  padding-left: 20px;
+}
+
 .night-foot {
   margin: 6px 0 0;
   font-size: 15px;

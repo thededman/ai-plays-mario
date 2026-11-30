@@ -64,3 +64,34 @@ def test_old_checkpoint_becomes_1_1(tmp_path):
     p = Trainer(run_dir=tmp_path / "Level1-1").progress
     assert p.generation == 600 and p.frontier == "1-1"
     assert p.levels["1-1"]["clears"] == 900 and p.history == [[600, 2900.0, 3161, 80.0]]
+
+
+def test_learnt_levels_get_practice_by_need():
+    # #90: 2-1 slid from 49% to 12% while an even split gave it 8% of the tries
+    c = Curriculum(["1-1", "2-1", "2-2"])
+    for i in range(UNLOCK_MIN):
+        c.note("1-1", "flag" if i % 10 < 9 else "death")  # 90%
+        c.note("2-1", "flag" if i % 10 < 1 else "death")  # 10%
+    w = dict(c.weights())
+    assert w["2-2"] == FRONTIER_SHARE and abs(sum(w.values()) - 1) < 1e-6
+    # need: 0.1 + 0.1 = 0.2 for 1-1, 0.1 + 0.9 = 1.0 for 2-1
+    assert abs(w["2-1"] / w["1-1"] - 5.0) < 0.01
+    assert abs(sum(c.needs().values()) - 1) < 1e-9
+
+
+def test_a_level_with_no_runs_yet_counts_as_needing_practice():
+    c = Curriculum(["1-1", "1-2", "1-3"])
+    for _ in range(50):
+        c.note("1-1", "flag")
+    w = dict(c.weights())
+    assert w["1-2"] > w["1-1"] and c.runs("1-1") == 50 and c.runs("1-2") == 0
+
+
+def test_a_lucky_window_does_not_unlock():
+    # #90: about 45% really, 60% in one stretch of 100
+    c = Curriculum()
+    for i in range(UNLOCK_MIN // 2):
+        c.note("1-1", "flag" if i % 10 < 3 else "death")  # 30%
+    for i in range(UNLOCK_MIN // 2):
+        c.note("1-1", "flag" if i % 10 < 6 else "death")  # 60%
+    assert c.maybe_unlock({"1-2"}) is None  # 45% over the window

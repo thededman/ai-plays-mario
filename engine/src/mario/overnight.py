@@ -9,7 +9,10 @@ While it's on:
 - a watchdog brings training back if it stops (an error, or anything else), and counts it;
 - the report is written to runs/overnight-report.md every 10 minutes and when it is turned off,
   and the viewer shows it: the night's generations, levels unlocked, clear rates then and now,
-  the furthest level any try reached, and the best whole run with its splits.
+  the furthest level any try reached, and the best whole run with its splits;
+- the coach doesn't check in (nobody is there to answer): where it asked for help goes in the
+  report instead, with how many tries got there and past, and the top spot becomes one check-in
+  when the night ends (#90).
 
 It is remembered across an engine restart (runs/overnight.json), so it carries on.
 """
@@ -18,10 +21,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 from .store import RUNS_DIR
@@ -30,6 +36,12 @@ STATE_FILE = "overnight.json"
 REPORT_FILE = "overnight-report.md"
 CHECK_EVERY = 30.0  # seconds between the watchdog's looks
 REPORT_EVERY = 600.0  # seconds between writing the report
+MIN_RATE_RUNS = 20  # a clear rate from fewer runs than this (just after a restart) isn't shown (#90)
+HELP_SPOTS = 3  # places in the report where it wants David's help
+SPOT = 128  # px: asks this close together are one place
+PAST = 64  # px: a try "got past" a place when it went this far beyond it
+HELP_EVERY = 60.0  # seconds the help spots are kept before looking again (the database is big)
+_ASKED = re.compile(r"lesson at (\d+-\d+) x (\d+)")
 
 
 def _clock(seconds: float) -> str:
@@ -44,7 +56,8 @@ def snapshot(training: dict) -> dict:
         "generation": training.get("generation", 0),
         "unlocked": list(training.get("unlocked") or []),
         "reached": training.get("reached"),
-        "clear_rates": {lv: st.get("clear_rate") for lv, st in levels.items()},
+        "clear_rates": {lv: (None if st.get("rate_runs") is not None and st["rate_runs"] < MIN_RATE_RUNS
+                             else st.get("clear_rate")) for lv, st in levels.items()},
         "best_whole_run": training.get("best_whole_run"),
         "whole_runs": training.get("whole_runs", 0),
     }
@@ -63,6 +76,7 @@ class Overnight:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_report = 0.0
+        self._help: tuple[float, list[dict]] = (0.0, [])
         self._load()
 
     # --- on and off ------------------------------------------------------------------
@@ -74,6 +88,7 @@ class Overnight:
         self.start = snapshot(self.trainer.snapshot())
         self.restarts = []
         self._save()
+        self._quiet(True)
         self._go()
 
     def turn_off(self) -> None:
@@ -82,12 +97,20 @@ class Overnight:
         self.on, self.stopped_at = False, time.time()
         self._sleep_allowed()
         self._save()
+        self._quiet(False)
+        spots = self.help_spots(fresh=True)
         self.write_report()
+        if spots and self.coach is not None:  # the morning's one check-in: where it needs him most
+            top = spots[0]
+            self.coach.check_in(top["level"], top["x"],
+                                f"Overnight I asked {top['asks']} times for help here: "
+                                f"{top['passed']:,} of {top['reached']:,} tries got past it.")
 
     def resume(self) -> None:
         """The engine started with OVERNIGHT on (it was restarted in the night): carry on. (The
         engine resumes training itself once the cartridge is in; the watchdog makes sure.)"""
         if self.on:
+            self._quiet(True)
             self._go(start_training=False)
 
     def _go(self, start_training: bool = True) -> None:
@@ -105,6 +128,76 @@ class Overnight:
         self._sleep_allowed()
         if self.on:
             self.write_report()
+
+    def _quiet(self, on: bool) -> None:
+        if self.coach is not None:
+            self.coach.quiet = on
+
+    # --- where it wants help (#90) ----------------------------------------------------------
+
+    def _asks(self) -> list[tuple[str, int]]:
+        """(level, x) of each lesson the coach asked for tonight, from its notes file."""
+        if self.started_at is None:
+            return []
+        end = self.stopped_at or time.time()
+        path = getattr(self.coach, "notes_path", None) or self.dir / "coach.jsonl"
+        out = []
+        try:
+            lines = Path(path).read_text().splitlines()
+        except OSError:
+            return []
+        for line in lines:
+            try:
+                note = json.loads(line)
+            except ValueError:
+                continue
+            if not self.started_at <= note.get("at", 0) <= end:
+                continue
+            for a in note.get("actions") or []:
+                if a.get("type") != "ask_lesson" or not a.get("ok"):
+                    continue
+                if a.get("level") and isinstance(a.get("x"), int):
+                    out.append((a["level"], a["x"]))
+                elif m := _ASKED.search(a.get("result", "")):
+                    out.append((m.group(1), int(m.group(2))))
+        return out
+
+    def help_spots(self, fresh: bool = False) -> list[dict]:
+        """The places it asked for help most tonight, each with how many tries reached it and how
+        many got past it: [{level, x, asks, reached, passed}]. Looked up at most once a minute."""
+        at, spots = self._help
+        if not fresh and time.time() - at < HELP_EVERY:
+            return spots
+        spots = self._find_help()
+        self._help = (time.time(), spots)
+        return spots
+
+    def _find_help(self) -> list[dict]:
+        asks = self._asks()
+        if not asks:
+            return []
+        places = Counter((lv, x // SPOT) for lv, x in asks)
+        spots = []
+        for (lv, b), n in places.most_common(HELP_SPOTS):
+            x = Counter(x for l2, x in asks if l2 == lv and x // SPOT == b).most_common(1)[0][0]
+            reached, passed = self._tries_past(lv, x)
+            spots.append({"level": lv, "x": x, "asks": n, "reached": reached, "passed": passed})
+        return spots
+
+    def _tries_past(self, level: str, x: int) -> tuple[int, int]:
+        end = self.stopped_at or time.time()
+        try:
+            db = sqlite3.connect(f"file:{self.dir / 'mario.db'}?mode=ro", uri=True)
+            try:
+                row = db.execute(
+                    "SELECT SUM(distance >= ?), SUM(distance > ?) FROM episodes WHERE level = ? AND at BETWEEN ? AND ?",
+                    (x - PAST, x + PAST, level, self.started_at, end),
+                ).fetchone()
+            finally:
+                db.close()
+        except sqlite3.Error:
+            return 0, 0
+        return int(row[0] or 0), int(row[1] or 0)
 
     # --- keeping the Mac awake -------------------------------------------------------------
 
@@ -176,6 +269,7 @@ class Overnight:
             "whole_runs": now["whole_runs"] - start.get("whole_runs", 0),
             "restarts": len(self.restarts),
             "awake": self.awake,
+            "help": self.help_spots(),  # where it wants David's help (#90)
             "file": str(self.dir / REPORT_FILE),
         }
 
@@ -211,6 +305,13 @@ class Overnight:
                 lines += ["", "| Level | Split (s) |", "|---|---:|"] + [f"| {lv} | {s} |" for lv, s in best["splits"]]
         else:
             lines.append("None yet.")
+        lines += ["", "## Where it wants your help", ""]
+        if r["help"]:
+            lines += ["| Level | Place | Asked | Tries that got there | Got past |", "|---|---:|---:|---:|---:|"]
+            lines += [f"| {h['level']} | x {h['x']:,} | {h['asks']} | {h['reached']:,} | {h['passed']:,} |" for h in r["help"]]
+            lines += ["", "Press TRAIN on the first one to show it how."]
+        else:
+            lines.append("It didn't ask for help tonight.")
         try:
             (self.dir / REPORT_FILE).write_text("\n".join(lines) + "\n")
         except OSError:

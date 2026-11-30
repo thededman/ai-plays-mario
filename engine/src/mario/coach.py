@@ -146,11 +146,13 @@ class Check:
     result: str  # what happened, in plain words
 
 
-def validate(action: dict, current: dict, unlocked: list[str], hard: dict[str, int] | None = None) -> Check:
+def validate(action: dict, current: dict, unlocked: list[str], hard: dict[str, int] | None = None,
+             problems: list[dict] | None = None) -> Check:
     """Is this action allowed? `current` holds the settings now: practice_share, exploration,
-    frontier_share, and rewards (a dict). `hard`: each level's worst death spot, used when a
-    practice spot or lesson request leaves out its level or place (#76: 8 of 15 reviews had a
-    request thrown away for that)."""
+    frontier_share, and rewards (a dict). When a practice spot or lesson request leaves out its
+    level or place, it is filled in from the review's own `problems` first (#90: a note about
+    2-1 x 1536 became a request for 2-2 x 1232), then the level being learned and `hard`, each
+    level's worst death spot (#76: 8 of 15 reviews had a request thrown away for that)."""
     t = action.get("type")
     if t not in ACTION_TYPES:
         return Check(False, action, f"unknown action {t!r}")
@@ -179,8 +181,16 @@ def validate(action: dict, current: dict, unlocked: list[str], hard: dict[str, i
         return Check(True, action, f"reward {name} {now} -> {v}")
     if t in ("practice_spot", "ask_lesson"):
         level, x = action.get("level"), action.get("x")
+        named = [pr for pr in (problems or []) if isinstance(pr, dict) and pr.get("level") in unlocked]
+        if level is None and named:
+            level = named[0]["level"]  # left out: the problem the review is about
         if level is None and unlocked:
-            level = unlocked[-1]  # left out: the level being learned
+            level = unlocked[-1]  # ...or the level being learned
+        if not isinstance(x, int) or not 160 <= x <= 6000:
+            for pr in named:
+                if pr["level"] == level and isinstance(pr.get("x"), int) and 160 <= pr["x"] <= 6000:
+                    x = pr["x"]  # the place the review named on that level
+                    break
         if level not in unlocked:
             return Check(False, action, f"level {level!r} isn't being trained")
         if not isinstance(x, int) or not 160 <= x <= 6000:
@@ -316,6 +326,9 @@ class Coach:
         # before a death near there), and whether David put it away or trained it there
         self.lesson_requests: deque[dict] = deque(maxlen=5)
         self._next_request = 1
+        # OVERNIGHT (#90): nobody is there to answer, so its asks are kept for the morning report
+        # instead of checking in (119 check-ins went unanswered on the night of Nov 29).
+        self.quiet = False
         self._ask = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -414,9 +427,11 @@ class Coach:
             self._last = time.time()
             return None
         hard = worst_spots(training.get("death_x") or {})
-        checks = [validate(a, current, training.get("unlocked", []), hard) for a in answer.get("actions", [])[:MAX_ACTIONS]]
+        problems = answer.get("problems") or []
+        checks = [validate(a, current, training.get("unlocked", []), hard, problems)
+                  for a in answer.get("actions", [])[:MAX_ACTIONS]]
         for c in checks:
-            if c.ok and c.action.get("type") == "ask_lesson":
+            if c.ok and c.action.get("type") == "ask_lesson" and not self.quiet:
                 self.check_in(c.action["level"], c.action["x"], c.action.get("reason", ""))
         self.trainer.queue_coach([c.action for c in checks if c.ok and c.action.get("type") not in ("none", "ask_lesson")])
         note = {
@@ -428,7 +443,10 @@ class Coach:
             "note": answer.get("note", "").strip(),
             "problems": answer.get("problems", [])[:4],
             "actions": [{"type": c.action.get("type"), "result": c.result, "ok": c.ok,
-                         "reason": c.action.get("reason", "")} for c in checks],
+                         "reason": c.action.get("reason", ""),
+                         **({"level": c.action["level"], "x": c.action["x"]}
+                            if c.ok and c.action.get("type") in ("ask_lesson", "practice_spot") else {})}
+                        for c in checks],
             "shots": [{"level": s["level"], "x": s["x"], "how": s["how"]} for s in shots],
         }
         self.notes.append(note)

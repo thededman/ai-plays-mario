@@ -83,6 +83,9 @@ class PPOConfig:
     copy_batch: int = 128  # lesson examples per update
     study_steps: int = 120
     study_keep: float = 2.0  # weight of "keep your old answers on recent screens" while studying
+    # Its own lessons (#90): every this many generations (about 15 minutes), and when a level
+    # unlocks, its fastest clears of each level are made into lessons (a child process).
+    own_every: int = 500
 
 
 @dataclass
@@ -140,6 +143,8 @@ class Trainer:
         self._recent: dict[str, deque] = {}  # level -> distances of recent full runs
         self.lesson_set: lessons_mod.LessonSet | None = None
         self._lessons_seen = 0.0  # the examples file's time when last loaded
+        self._own_seen = 0.0  # ...and its own lessons' examples file's (#90)
+        self._own_job: subprocess.Popen | None = None  # remaking its own lessons, in a child process
         self._copy_weight = 0.0
         self._rng = np.random.default_rng(0)
         self._recent_screens: tuple | None = None  # (frames, hands) from the last generation, on the GPU
@@ -379,6 +384,7 @@ class Trainer:
             obs, _ = envs.reset()
             if self.on_weights:
                 self.on_weights(self.cpu_weights())
+            self._refresh_own(force=True)  # its own lessons, up to date from the start (#90)
             while not self._stop.is_set():
                 if not self._go.is_set():
                     p.status, p.message = "paused", "Paused."
@@ -394,6 +400,7 @@ class Trainer:
                 self._apply_coach(envs)
                 if self._new_lessons() and self._recent_screens is not None:
                     self._study(envs)  # (after the first generation: it needs recent screens)
+                self._own_lessons(envs)
                 envs.set_attr("generation", p.generation + 1)
                 if p.generation % self.cfg.practice_every == 0 or not getattr(self, "_told", False):
                     self._tell_workers(envs)
@@ -410,9 +417,9 @@ class Trainer:
                     with self._lock:
                         self._frontier_view()
                         p.message = f"{unlocked} unlocked: training moves on along the route."
-                    if self.lesson_set is not None:
-                        self.lesson_set.focus(self.route.frontier, list(self.route.unlocked))
+                    self._focus()
                     self._tell_workers(envs)
+                    self._refresh_own(force=True)  # what it can clear now pulls while it learns the next
                 if self.on_weights:
                     self.on_weights(self.cpu_weights())
                 if p.generation % self.cfg.checkpoint_every == 0:
@@ -439,6 +446,7 @@ class Trainer:
             self.plan(level).refresh()
         # set_attr reads a list as one value per emulator, so each gets its own copy of the list
         envs.set_attr("levels", [self.route.weights()] * self.cfg.n_envs)
+        self._focus()  # copying follows the same needs as the tries (#90)
         envs.set_attr("lesson_share", {self.route.frontier: self.cfg.frontier_lesson_share})
         envs.set_attr("carry_on", self.cfg.carry_on)  # non-stop: on past each flag (#88)
         envs.set_attr("whole_run_share", self.cfg.whole_run_share if self.cfg.carry_on else 0.0)
@@ -502,6 +510,7 @@ class Trainer:
             st = self._level(level)
             st["avg"] = round(float(np.mean(self._recent[level])), 1)
             st["clear_rate"] = self.route.clear_rate(level)
+            st["rate_runs"] = self.route.runs(level)  # how many runs that rate is made of
             gen_best = max(e["distance"] for e in full)
             clear_pct = round(100 * sum(cleared(e["reason"]) for e in full) / len(full), 1)
             st["history"] = (st["history"] + [[p.generation, st["avg"], gen_best, clear_pct]])[-2000:]
@@ -658,8 +667,7 @@ class Trainer:
             p.message = "Remaking the lesson examples for the network's new moves..."
             subprocess.run([sys.executable, "-m", "mario.lessons", "build"], capture_output=True, check=False)
         self._lessons_seen = self.lessons_path.stat().st_mtime
-        self.lesson_set = lessons_mod.LessonSet(self.lessons_path)
-        self.lesson_set.focus(self.route.frontier, list(self.route.unlocked))
+        self._load_lessons()
         if len(self.lesson_set):
             p.status, p.message = "studying", f"Studying your lessons ({len(self.lesson_set)} moves)..."
             old = copy.deepcopy(self.model).eval()
@@ -680,10 +688,67 @@ class Trainer:
                 study.step()
             self._copy_weight = self.cfg.copy_start
             p.status, p.message = "training", ""
-        envs.set_attr("lesson_starts", lessons_mod.starts_by_level())
+        envs.set_attr("lesson_starts", self._lesson_starts())
         self._measure_copying()
         if self.on_weights:
             self.on_weights(self.cpu_weights())
+
+    # --- its own lessons (#90) ---------------------------------------------------------
+
+    @property
+    def own_path(self) -> Path:
+        return lessons_mod.own_dir() / lessons_mod.DATASET
+
+    def _load_lessons(self) -> None:
+        """David's examples and its own, as one set, focused like the tries."""
+        david = self.lessons_path if self.lessons_path.exists() else None
+        self.lesson_set = lessons_mod.LessonSet(david, own=self.own_path)
+        self._focus()
+
+    def _focus(self) -> None:
+        if self.lesson_set is not None:
+            self.lesson_set.focus(self.route.frontier, list(self.route.unlocked), needs=self.route.needs())
+
+    def _lesson_starts(self) -> dict[str, list]:
+        """Where lessons pass, David's and its own: places training starts tries from."""
+        out = lessons_mod.starts_by_level()
+        if self.own_path.exists():
+            for lv, starts in lessons_mod.starts_by_level(lessons_mod.own_dir()).items():
+                out.setdefault(lv, []).extend(starts)
+        return out
+
+    def _refresh_own(self, force: bool = False) -> None:
+        """Remake its own lessons from its fastest clears, in a child process (it needs an
+        emulator). One at a time; due every `own_every` generations, or now with `force`."""
+        if self._own_job is not None and self._own_job.poll() is None:
+            return
+        if not force and self.progress.generation % self.cfg.own_every != 0:
+            return
+        self._own_job = subprocess.Popen(
+            [sys.executable, "-m", "mario.lessons", "own", *self.route.unlocked],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+    def _own_lessons(self, envs) -> None:
+        """Start a refresh when one is due; when one has finished with new examples, take them in
+        quietly: no studying round, and the copying pull is left as it is (they are its own
+        moves, not something new to learn)."""
+        self._refresh_own()
+        if self._own_job is not None and self._own_job.poll() is None:
+            return
+        try:
+            mtime = self.own_path.stat().st_mtime
+        except OSError:
+            return
+        if mtime <= self._own_seen:
+            return
+        self._own_seen = mtime
+        first = self.lesson_set is None
+        self._load_lessons()
+        if first and len(self.lesson_set):
+            self._copy_weight = self.cfg.copy_floor  # no lessons of David's: its own still pull
+        envs.set_attr("lesson_starts", self._lesson_starts())
+        self._measure_copying()
 
     def _copy_loss(self) -> torch.Tensor:
         f, h, m = self.lesson_set.batch(self._rng, self.cfg.copy_batch)
@@ -696,6 +761,7 @@ class Trainer:
         p = self.progress
         copies = None
         idx = ls.check_idx if len(ls.check_idx) else ls.train_idx
+        idx = idx[~ls.own[idx]] if len(idx) else idx  # how closely it copies David, not itself
         if len(idx):
             right = 0
             self.model.eval()
@@ -713,6 +779,7 @@ class Trainer:
             "minutes": round(sum(r["seconds"] for r in listed) / 60, 1),
             "copies": copies,
             "weight": round(self._copy_weight, 2),
+            "own": ls.own_lessons,  # its own fastest clears, kept as lessons (#90)
         }
 
 
