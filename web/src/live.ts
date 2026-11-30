@@ -39,6 +39,9 @@ export type Training = {
   practice: Record<string, Practice>
   lessons: { count?: number; examples?: number; minutes?: number; copies?: number | null; weight?: number }
   sum_of_best?: number // the speedrun: each level's fastest clear, added up (seconds)
+  whole_runs?: number // non-stop (#88): whole runs from 1-1 so far
+  best_whole_run?: WholeRun | null
+  reached?: string // the furthest level any try has reached
   device: string
   workers: number
 }
@@ -81,6 +84,7 @@ export type Status = {
   last_recording: string | null
   teach: { recording: boolean; seconds: number; level: string | null; saved: number; last: string | null; building: string }
   coach?: Coach
+  overnight?: OvernightReport | null // OVERNIGHT (#88)
   moves?: string[] // every move the network can choose (#78)
   run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 (#70)
   lives_on?: boolean // the game's own 3 lives; false: they never run out on screen (#77)
@@ -88,6 +92,36 @@ export type Status = {
 }
 
 /** The AI checking in: "Hey, I need help" (a lesson asked for by the coach). */
+/** A whole run from 1-1 (#88). */
+export type WholeRun = {
+  cleared: number
+  level: string
+  x: number
+  seconds: number
+  splits: [string, number][]
+  reason: string
+  generation: number
+}
+
+/** OVERNIGHT (#88): the night so far, against where it started. */
+export type OvernightReport = {
+  on: boolean
+  started_at: number
+  hours: number
+  generations: number
+  unlocked_start: string[]
+  unlocked_now: string[]
+  reached_start: string | null
+  reached_now: string
+  clear_rates: Record<string, [number | null, number | null]>
+  best_whole_run: WholeRun | null
+  best_whole_run_start: WholeRun | null
+  whole_runs: number
+  restarts: number
+  awake: boolean
+  file: string
+}
+
 export type CheckIn = { id: number; at: number; level: string; x: number; reason: string; picture: boolean }
 
 export type LessonTries = {
@@ -230,6 +264,7 @@ export type Control =
   | { type: 'speed'; value: number }
   | { type: 'reset' }
   | { type: 'train'; action: 'start' | 'pause' }
+  | { type: 'overnight'; on: boolean }
   | { type: 'lives'; on: boolean }
   | { type: 'help'; action: 'train' | 'later'; id: number }
   | { type: 'replay'; id: string }

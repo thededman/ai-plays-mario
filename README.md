@@ -111,6 +111,15 @@ People have taught computers to play *Super Mario Bros.* before, but mostly one 
 
 The methods themselves are known. As far as we could find, this combination isn't. That comes from a web search, not a full survey, so something similar could exist unpublished. Recent research is moving toward agents that handle many levels, for example [a 2026 NYU paper on generalizing Mario agents](https://arxiv.org/pdf/2611.16175). A possible next step for this project is a "world model" learner (such as DreamerV3), which practices inside its own model of the game and needs fewer real attempts.
 
+### Leave it learning overnight
+
+Press **☾ OVERNIGHT** and leave it.
+- Training runs non-stop: tries carry on past every flag, and a fifth are whole runs from 1-1.
+- The Mac is kept awake while the engine runs. Keep it on mains power.
+- Training starts itself again if anything stops it.
+- In the morning, the **OVERNIGHT** panel (or `runs/overnight-report.md`) shows how far it got.
+- **PAUSE LEARNING** ends the night.
+
 ## Run it yourself
 
 **You need:** a Mac with Apple Silicon, [uv](https://docs.astral.sh/uv/), Node 20+, and your own copy of the Super Mario Bros. NES ROM. That can be the plain release or the *Super Mario Bros. + Duck Hunt* two-game cartridge. [Ollama](https://ollama.com) with `qwen3.6:35b-a3b` is only needed for the coach. An Xbox controller paired over Bluetooth is optional.

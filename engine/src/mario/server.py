@@ -36,6 +36,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import lessons, replay
 from .coach import Coach
+from .overnight import Overnight
 from .game import Game
 from .train import Trainer
 
@@ -63,9 +64,11 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
             coach.start()
             if trainer.wanted:
                 resume = asyncio.create_task(resume_training(game, trainer))
+            overnight.resume()  # OVERNIGHT was on when the engine stopped: it carries on (#88)
         yield
         if resume:
             resume.cancel()
+        overnight.close()
         coach.stop()
         trainer.stop()
         game.stop()
@@ -81,6 +84,8 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     )
 
     builder = LessonBuilder()
+    overnight = Overnight(trainer, coach)
+    app.state.overnight = overnight
 
     def lesson_saved(lid: str) -> None:
         builder.request()
@@ -92,10 +97,15 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     app.state.builder = builder
     app.state.coach = coach
 
+    night = {"at": 0.0, "report": None}
+
     def snapshot() -> dict:
         snap = {**game.snapshot(), "training": trainer.snapshot()}
         snap["teach"]["building"] = builder.status
         snap["coach"] = coach.snapshot()
+        if time.time() - night["at"] > 2.0:  # (the report reads training's numbers: not 5 times a second)
+            night["at"], night["report"] = time.time(), overnight.report()
+        snap["overnight"] = night["report"]
         return snap
 
     @app.get("/api/status")
@@ -191,7 +201,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                 if msg.get("type") == "coach" and msg.get("action") == "ask":
                     coach.ask_now()
                     continue
-                handle(game, trainer, msg, builder, coach)
+                handle(game, trainer, msg, builder, coach, overnight)
 
         async def send():
             last_frame, last_status = -1, 0.0
@@ -307,7 +317,8 @@ def lesson_stage(builder: LessonBuilder, trainer: Trainer, saved_at: float) -> s
     return "ready"
 
 
-def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | None" = None, coach: "Coach | None" = None) -> None:
+def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | None" = None, coach: "Coach | None" = None,
+           overnight: "Overnight | None" = None) -> None:
     kind = msg.get("type")
     if kind == "buttons":
         game.human.set_buttons(msg.get("buttons", []))
@@ -336,11 +347,19 @@ def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | No
             game.teach_at(req["level"], req.get("x"), req.get("state"))  # near the spot it asked about
     elif kind == "lives":
         game.set_lives(bool(msg.get("on")))  # the game's own 3 lives, or lives that never run out (#77)
+    elif kind == "overnight" and overnight:
+        # OVERNIGHT (#88): training non-stop, the Mac kept awake, a watchdog, a morning report
+        if msg.get("on") and game.cartridge.ok:
+            overnight.turn_on()
+        elif not msg.get("on"):
+            overnight.turn_off()
     elif kind == "train":
         if msg.get("action") == "start":
             if game.cartridge.ok:
                 trainer.start()
         elif msg.get("action") == "pause":
+            if overnight:
+                overnight.turn_off()  # David paused it: the night is over
             trainer.pause()
 
 

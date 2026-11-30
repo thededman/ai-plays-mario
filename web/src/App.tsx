@@ -3,12 +3,13 @@ import { useController } from './controller'
 import { useLive, type Recording, type Status, type Training } from './live'
 import { GameSound } from './sound'
 import { JUMP_RUN_LABELS, loadLayout, saveLayout, type PadLayout } from './padmap'
-import { levelLength, ROUTE, runClock } from './route'
+import { levelLength, ROUTE, runClock, wholeRunLine } from './route'
 import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
 import { Inf, RunCard } from './Run'
 import { HelpBanner, TriesCard } from './Journey'
+import { OvernightPanel } from './Overnight'
 import { useCheckInAlerts } from './alerts'
 
 const SPEEDS = [1, 2, 4, 8]
@@ -171,6 +172,7 @@ export default function App() {
 
         <section className="col col-left" aria-label="Numbers and controls">
           <TrainingPanel training={status?.training} />
+          <OvernightPanel report={status?.overnight} send={send} />
           <Scoreboard status={status} />
           <ControlDeck status={status} send={send} toggle={toggle} toggleTeach={toggleTeach} sound={sound} />
           <PadPanel
@@ -322,6 +324,11 @@ function TrainingPanel({ training: t }: { training?: Training }) {
             ? `${t.workers} EMULATORS · ${fmt(t.episodes)} RUNS${practiceTries ? ` · ${fmt(practiceTries)} PRACTICE TRIES` : ''}`
             : ''}
       </p>
+      {t && (t.whole_runs ?? 0) > 0 && (
+        <p className="note whole" title="Non-stop: whole runs from 1-1, carrying on past every flag until a life is lost">
+          BEST WHOLE RUN: {wholeRunLine(t.best_whole_run)} · FURTHEST {t.reached}
+        </p>
+      )}
     </div>
   )
 }
@@ -658,6 +665,15 @@ function ControlDeck({
         title="The game's sound (1x speed only)"
       >
         {soundLabel}
+      </button>
+      <button
+        className={`arcade overnight ${status?.overnight?.on ? 'pressed' : ''}`}
+        disabled={!canTrain}
+        onClick={() => send({ type: 'overnight', on: !status?.overnight?.on })}
+        aria-pressed={!!status?.overnight?.on}
+        title="OVERNIGHT: learns on its own, non-stop, with the Mac kept awake; training restarts itself if it stops; a report in the morning"
+      >
+        {status?.overnight?.on ? '☾ OVERNIGHT ON' : '☾ OVERNIGHT'}
       </button>
       <button
         className={`arcade grey ${status?.lives_on ? 'pressed' : ''}`}

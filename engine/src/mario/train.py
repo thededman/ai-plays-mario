@@ -76,6 +76,10 @@ class PPOConfig:
     # exploration goes up to `stall_exploration` (the coach can still set it).
     stall_generations: int = 300
     stall_exploration: float = 0.03
+    # Non-stop (#88): tries carry on past each flag into the next level, and a fifth are whole
+    # runs from 1-1, as a speedrun is played.
+    carry_on: bool = True
+    whole_run_share: float = 0.2
     copy_batch: int = 128  # lesson examples per update
     study_steps: int = 120
     study_keep: float = 2.0  # weight of "keep your old answers on recent screens" while studying
@@ -113,6 +117,10 @@ class Progress:
     settings: dict = field(default_factory=dict)
     recent_ends: dict = field(default_factory=dict)  # level -> how its last 100 full runs ended
     sum_of_best: float = 0.0  # the speedrun: each level's fastest clear, added up (seconds)
+    # Non-stop (#88): whole runs from 1-1, the best of them, and the furthest level any try reached
+    whole_runs: int = 0
+    best_whole_run: dict | None = None
+    reached: str = "1-1"
 
 
 class Trainer:
@@ -177,7 +185,8 @@ class Trainer:
             self.optimizer.load_state_dict(ck["optimizer"])
         p = self.progress
         saved = ck["progress"]
-        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked", "settings"):
+        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked", "settings",
+                  "whole_runs", "best_whole_run", "reached"):
             if k in saved:
                 setattr(p, k, saved[k])
         if "levels" not in saved:  # a checkpoint from before the route: it was all 1-1
@@ -431,6 +440,8 @@ class Trainer:
         # set_attr reads a list as one value per emulator, so each gets its own copy of the list
         envs.set_attr("levels", [self.route.weights()] * self.cfg.n_envs)
         envs.set_attr("lesson_share", {self.route.frontier: self.cfg.frontier_lesson_share})
+        envs.set_attr("carry_on", self.cfg.carry_on)  # non-stop: on past each flag (#88)
+        envs.set_attr("whole_run_share", self.cfg.whole_run_share if self.cfg.carry_on else 0.0)
         envs.set_attr("practice", {lv: self.plan(lv).for_workers() for lv in self.route.unlocked if self.plan(lv).has_spots()})
         if not getattr(self, "_told", False):
             envs.set_attr("weights", self.weights)  # new emulators: the rewards as they stand
@@ -444,6 +455,18 @@ class Trainer:
         by_level: dict[str, list[dict]] = {}
         for e in episodes:
             level = e["level"]
+            if level in romcheck.ROUTE and romcheck.ROUTE.index(level) > romcheck.ROUTE.index(p.reached):
+                p.reached = level  # the furthest any try has got (#88)
+            if e.get("final") and e.get("whole_run"):
+                self._note_whole_run(e)
+            if e.get("carried"):
+                # Reached by carrying on past a flag: counted apart, so a level's clear rate (and
+                # when the next one unlocks) stays about tries from its own start (#88).
+                st = self._level(level)
+                st["carried_tries"] = st.get("carried_tries", 0) + 1
+                st["carried_clears"] = st.get("carried_clears", 0) + (e["reason"] == "flag")
+                st["carried_best"] = max(st.get("carried_best", 0), e["distance"])
+                continue
             self.plan(level).note(e)
             if e.get("piped"):
                 st_all = self._level(level)
@@ -489,6 +512,25 @@ class Trainer:
         p.sum_of_best = round(sum(st["best_time"] for st in p.levels.values() if st.get("best_time")), 2)
         self._watch_stall()
         self._frontier_view()
+
+    def _note_whole_run(self, e: dict) -> None:
+        """A whole run from 1-1 ended: keep the best (most levels, then farthest, then fastest)."""
+        p = self.progress
+        p.whole_runs += 1
+        secs = lambda steps: round(steps * FRAME_SKIP / 60, 2)  # noqa: E731
+        run = {
+            "cleared": len(e.get("splits") or []),
+            "level": e["level"],
+            "x": e["distance"],
+            "seconds": secs(e.get("total_steps", e["steps"])),
+            "splits": [[lv, secs(n)] for lv, n in (e.get("splits") or [])],
+            "reason": e["reason"],
+            "generation": p.generation,
+            "at": time.time(),
+        }
+        best = p.best_whole_run
+        if best is None or (run["cleared"], run["x"], -run["seconds"]) > (best["cleared"], best["x"], -best["seconds"]):
+            p.best_whole_run = run
 
     def _watch_stall(self) -> None:
         """The level being learned hasn't got better for a while: explore more, until it does
@@ -540,7 +582,7 @@ class Trainer:
                     reward[idx] += cfg.gamma * v_final.cpu().numpy()
             rew_buf[t] = torch.as_tensor(reward, device=dev)
             done_buf[t] = torch.as_tensor(terminated | truncated, dtype=torch.float32, device=dev)
-            episodes += finished_attempts(info)
+            episodes += levels_done(info) + finished_attempts(info)
 
         with torch.no_grad():
             _, next_value = model(torch.as_tensor(obs["frames"], device=dev), torch.as_tensor(obs["held"], device=dev))
@@ -672,6 +714,26 @@ class Trainer:
             "copies": copies,
             "weight": round(self._copy_weight, 2),
         }
+
+
+def levels_done(info: dict) -> list[dict]:
+    """Levels cleared this step by tries that carry on into the next one (#88): "level_done",
+    batched field by field like "episode_end" (in "final_info" when the try also ended)."""
+    out = []
+    for src, mask_key in ((info, "_level_done"), (info.get("final_info") or {}, "_level_done")):
+        done = src.get("level_done")
+        if done is None:
+            continue
+        mask = src.get(mask_key)
+        if isinstance(done, dict):
+            keys = [k for k in done if not k.startswith("_")]
+            n = len(done[keys[0]])
+            idx = np.where(mask)[0] if mask is not None else range(n)
+            out += [{k: _plain(done[k][i]) for k in keys} for i in idx]
+        else:
+            idx = np.where(mask)[0] if mask is not None else range(len(done))
+            out += [done[i] for i in idx if done[i] is not None]
+    return out
 
 
 def finished_attempts(info: dict) -> list[dict]:

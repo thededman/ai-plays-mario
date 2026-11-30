@@ -11,6 +11,7 @@ import sqlite3
 import time
 from pathlib import Path
 
+CARRIED = -1  # see add_episodes
 RUNS_DIR = Path(os.environ.get("MARIO_RUNS_DIR") or Path(__file__).resolve().parents[3] / "runs")
 
 SCHEMA = """
@@ -42,6 +43,8 @@ class Store:
             self.db.execute("ALTER TABLE episodes ADD COLUMN practice INTEGER NOT NULL DEFAULT 0")
             self.db.commit()
 
+    # "practice" for a level reached by carrying on past a flag (#88): not a full run from the
+    # level's start, so it stays out of full-run numbers (practice = 0)
     def add_episodes(self, run: str, generation: int, episodes: list[dict]) -> None:
         now = time.time()
         self.db.executemany(
@@ -49,7 +52,7 @@ class Store:
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (now, run, generation, e["level"], e["distance"], e["end_x"], e["reward"], e["steps"], e["reason"],
-                 int(e.get("practice") or 0))
+                 CARRIED if e.get("carried") else int(e.get("practice") or 0))
                 for e in episodes
             ],
         )
