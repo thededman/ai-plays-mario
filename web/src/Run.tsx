@@ -30,10 +30,16 @@ function ResultsCard({ run }: { run: ScreenRun }) {
   const next = Math.ceil(run.phase_left ?? 0)
   const cleared = run.splits.length
   return (
-    <div className="run-card over" role="status" aria-live="polite">
+    <div className={`run-card over ${run.end === 'edge' || run.end === 'won' ? 'good' : ''}`} role="status" aria-live="polite">
       <p className="run-end">{run.end_text ?? 'RUN OVER'}</p>
       <p className="run-no">RUN {run.number}</p>
-      <p className="run-reached">{run.end === 'won' ? 'ALL 32 LEVELS' : `REACHED ${run.level} · X ${run.x}`}</p>
+      <p className="run-reached">
+        {run.end === 'won'
+          ? 'ALL 32 LEVELS'
+          : run.end === 'edge'
+            ? `${run.level} COMES NEXT: TRAINING HASN'T REACHED IT YET`
+            : `REACHED ${run.level} · X ${run.x}`}
+      </p>
       <p className="run-cleared">
         {cleared} {cleared === 1 ? 'LEVEL' : 'LEVELS'} CLEARED
       </p>
@@ -86,6 +92,6 @@ const STUCK = 10 // lives lost on one level that end an endless run (engine: scr
 const endless = (run: ScreenRun) => run.lives_on === false
 
 function bestLine(b: RunBest) {
-  const where = b.end === 'won' ? 'ALL 32 LEVELS' : `${b.level} X ${b.x}`
+  const where = b.end === 'won' ? 'ALL 32 LEVELS' : b.end === 'edge' ? `ALL ${b.cleared} IT KNOWS` : `${b.level} X ${b.x}`
   return `RUN ${b.number} · ${where} · ${b.deaths} LOST · ${runClock(b.seconds)}`
 }

@@ -37,6 +37,9 @@ ENDS = {
     "won": "THE END: 8-4 BEATEN",
     "warp": "A WARP PIPE (NOT ALLOWED)",
     "stuck": "STUCK AT {level}",
+    # into a level training hasn't unlocked: the network has never played it, so the run ends
+    # there as a good one instead of standing still until the clock runs out (#84)
+    "edge": "CLEARED ALL IT HAS LEARNED",
 }
 
 

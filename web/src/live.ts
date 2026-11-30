@@ -112,7 +112,7 @@ export type RunBest = {
   x: number
   seconds: number
   deaths: number
-  end: 'game_over' | 'won' | 'warp' | 'stuck' | null
+  end: 'game_over' | 'won' | 'warp' | 'stuck' | 'edge' | null
   mode?: 'endless' | 'lives'
 }
 
@@ -127,7 +127,7 @@ export type ScreenRun = {
   lives: number
   deaths: number
   splits: { level: string; seconds: number }[] // each level finished in this run
-  end: 'game_over' | 'won' | 'warp' | 'stuck' | null
+  end: 'game_over' | 'won' | 'warp' | 'stuck' | 'edge' | null // edge: reached a level not learned yet (#84)
   end_text: string | null
   lives_on?: boolean // false: lives never run out (#77)
   tries_left?: number | null // lives never run out: tries left on this level before STUCK AT
