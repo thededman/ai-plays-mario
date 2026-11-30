@@ -17,17 +17,18 @@ import numpy as np
 
 from . import practice, replay, romcheck
 from .preprocess import ACTIONS, FRAME_SKIP, HELD_SIZE, SIZE, STACK, FrameStack, HeldTracker, button_array
-from .ram import read_state
+from .ram import OPER_TASK, read_state
 from collections import deque
 
-from .reward import RewardWeights, cleared, score_step
+from .reward import RewardWeights, cleared, route_next, score_step
 
 LESSON_SHARE = 0.2  # share of attempts on a level started along one of David's lessons
 PIPE_AFTER = 200  # px into the level before going down a pipe counts as a choice (#78)
 CLAWBACK_STEPS = 15  # a death gives back the new ground of the last second (15 decisions)
 LESSON_LEAD = (32, 400)  # lesson starts this far before the hard spot are the ones to practise
 STUCK_STEPS = 150  # decisions (10 s of game time) without beating the attempt's best x
-MAX_STEPS = 4000  # decisions per attempt (~4.5 min of game time)
+MAX_STEPS = 4000  # decisions per level of an attempt (~4.5 min of game time)
+WHOLE_RUN_SHARE = 0.2  # tries started at 1-1 as a whole run (#88; the trainer may set it)
 
 
 class MarioEnv(gym.Env):
@@ -48,6 +49,11 @@ class MarioEnv(gym.Env):
         self._starts: dict[str, bytes] = {}  # each level's start point, read once
         self.lesson_starts: dict[str, list] | None = None  # set by the trainer: {level: [[x, state], ...]}
         self.lesson_share: dict[str, float] | None = None  # set by the trainer: more on the level being learned
+        # Non-stop (#88): a try that clears its level carries straight on into the next one, and
+        # some tries are whole runs from 1-1. Set by the trainer.
+        self.carry_on = True
+        self.whole_run_share = WHOLE_RUN_SHARE
+        self.whole_run = False
         self.from_lesson = False
         self.practice_spot = 0  # the hard spot this attempt practises (0: a full run)
         self.start_x = 0
@@ -66,12 +72,19 @@ class MarioEnv(gym.Env):
 
     def _reset_counters(self):
         self.furthest: dict[int, int] = {}  # map (area pointer) -> furthest x this attempt
-        self.steps = 0
+        self.steps = 0  # decisions this try (every level of it)
+        self.level_steps = 0  # ...on the level it is on
         self.best_x = 0
         self.since_best = 0
         self.total_reward = 0.0
         self.state = None
         self.start_level = None
+        self.first_level = None  # the level the try began on
+        self.carried = False  # the level it is on was reached by carrying on past a flag
+        self.splits: list[list] = []  # [level, decisions] for each level cleared this try
+        self._between = False  # a flag reached: the level's ending plays out before the next
+        self._entering = False  # ...and then the next level's opening, until Mario is in play
+        self._done_levels: list[dict] = []  # levels cleared this step, for the trainer
         self._recent_ground: deque[float] = deque(maxlen=CLAWBACK_STEPS)
         self._piped = False  # the pipe bonus is paid once an attempt
 
@@ -92,12 +105,16 @@ class MarioEnv(gym.Env):
         self.cartridge_game = status.cartridge.game
 
     def _pick_start(self) -> None:
-        """Choose this attempt's level from the trainer's list (weighted), or stay on ours."""
+        """Choose this attempt's level from the trainer's list (weighted), or stay on ours. A
+        fifth of tries are whole runs from 1-1 (#88)."""
+        self.whole_run = False
         if not self.levels:
             return
         names = [lv for lv, _ in self.levels]
         weights = np.array([w for _, w in self.levels], dtype=np.float64)
         level = names[self.np_random.choice(len(names), p=weights / weights.sum())]
+        if self.carry_on and self.np_random.random() < self.whole_run_share:
+            level, self.whole_run = "1-1", True
         name = romcheck.state_name(level)
         if name == self.start_state:
             return
@@ -118,12 +135,13 @@ class MarioEnv(gym.Env):
         self.recorder.clear()
         self.practice_spot = 0
         self.from_lesson = False
-        frame = self._maybe_start_at_lesson(frame)
-        if not self.from_lesson:
-            frame = self._maybe_practise(frame)
+        if not self.whole_run:  # a whole run starts at 1-1's start, always
+            frame = self._maybe_start_at_lesson(frame)
+            if not self.from_lesson:
+                frame = self._maybe_practise(frame)
         self.state = read_state(self.retro_env.get_ram())
         self.start_x = self.state.x
-        self.start_level = self.state.level
+        self.start_level = self.first_level = self.state.level
         self._start_area = self.state.area_ptr
         self._captured = {self.state.x // practice.WAYPOINT}
         self.held.reset()
@@ -135,13 +153,32 @@ class MarioEnv(gym.Env):
         reward, done, reason, frame = 0.0, False, None, None
         ground = 0.0
         new_ground = False
+        self._done_levels = []
         for _ in range(FRAME_SKIP):
             self.recorder.add(buttons)
             frame, _, terminated, truncated, _ = self.retro_env.step(held)
             cur = read_state(self.retro_env.get_ram())
+            if self._between or self._entering:
+                # A flag was reached: the level's ending (the slide, the walk to the castle), the
+                # "WORLD 1-2" screen and the next level's opening play out, unscored, until Mario
+                # is in play there (#88). (For a few frames the game still says x 3266, 1-1's: as
+                # the level's furthest point, that made all of 1-2 look like no new ground.)
+                if self._between and cur.level != self.start_level:
+                    self._next_level(cur)
+                if self._entering and self._in_play(cur):
+                    self._entering = False
+                    self.furthest = {cur.area_ptr: cur.x}
+                    self.best_x = self.start_x = cur.x
+                    self._start_area = cur.area_ptr
+                    self._captured = {cur.x // practice.WAYPOINT}
+                self.state = cur
+                if terminated or truncated:
+                    done, reason = True, "death"
+                    break
+                continue
             self._capture(cur)
             furthest = self.furthest.get(cur.area_ptr, cur.x if cur.area_ptr != self.state.area_ptr else self.state.x)
-            # Down a pipe, into a sideways one, or up a vine: the pipe bonus, once a try (#78). The
+            # Down a pipe, into a sideways one, or up a vine: the pipe bonus, once a level (#78). The
             # game says so itself (the player state); a map change alone doesn't (2-1 changes map
             # at x 825 by itself). Only once Mario has got PIPE_AFTER into the level himself: 1-2's
             # opening walk into its pipe isn't a choice.
@@ -156,7 +193,19 @@ class MarioEnv(gym.Env):
             reward += out.reward
             ground += out.progress
             if out.done or terminated or truncated:
-                done, reason = True, out.reason or "death"
+                reason = out.reason or "death"
+                if reason == "flag" and self.carry_on and route_next(self.start_level) and not (terminated or truncated):
+                    # Cleared: on into the next level, non-stop (#88).
+                    self.best_x = max(self.best_x, cur.x)
+                    self._done_levels.append(self._summary("flag", self._save_replay("flag")))
+                    self.splits.append([self.start_level, self.level_steps + 1])
+                    if cur.level != self.start_level:  # a castle's axe: already in the next level
+                        self._next_level(cur)
+                    else:
+                        self._between = True
+                    reason = None
+                    continue
+                done = True
                 break
         self._recent_ground.append(ground)
         if reason == "death":
@@ -165,12 +214,14 @@ class MarioEnv(gym.Env):
             reward -= sum(self._recent_ground)
         self.held.after(int(action))
         self.steps += 1
+        self.level_steps += 1
         self.total_reward += reward
         x = self.state.x
-        self.best_x = max(self.best_x, x)  # furthest on any map, for the numbers
+        if not (self._between or self._entering):
+            self.best_x = max(self.best_x, x)  # furthest on any map, for the numbers
         # "Stuck" counts from the last new ground on the map Mario is on, so a bonus room or a
         # level's later part (where x starts again) isn't mistaken for standing still.
-        self.since_best = 0 if new_ground else self.since_best + 1
+        self.since_best = 0 if (new_ground or self._between or self._entering) else self.since_best + 1
         truncated = False
         if not done and self.since_best >= STUCK_STEPS:
             # Stuck: no new ground for 10 s. It ends the attempt and costs, so the network learns
@@ -179,40 +230,81 @@ class MarioEnv(gym.Env):
             penalty = self.weights.stuck / self.weights.scale
             reward -= penalty
             self.total_reward -= penalty
-        elif not done and self.steps >= MAX_STEPS:
+        elif not done and self.level_steps >= MAX_STEPS:
             truncated, reason = True, "timeout"
         info = {}
+        if self._done_levels:
+            info["level_done"] = self._done_levels[-1]  # (one level a step: a flag takes seconds)
         if done or truncated:
-            rid = ""
-            if cleared(reason) and not self.practice_spot:  # made it: keep the run so it can be watched again
-                rid = replay.save(
-                    cartridge=self.cartridge_game,
-                    state=self.start_state,
-                    recorder=self.recorder,
-                    level=self.start_level,
-                    distance=self.best_x,
-                    reason=reason,
-                    source="training",
-                    player="network",
-                    generation=self.generation,
-                )
-            info["episode_end"] = {
-                "level": self.start_level,
-                "distance": self.best_x,
-                "end_x": x,
-                "reward": round(self.total_reward, 3),
-                "steps": self.steps,
-                "reason": reason,
-                "replay": rid,
-                "practice": self.practice_spot,
-                "from_lesson": self.from_lesson,
-                "time_left": self.state.time,  # the game's clock: what a flag's time bonus counts
-                "start_x": self.start_x,
-                "piped": self._piped,  # went down a pipe (or up a vine) into another map (#78)
-            }
+            info["episode_end"] = {**self._summary(reason, self._save_replay(reason)), "final": True}
         obs = {"frames": self.stack.push(frame), "held": self.held.features()}
         return obs, reward, done, truncated, info
 
+    def _save_replay(self, reason: str) -> str:
+        """A clear from a level's own start point: keep it so it can be watched again. (Not one
+        reached by carrying on, which has no start point to play back from.)"""
+        if not cleared(reason) or self.practice_spot or self.carried:
+            return ""
+        return replay.save(
+            cartridge=self.cartridge_game,
+            state=self.start_state,
+            recorder=self.recorder,
+            level=self.start_level,
+            distance=self.best_x,
+            reason=reason,
+            source="training",
+            player="network",
+            generation=self.generation,
+        )
+
+    def _summary(self, reason: str, rid: str) -> dict:
+        """How the level ended, for the trainer (one per level of a try)."""
+        return {
+            "level": self.start_level,
+            "distance": self.best_x,
+            "end_x": self.state.x,
+            "reward": round(self.total_reward, 3),
+            "steps": self.level_steps,
+            "reason": reason,
+            "replay": rid,
+            "practice": self.practice_spot,
+            "from_lesson": self.from_lesson,
+            "time_left": self.state.time,  # the game's clock: what a flag's time bonus counts
+            "start_x": self.start_x,
+            "piped": self._piped,  # went down a pipe (or up a vine) into another map (#78)
+            # Non-stop (#88): reached by carrying on past a flag (not from the level's start
+            # point: kept apart from its clear rate), and a whole run's levels so far
+            "carried": self.carried,
+            "whole_run": self.whole_run,
+            "first_level": self.first_level,
+            "splits": [list(sp) for sp in self.splits],
+            "total_steps": self.steps,
+        }
+
+    def _in_play(self, cur) -> bool:
+        """Mario is in play: the level is running and he is under control (not the "WORLD 1-2"
+        screen, not a level's opening walk)."""
+        r = self.retro_env.get_ram()
+        return r[OPER_TASK] == 3 and cur.pstate == 0x08
+
+    def _next_level(self, cur) -> None:
+        """Carrying on: the next level starts, with its own ground, numbers and pipe bonus (its
+        furthest point is set once Mario is in play there)."""
+        self._between = False
+        self._entering = True
+        self.start_level = cur.level
+        self.carried = True
+        self.practice_spot = 0
+        self.from_lesson = False
+        self.furthest = {}
+        self.best_x = self.start_x = cur.x
+        self.since_best = 0
+        self.level_steps = 0
+        self._piped = False
+        self._recent_ground.clear()
+        self._start_area = cur.area_ptr
+        self._captured = {cur.x // practice.WAYPOINT}
+        self.recorder.clear()
 
     def _maybe_start_at_lesson(self, frame):
         """Start along one of David's lessons on this level, now and then: what he showed there

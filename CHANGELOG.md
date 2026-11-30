@@ -6,6 +6,35 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.26.0] — 2026-11-29
+
+### Added
+- **Non-stop training** (#88). David: "we need the TRAINING MODE to play the whole game until
+  it is completed... for speedruns."
+  - **A try that clears its level carries straight on into the next one** until it loses a
+    life, as in a real run.
+  - **1 try in 5 is a whole run from 1-1.**
+  - **Tries reached by carrying on are counted apart**, so a level's clear rate, and when the
+    next level unlocks, are still about tries from its own start.
+  - **The training panel shows the best whole run** (levels cleared, how far, its time) and the
+    furthest level any try has reached.
+- **OVERNIGHT** (#88): "I want to run this over night to see how far this can get on it's own
+  then repeat until I check in the morning."
+  - **One button:** training runs non-stop and the coach keeps checking every 5 minutes.
+  - **The Mac is kept awake** while the engine runs (macOS `caffeinate`).
+  - **A watchdog starts training again** if it stops for any reason, and counts each restart.
+  - **It carries on after an engine restart.** PAUSE LEARNING ends the night.
+  - **The morning report:**
+    - **In the viewer**, the OVERNIGHT panel shows the hours, generations, the furthest level
+      reached, the level being learned, the best whole run with its splits, and each level's
+      clear rate then and now.
+    - **As a file**, `runs/overnight-report.md`, written every 10 minutes and at the end.
+
+### Fixed
+- Carrying into a new level, the game still reports the old level's x for a few frames (3,266
+  after 1-1). Training now waits until Mario is in play on the new level before scoring it;
+  otherwise all of 1-2 looked like no new ground, and the try ended "stuck".
+
 ## [0.25.2] — 2026-11-29
 
 ### Fixed

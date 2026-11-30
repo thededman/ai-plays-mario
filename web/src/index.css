@@ -2042,3 +2042,99 @@ button {
   color: var(--phosphor);
   text-shadow: 0 0 1.2cqw rgb(77 255 166 / 0.5);
 }
+
+/* --- OVERNIGHT (#88) --------------------------------------------------------------------- */
+
+.arcade.overnight {
+  color: var(--ink);
+  background: #2b2a52;
+  box-shadow: 0 5px 0 #16152c;
+}
+
+.arcade.overnight.pressed {
+  color: var(--void);
+  background: var(--cyan);
+}
+
+.panel.overnight.on {
+  border-color: var(--cyan);
+}
+
+.night-line {
+  margin: 4px 0;
+  font-size: 18px;
+}
+
+.night-line .lbl,
+.note.whole {
+  font-family: var(--pixel);
+  font-size: 8px;
+}
+
+.night-line .lbl {
+  color: var(--void);
+  background: var(--cyan);
+  padding: 2px 4px;
+  margin-right: 4px;
+}
+
+.note.whole {
+  color: var(--cyan);
+  margin-top: 6px;
+  line-height: 1.6;
+}
+
+.night-splits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+  color: var(--phosphor);
+}
+
+.night-table {
+  width: 100%;
+  margin: 6px 0;
+  border-collapse: collapse;
+  font-size: 17px;
+}
+
+.night-table th {
+  font-family: var(--pixel);
+  font-size: 8px;
+  color: var(--ink-dim);
+  text-align: left;
+  font-weight: normal;
+}
+
+.night-table td {
+  padding: 1px 0;
+}
+
+.night-table tr.up td:last-child {
+  color: var(--phosphor);
+}
+
+.night-table tr.down td:last-child {
+  color: var(--red);
+}
+
+.night-foot {
+  margin: 6px 0 0;
+  font-size: 15px;
+  color: var(--ink-dim);
+}
+
+.night-again {
+  margin-left: 8px;
+  font-family: var(--pixel);
+  font-size: 8px;
+  padding: 4px 6px;
+  border: 0;
+  color: var(--void);
+  background: var(--cyan);
+  cursor: pointer;
+}

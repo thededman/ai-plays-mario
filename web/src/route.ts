@@ -1,3 +1,5 @@
+import type { WholeRun } from './live'
+
 // The route: every level from 1-1 to 8-4, in order, no warps (a speedrun, #68).
 
 export type Stop = { level: string }
@@ -21,3 +23,10 @@ export const levelLength = (level: string, flagX?: number) => (flagX && flagX > 
 
 /** Seconds as a speedrun clock: 21.6 -> 0:21.60, 83.4 -> 1:23.40. */
 export const runClock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`
+
+/** The best whole run from 1-1, as one line: "3 LEVELS · TO 1-4 X 900 · 2:20.20". */
+export function wholeRunLine(b: WholeRun | null | undefined) {
+  if (!b) return 'NONE YET'
+  return `${b.cleared} ${b.cleared === 1 ? 'LEVEL' : 'LEVELS'} · TO ${b.level} X ${b.x} · ${runClock(b.seconds)}`
+}
+
