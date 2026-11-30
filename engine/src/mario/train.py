@@ -44,9 +44,7 @@ class PPOConfig:
     epochs: int = 4
     minibatches: int = 8
     lr: float = 1e-4
-    # Looks about 6 s ahead (100 decisions): long enough to see that waiting on 1-3's lift pays
-    # (0.95 saw about 1 s: the wait only cost time, #76).
-    gamma: float = 0.99
+    gamma: float = 0.95  # looks a little further ahead: backing out of a trap pays off seconds later
     gae_lambda: float = 0.95
     clip: float = 0.2
     entropy: float = 0.01

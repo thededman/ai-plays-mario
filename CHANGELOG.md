@@ -24,8 +24,8 @@ All notable changes to AI Plays Mario. Format follows
     before where training keeps dying. Before, most lesson starts were the level's own start.
   - **Dying costs what it should:** a death gives back the last second of new ground. Before,
     the jump into 1-3's pit earned almost what the death cost.
-  - **It looks about 6 seconds ahead** (was about 1), long enough to see that waiting on a lift
-    pays.
+  - **Not changed: how far ahead it looks** (about 1 second). A test that had it look about 6
+    seconds ahead made it forget 1-1 (94% fell to 45–70%), so that change was left out.
   - **It explores more when stuck:** when the level being learned hasn't improved for about 10
     minutes, exploration goes up until it does. The coach may set it up to 0.05 (was 0.03).
 - **The help loop:**
@@ -35,6 +35,11 @@ All notable changes to AI Plays Mario. Format follows
     worst spot are used. Before, 8 of its last 15 reviews had a request thrown away for that.
   - If the AI makes fewer than 3 of its 5 tries after a lesson, it checks in again for the same
     place.
+
+- **Tested on a copy of David's run for 25 minutes:**
+  - 1-3 full runs cleared went from 1.1% to 79%, and past the gap from 1.3% to 87%.
+  - 1-4 unlocked for the first time.
+  - 1-1 held at 91% (was 94%). 1-2 dipped to 77% (was 89%) as training moved on to 1-4.
 
 ### Fixed
 - A lesson started just after a death recorded Mario at x 0 when he was really at 1064: its
