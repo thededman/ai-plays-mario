@@ -6,6 +6,27 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.28.0] — 2026-11-30
+
+### Added
+- **New heights pay at a wall** (#90), for 2-2 under water. David chose this after the test of
+  the planned SWIM move.
+  - **What the test found:**
+    - Tapping A keeps Mario at the top of the water, where a coral overhang at x 1,234 blocks
+      him.
+    - The network already swims there with the moves it has; it just never sank to the gap
+      lower down.
+    - A script that held Mario at mid-depth got through.
+  - **A wall** is a hard spot practised at least 100 times and passed less than 5% of the
+    time.
+  - **Near a wall** (from 192 px before it to 32 px past), each new place a try reaches pays.
+    A place is a 32-px square: how far along, and how high or deep.
+    - The pay is less the more often tries have been there, so the heights it never tries pay
+      most.
+    - At most 3 a try (the same scale as other rewards), less than a death costs.
+  - **It stops by itself** once the spot is passed 5% of the time or more.
+  - **The practice line marks a wall** with ↕ instead of ▼.
+
 ## [0.27.0] — 2026-11-30
 
 ### Changed

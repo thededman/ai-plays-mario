@@ -508,6 +508,7 @@ function RouteStrip({ status }: { status: Status | null }) {
   const trained = level ? training?.levels?.[level] : undefined
   const bestHere = Math.max((level && best[level]) || 0, trained?.best ?? 0)
   const spots = (level && training?.practice?.[level]?.spots) || []
+  const walls = new Set((level && training?.practice?.[level]?.walls) || [])
   const unlocked = new Set(training?.unlocked ?? ['1-1'])
   const frontier = training?.frontier
   const timed = ROUTE.filter((s) => training?.levels?.[s.level]?.best_time).length
@@ -572,8 +573,13 @@ function RouteStrip({ status }: { status: Status | null }) {
           {[...spots]
             .sort((a, b) => a.x - b.x)
             .map((sp) => (
-              <span key={sp.x} className={`spot-chip ${(sp.pass_rate ?? 0) >= 90 ? 'good' : ''}`}>
-                ▼{sp.x} {sp.pass_rate === null ? '…' : `${Math.round(sp.pass_rate)}%`}
+              <span
+                key={sp.x}
+                className={`spot-chip ${(sp.pass_rate ?? 0) >= 90 ? 'good' : ''} ${walls.has(sp.x) ? 'wall' : ''}`}
+                title={walls.has(sp.x) ? 'A wall: almost no try gets past, so reaching a new height here pays' : undefined}
+              >
+                {walls.has(sp.x) ? '↕' : '▼'}
+                {sp.x} {sp.pass_rate === null ? '…' : `${Math.round(sp.pass_rate)}%`}
               </span>
             ))}
         </p>

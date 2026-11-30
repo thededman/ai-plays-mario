@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import gzip
 
+import math
+
 import gymnasium as gym
 import numpy as np
 
@@ -29,6 +31,16 @@ LESSON_LEAD = (32, 400)  # lesson starts this far before the hard spot are the o
 STUCK_STEPS = 150  # decisions (10 s of game time) without beating the attempt's best x
 MAX_STEPS = 4000  # decisions per level of an attempt (~4.5 min of game time)
 WHOLE_RUN_SHARE = 0.2  # tries started at 1-1 as a whole run (#88; the trainer may set it)
+# Walls (#90): a hard spot almost no try gets past. On Nov 29, 2-2 had one under water at x 1,234:
+# every try swam at the top, against a coral overhang, and in 7 hours none tried the gap lower
+# down (a script that sank to mid-depth there got through). Near a wall, each new place an attempt
+# reaches (a 32-px square: how far along, and how high or deep) pays a bonus, less the more often
+# tries have been there, so the rarely tried heights pay most.
+DEPTH_LEAD = 192  # px before a wall where new heights pay
+DEPTH_PAST = 32  # ...and just beyond it
+DEPTH_CELL = 32  # px: the size of a "place"
+DEPTH_BONUS = 15.0  # a place no try has reached yet (the same units as RewardWeights: /scale)
+DEPTH_CAP = 30.0  # at most this much a try, so it never pays more than the death it may risk
 
 
 class MarioEnv(gym.Env):
@@ -59,6 +71,8 @@ class MarioEnv(gym.Env):
         self.start_x = 0
         self.recorder = replay.Recorder()
         self.weights = weights or RewardWeights()
+        self.walls: dict[str, list[int]] | None = None  # set by the trainer: {level: [x, ...]} (#90)
+        self._depth_counts: dict[tuple, int] = {}  # (level, wall, x cell, y cell) -> tries that got there
         self.stack = FrameStack()
         self.held = HeldTracker()
         self.action_space = gym.spaces.Discrete(len(ACTIONS))
@@ -87,6 +101,8 @@ class MarioEnv(gym.Env):
         self._done_levels: list[dict] = []  # levels cleared this step, for the trainer
         self._recent_ground: deque[float] = deque(maxlen=CLAWBACK_STEPS)
         self._piped = False  # the pipe bonus is paid once an attempt
+        self._depth_seen: set[tuple] = set()  # places near a wall this try has reached (#90)
+        self._depth_paid = 0.0
 
     def _open(self):
         status = romcheck.check()
@@ -208,6 +224,8 @@ class MarioEnv(gym.Env):
                 done = True
                 break
         self._recent_ground.append(ground)
+        if not (self._between or self._entering or reason == "death"):
+            reward += self._depth_bonus()
         if reason == "death":
             # The fatal jump earned its own new ground on the way down: give the last second's
             # back, so dying always costs the full death penalty (#76: at 1-3's gap it cost 0.6).
@@ -239,6 +257,26 @@ class MarioEnv(gym.Env):
             info["episode_end"] = {**self._summary(reason, self._save_replay(reason)), "final": True}
         obs = {"frames": self.stack.push(frame), "held": self.held.features()}
         return obs, reward, done, truncated, info
+
+    def _depth_bonus(self) -> float:
+        """A new place near a wall (#90): DEPTH_BONUS / sqrt(1 + tries that got there before),
+        once a try, at most DEPTH_CAP a try. Scaled like every other reward."""
+        st = self.state
+        walls = (self.walls or {}).get(st.level) if st is not None else None
+        if not walls or st.dying or self._depth_paid >= DEPTH_CAP:
+            return 0.0
+        for wall in walls:
+            if wall - DEPTH_LEAD <= st.x <= wall + DEPTH_PAST:
+                place = (st.level, wall, st.x // DEPTH_CELL, st.y // DEPTH_CELL)
+                if place in self._depth_seen:
+                    return 0.0
+                self._depth_seen.add(place)
+                n = self._depth_counts.get(place, 0)
+                self._depth_counts[place] = n + 1
+                bonus = min(DEPTH_BONUS / math.sqrt(1 + n), DEPTH_CAP - self._depth_paid)
+                self._depth_paid += bonus
+                return bonus / self.weights.scale
+        return 0.0
 
     def _save_replay(self, reason: str) -> str:
         """A clear from a level's own start point: keep it so it can be watched again. (Not one

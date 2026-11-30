@@ -29,6 +29,11 @@ MAX_SPOTS = 5
 MIN_SHARE = 0.04  # a spot needs at least this share of recent deaths
 MIN_DEATHS = 100  # practice starts once full runs have died this often
 DEFAULT_SHARE = 0.5  # share of attempts that practise
+# A wall (#90): a spot that tries starting before it reach this often (full runs and practice
+# alike) and almost never get past. Near one, new heights pay (see env.DEPTH_BONUS), so tries look
+# for another way through.
+WALL_TRIES = 100
+WALL_PASS = 5.0  # % of practice tries that got past
 
 
 def hard_spots(death_xs, max_spots: int = MAX_SPOTS, min_share: float = MIN_SHARE) -> list[list[int]]:
@@ -75,11 +80,16 @@ class PracticePlan:
         self.records: dict[int, SpotRecord] = {}
         self.attempts = 0
         self.coach_spots: list[int] = []  # places the coach asked to practise (newest last, at most 3)
+        self.reach: dict[int, SpotRecord] = {}  # spot -> tries that got to it from before: passed or not (#90)
 
     def add_coach_spot(self, x: int) -> None:
         self.coach_spots = [s for s in self.coach_spots if abs(s - x) >= SPOT_BUCKET][-2:] + [x]
 
     def note(self, episode: dict) -> None:
+        start = episode.get("start_x", 0) or 0
+        for x in {x for x, _ in self.spots} | set(self.coach_spots):
+            if start < x - SPOT_BUCKET and episode["distance"] >= x - SPOT_BUCKET:
+                self.reach.setdefault(x, SpotRecord()).add(passed(x, episode["distance"]))
         if episode.get("from_lesson"):
             return  # started where a lesson began: not a hard spot's practice
         spot = episode.get("practice") or 0
@@ -91,6 +101,16 @@ class PracticePlan:
 
     def refresh(self) -> None:
         self.spots = hard_spots(self.full_run_deaths)
+
+    def walls(self) -> list[int]:
+        """The spots (its own and the coach's) that are walls: reached WALL_TRIES times or more by
+        tries that started before them, passed under WALL_PASS % of the time."""
+        out = []
+        for x in [x for x, _ in self.spots] + self.coach_spots:
+            r = self.reach.get(x)
+            if r is not None and len(r.tries) >= WALL_TRIES and r.pass_rate < WALL_PASS and x not in out:
+                out.append(x)
+        return out
 
     def has_spots(self) -> bool:
         return bool(self.spots or self.coach_spots)
@@ -106,7 +126,9 @@ class PracticePlan:
         return {"spots": spots, "share": self.share}
 
     def snapshot(self) -> dict:
+        walls = set(self.walls())
         return {
+            "walls": sorted(walls),  # where new heights pay (#90)
             "share": self.share,
             "attempts": self.attempts,
             "spots": [

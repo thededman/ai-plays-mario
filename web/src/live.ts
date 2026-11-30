@@ -62,6 +62,7 @@ export type Practice = {
   share?: number
   attempts?: number
   spots?: { x: number; deaths: number; pass_rate: number | null }[]
+  walls?: number[] // spots almost never passed, where new heights pay (#90)
 }
 
 export type Status = {
