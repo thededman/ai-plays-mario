@@ -18,9 +18,13 @@ import numpy as np
 from . import practice, replay, romcheck
 from .preprocess import ACTIONS, FRAME_SKIP, HELD_SIZE, SIZE, STACK, FrameStack, HeldTracker, button_array
 from .ram import read_state
+from collections import deque
+
 from .reward import RewardWeights, cleared, score_step
 
-LESSON_SHARE = 0.2  # share of attempts on a level started where one of David's lessons began
+LESSON_SHARE = 0.2  # share of attempts on a level started along one of David's lessons
+CLAWBACK_STEPS = 15  # a death gives back the new ground of the last second (15 decisions)
+LESSON_LEAD = (32, 400)  # lesson starts this far before the hard spot are the ones to practise
 STUCK_STEPS = 150  # decisions (10 s of game time) without beating the attempt's best x
 MAX_STEPS = 4000  # decisions per attempt (~4.5 min of game time)
 
@@ -42,6 +46,7 @@ class MarioEnv(gym.Env):
         self.waypoints: dict[tuple[str, int], bytes] = {}  # save points: (level, 64-px stretch) -> state
         self._starts: dict[str, bytes] = {}  # each level's start point, read once
         self.lesson_starts: dict[str, list] | None = None  # set by the trainer: {level: [[x, state], ...]}
+        self.lesson_share: dict[str, float] | None = None  # set by the trainer: more on the level being learned
         self.from_lesson = False
         self.practice_spot = 0  # the hard spot this attempt practises (0: a full run)
         self.start_x = 0
@@ -66,6 +71,7 @@ class MarioEnv(gym.Env):
         self.total_reward = 0.0
         self.state = None
         self.start_level = None
+        self._recent_ground: deque[float] = deque(maxlen=CLAWBACK_STEPS)
 
     def _open(self):
         status = romcheck.check()
@@ -125,6 +131,7 @@ class MarioEnv(gym.Env):
         buttons = ACTIONS[int(action)]
         held = button_array(buttons, self.buttons)
         reward, done, reason, frame = 0.0, False, None, None
+        ground = 0.0
         new_ground = False
         for _ in range(FRAME_SKIP):
             self.recorder.add(buttons)
@@ -138,9 +145,15 @@ class MarioEnv(gym.Env):
             self.furthest[cur.area_ptr] = max(furthest, cur.x)
             self.state = cur
             reward += out.reward
+            ground += out.progress
             if out.done or terminated or truncated:
                 done, reason = True, out.reason or "death"
                 break
+        self._recent_ground.append(ground)
+        if reason == "death":
+            # The fatal jump earned its own new ground on the way down: give the last second's
+            # back, so dying always costs the full death penalty (#76: at 1-3's gap it cost 0.6).
+            reward -= sum(self._recent_ground)
         self.held.after(int(action))
         self.steps += 1
         self.total_reward += reward
@@ -192,18 +205,35 @@ class MarioEnv(gym.Env):
 
 
     def _maybe_start_at_lesson(self, frame):
-        """Start where one of David's lessons on this level began, now and then: what he showed
-        there (a tricky jump, a hidden block) gets tried over and over."""
+        """Start along one of David's lessons on this level, now and then: what he showed there
+        (a tricky jump, a hidden block) gets tried over and over. Mostly just before where
+        training keeps dying (#76), so it practises what he did there, not the easy start."""
         level = read_state(self.retro_env.get_ram()).level
         starts = (self.lesson_starts or {}).get(level)
-        if not starts or self.np_random.random() >= LESSON_SHARE:
+        share = (self.lesson_share or {}).get(level, LESSON_SHARE)
+        if not starts or self.np_random.random() >= share:
             return frame
-        x, state = starts[self.np_random.integers(len(starts))]
+        x, state = self._pick_lesson_start(level, starts)
         self.retro_env.em.set_state(state)
         frame, *_ = self.retro_env.step(np.zeros(len(self.buttons), np.int8))
         self.practice_spot = max(1, int(x))  # counted apart from full runs, like practice
         self.from_lesson = True
         return frame
+
+    def _pick_lesson_start(self, level: str, starts: list) -> list:
+        """A lesson start just before the level's worst hard spot (7 times in 10), else one before
+        it, else any."""
+        spots = ((self.practice or {}).get(level) or {}).get("spots") or []
+        if spots:
+            hard = int(max(spots, key=lambda s: s[1])[0])
+            lo, hi = hard - LESSON_LEAD[1], hard - LESSON_LEAD[0]
+            near = [s for s in starts if lo <= s[0] <= hi]
+            before = [s for s in starts if s[0] < hard]
+            if near and self.np_random.random() < 0.7:
+                return near[self.np_random.integers(len(near))]
+            if before:
+                return before[self.np_random.integers(len(before))]
+        return starts[self.np_random.integers(len(starts))]
 
     def _maybe_practise(self, frame):
         """Start this attempt before a hard spot, if the trainer asked for practice and the dice

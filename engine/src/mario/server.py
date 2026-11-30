@@ -87,6 +87,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         coach.answered(game.last_lesson_level)  # David trained it there: its check-in is answered
 
     game.on_lesson = lesson_saved
+    game.check_in = coach.check_in  # the screen asks again when its tries after a lesson mostly fail
     game.lesson_stage = lambda saved_at: lesson_stage(builder, trainer, saved_at)
     app.state.builder = builder
     app.state.coach = coach
@@ -332,7 +333,7 @@ def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | No
         # mode at the start of that level.
         req = coach.dismiss(msg.get("id"))
         if req and msg.get("action") == "train" and game.cartridge.ok:
-            game.teach_at(req["level"])
+            game.teach_at(req["level"], req.get("x"), req.get("state"))  # near the spot it asked about
     elif kind == "train":
         if msg.get("action") == "start":
             if game.cartridge.ok:

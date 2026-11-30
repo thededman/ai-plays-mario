@@ -59,9 +59,15 @@ class FakeEm:
 class FakeEnv:
     em = FakeEm()
 
+    placed = True  # Mario in play (after a death he isn't, for a moment)
+
     def get_ram(self):
         r = np.zeros(0x800, np.uint8)
         r[0x0772] = 3  # a level is running
+        r[0x075F], r[0x075C] = 0, 1  # 1-2
+        r[0x006D], r[0x0086] = 900 // 256, 900 % 256  # x 900
+        r[0x000E] = 0x08 if self.placed else 0x00
+        r[0x001D] = 0  # on the ground
         return r
 
 
@@ -103,3 +109,21 @@ def test_listing_skips_files_that_are_not_lessons(tmp_path):
                        lessons_dir=tmp_path)
     (tmp_path / "drill.json").write_text('{"1-2": []}')  # an old engine once crashed on a file like this
     assert [r["id"] for r in lessons.listing(tmp_path)] == [lid]
+
+
+def test_a_lesson_starts_only_once_mario_is_back_in_play():
+    from mario import romcheck
+    from mario.game import Game
+
+    g = Game()
+    g.cartridge = romcheck.RomStatus(True, "", romcheck.COMBO)
+    g.state = None
+    g.set_mode("teach")
+    env = FakeEnv()
+    env.placed = False  # the level runs, but Mario isn't put back yet (#76: x read 0, really 1064)
+    g.state = g.state or __import__("mario.ram", fromlist=["MarioState"]).MarioState(1, 2, 0, 0, 2, 0, 300, 0, 0, False, False, False)
+    g._teach_before_frame(env)
+    assert g.lesson is None
+    env.placed = True
+    g._teach_before_frame(env)
+    assert g.lesson["start_x"] == 900

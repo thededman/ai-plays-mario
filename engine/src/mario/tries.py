@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 FPS = 60
 TRIES = 5
+CHECK_IN_BELOW = 3  # fewer made than this: it checks in again for the same spot (#76)
 MIN_DISTANCE = 48  # a lesson shorter than this (in pixels) has nothing to try
 STUDY_WAIT = 120.0  # longest the screen waits for the lesson to be studied (seconds)
 BETWEEN_SECONDS = 1.6  # MADE IT / FELL, before the next try

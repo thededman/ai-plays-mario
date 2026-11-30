@@ -60,8 +60,15 @@ class PPOConfig:
     # Now studying uses its own fresh optimizer and must keep the network's old answers on
     # screens from recent training: tested, it copies David 65% and keeps 1-1 at 92% (was 90%).
     copy_start: float = 0.3  # weight of the copying term in training right after new lessons
-    copy_floor: float = 0.05  # ...easing to this, so the lessons are never forgotten
-    copy_ease: float = 0.97  # per generation
+    # ...easing to this, so the lessons are never forgotten. At 0.97 a generation the pull was
+    # gone in about 2 minutes (#76); at 0.995 it takes about 20 to reach a floor twice as high.
+    copy_floor: float = 0.1
+    copy_ease: float = 0.995  # per generation
+    frontier_lesson_share: float = 0.35  # attempts on the level being learned started along lessons
+    # When the level being learned hasn't improved for this many generations (about 10 min),
+    # exploration goes up to `stall_exploration` (the coach can still set it).
+    stall_generations: int = 300
+    stall_exploration: float = 0.03
     copy_batch: int = 128  # lesson examples per update
     study_steps: int = 120
     study_keep: float = 2.0  # weight of "keep your old answers on recent screens" while studying
@@ -113,6 +120,8 @@ class Trainer:
         self.on_weights = None  # callback(state_dict on CPU) after each generation
         self.route = Curriculum()
         self.plans: dict[str, PracticePlan] = {}  # level -> hard-spot practice
+        # The level being learned: its best clear rate lately, and since when (see _watch_stall)
+        self._stall: dict = {"level": None, "best": 0.0, "since": 0, "raised_from": None}
         self._recent: dict[str, deque] = {}  # level -> distances of recent full runs
         self.lesson_set: lessons_mod.LessonSet | None = None
         self._lessons_seen = 0.0  # the examples file's time when last loaded
@@ -384,6 +393,8 @@ class Trainer:
                     with self._lock:
                         self._frontier_view()
                         p.message = f"{unlocked} unlocked: training moves on along the route."
+                    if self.lesson_set is not None:
+                        self.lesson_set.focus(self.route.frontier, list(self.route.unlocked))
                     self._tell_workers(envs)
                 if self.on_weights:
                     self.on_weights(self.cpu_weights())
@@ -411,6 +422,7 @@ class Trainer:
             self.plan(level).refresh()
         # set_attr reads a list as one value per emulator, so each gets its own copy of the list
         envs.set_attr("levels", [self.route.weights()] * self.cfg.n_envs)
+        envs.set_attr("lesson_share", {self.route.frontier: self.cfg.frontier_lesson_share})
         envs.set_attr("practice", {lv: self.plan(lv).for_workers() for lv in self.route.unlocked if self.plan(lv).has_spots()})
         if not getattr(self, "_told", False):
             envs.set_attr("weights", self.weights)  # new emulators: the rewards as they stand
@@ -464,7 +476,25 @@ class Trainer:
         p.recent_ends = {lv: dict(Counter(d)) for lv, d in self._ends.items()}
         p.settings = {**self.coach_settings(), "coach_spots": {lv: pl.coach_spots for lv, pl in self.plans.items() if pl.coach_spots}}
         p.sum_of_best = round(sum(st["best_time"] for st in p.levels.values() if st.get("best_time")), 2)
+        self._watch_stall()
         self._frontier_view()
+
+    def _watch_stall(self) -> None:
+        """The level being learned hasn't got better for a while: explore more, until it does
+        (#76: on 1-3 the same move was tried over and over at the lowest exploration)."""
+        p, cfg, st = self.progress, self.cfg, self._stall
+        level = self.route.frontier
+        rate = float(self.route.clear_rate(level) or 0.0)
+        if level != st["level"] or rate >= st["best"] + 1.0:  # a new level, or one point better
+            if st["raised_from"] is not None and cfg.entropy == cfg.stall_exploration:
+                cfg.entropy = st["raised_from"]  # it got better: back to what it was
+            st.update(level=level, best=max(rate, st["best"]) if level == st["level"] else rate,
+                      since=p.generation, raised_from=None)
+        elif p.generation - st["since"] >= cfg.stall_generations and cfg.entropy < cfg.stall_exploration:
+            st["raised_from"] = cfg.entropy
+            cfg.entropy = cfg.stall_exploration
+            p.message = (f"{level} hasn't improved for {cfg.stall_generations} generations: "
+                         f"exploring more ({st['raised_from']} -> {cfg.entropy}).")
 
     def _generation(self, envs, obs):
         """Play N_STEPS in every worker, then one PPO update. Returns (next obs, finished attempts)."""
@@ -571,6 +601,7 @@ class Trainer:
         p = self.progress
         self._lessons_seen = self.lessons_path.stat().st_mtime
         self.lesson_set = lessons_mod.LessonSet(self.lessons_path)
+        self.lesson_set.focus(self.route.frontier, list(self.route.unlocked))
         if len(self.lesson_set):
             p.status, p.message = "studying", f"Studying your lessons ({len(self.lesson_set)} moves)..."
             old = copy.deepcopy(self.model).eval()
