@@ -21,7 +21,7 @@ def check(**a):
 
 
 def test_actions_within_limits_pass():
-    assert check(type="exploration", value=0.02, reason="r").ok
+    assert check(type="exploration", value=0.015, reason="r").ok  # at most 1.5x a review (#86)
     assert check(type="practice_share", value=0.6, reason="r").ok
     assert check(type="frontier_share", value=0.8, reason="r").ok
     assert check(type="reward", name="powerup", value=45, reason="r").ok

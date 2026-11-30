@@ -6,6 +6,17 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.25.2] — 2026-11-29
+
+### Fixed
+- **Exploration is capped at 0.03 again** (#86). David: "don't seem to be learning from memory
+  and this is getting stuck in world 1-2 some times?"
+  - #76 let the coach set exploration up to 0.05, and right after the restart it went from 0.02
+    to 0.05. At that level the network presses random buttons often enough to undo what it had
+    mastered: 1-2 fell from about 88% to 61%, with stuck runs, and 1-1 to 85%.
+  - It never lost its memory; it was trying random moves too often.
+  - The limit is 0.03 again, which is what the #76 tests ran at. The coach may change it at most
+    1.5× per review, and a saved 0.05 comes back as 0.03 on start.
 ## [0.25.1] — 2026-11-29
 
 ### Fixed

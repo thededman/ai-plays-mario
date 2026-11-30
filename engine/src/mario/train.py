@@ -39,6 +39,11 @@ from .env import make_env
 from .store import RUNS_DIR, Store
 
 
+# How much training tries other moves (the entropy bonus). Above 0.03 it presses random buttons
+# often enough to forget levels it had mastered: at 0.05, 1-2 fell from 88% to 61% (#86).
+EXPLORATION_LIMITS = (0.005, 0.03)
+
+
 @dataclass
 class PPOConfig:
     n_envs: int = 8
@@ -231,7 +236,8 @@ class Trainer:
     def _restore_settings(self) -> None:
         s = self.progress.settings or {}
         self.cfg.practice_share = s.get("practice_share", self.cfg.practice_share)
-        self.cfg.entropy = s.get("exploration", self.cfg.entropy)
+        lo, hi = EXPLORATION_LIMITS
+        self.cfg.entropy = min(hi, max(lo, s.get("exploration", self.cfg.entropy)))  # a saved 0.05 comes back as 0.03 (#86)
         self.route.frontier_share = s.get("frontier_share", self.route.frontier_share)
         for k, v in (s.get("rewards") or {}).items():
             if hasattr(self.weights, k):  # rewards that no longer exist (the warp's) are dropped

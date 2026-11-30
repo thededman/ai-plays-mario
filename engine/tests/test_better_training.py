@@ -83,7 +83,7 @@ def test_the_coach_fills_in_a_missing_level_or_place():
     c = validate({"type": "ask_lesson", "x": 0, "reason": "r"}, cur, unlocked, hard)
     assert c.ok and c.action["level"] == "1-3" and c.action["x"] == 784
     assert not validate({"type": "ask_lesson", "x": 0, "reason": "r"}, cur, unlocked).ok  # nothing to go on
-    assert validate({"type": "exploration", "value": 0.05, "reason": "r"}, cur, unlocked).ok
+    assert validate({"type": "exploration", "value": 0.03, "reason": "r"}, cur, unlocked).ok
 
 
 def test_train_me_here_starts_before_the_spot():
@@ -131,3 +131,21 @@ def test_a_stalled_level_explores_more_until_it_improves():
     rate[0] = 5.0
     tr._watch_stall()
     assert tr.cfg.entropy == 0.02  # it got better: back
+
+
+def test_exploration_stays_low_enough_not_to_forget():
+    from mario.train import EXPLORATION_LIMITS, Trainer
+
+    cur = {"practice_share": 0.5, "exploration": 0.02, "frontier_share": 0.6, "rewards": {}}
+    assert not validate({"type": "exploration", "value": 0.05, "reason": "r"}, cur, ["1-1"]).ok  # over the cap (#86)
+    assert validate({"type": "exploration", "value": 0.03, "reason": "r"}, cur, ["1-1"]).ok  # 1.5x
+    cur["exploration"] = 0.01
+    assert not validate({"type": "exploration", "value": 0.03, "reason": "r"}, cur, ["1-1"]).ok  # a 3x jump
+    tr = Trainer.__new__(Trainer)
+    tr.cfg = SimpleNamespace(practice_share=0.5, entropy=0.01)
+    tr.route = SimpleNamespace(frontier_share=0.6)
+    tr.weights = SimpleNamespace()
+    tr.plans = {}
+    tr.progress = SimpleNamespace(settings={"exploration": 0.05})
+    tr._restore_settings()
+    assert tr.cfg.entropy == EXPLORATION_LIMITS[1]  # a saved 0.05 comes back as 0.03
