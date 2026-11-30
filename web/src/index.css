@@ -2010,3 +2010,11 @@ button {
 .tries-banner .tries-marks .todo {
   color: var(--void);
 }
+
+/* ∞: the pixel font has no infinity sign (#77) */
+.inf {
+  font-family: Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  font-size: 1.35em;
+  line-height: 1;
+  vertical-align: -0.08em;
+}

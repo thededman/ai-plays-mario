@@ -7,7 +7,7 @@ import { levelLength, ROUTE, runClock } from './route'
 import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
-import { RunCard } from './Run'
+import { Inf, RunCard } from './Run'
 import { HelpBanner, TriesCard } from './Journey'
 import { useCheckInAlerts } from './alerts'
 
@@ -664,7 +664,7 @@ function ControlDeck({
             : 'LIVES: they never run out while it learns (10 tries a level). Press for the real 3 lives. A WATCH run starts over.'
         }
       >
-        {status?.lives_on ? 'LIVES: 3' : 'LIVES: ∞'}
+        LIVES: {status?.lives_on ? '3' : <Inf />}
       </button>
       <button className="arcade grey" onClick={() => send({ type: 'reset' })}>
         RESET
