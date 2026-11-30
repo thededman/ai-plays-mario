@@ -451,6 +451,9 @@ class Trainer:
         envs.set_attr("carry_on", self.cfg.carry_on)  # non-stop: on past each flag (#88)
         envs.set_attr("whole_run_share", self.cfg.whole_run_share if self.cfg.carry_on else 0.0)
         envs.set_attr("practice", {lv: self.plan(lv).for_workers() for lv in self.route.unlocked if self.plan(lv).has_spots()})
+        # Walls (#90): near a spot almost no try gets past, new heights pay, so tries look for
+        # another way through (2-2's coral: the gap is lower down than tries ever swam).
+        envs.set_attr("walls", {lv: w for lv in self.route.unlocked if (w := self.plan(lv).walls())})
         if not getattr(self, "_told", False):
             envs.set_attr("weights", self.weights)  # new emulators: the rewards as they stand
         self._told = True
