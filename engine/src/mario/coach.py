@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .store import RUNS_DIR
+from .train import EXPLORATION_LIMITS
 
 OLLAMA = "http://localhost:11434"
 MODEL = "qwen3.6:35b-a3b"
@@ -38,7 +39,7 @@ NOTES_FILE = "coach.jsonl"
 # What the coach may change, and how far. Rewards may also move at most 2x either way per review.
 LIMITS = {
     "practice_share": (0.2, 0.7),  # share of attempts started before a hard spot
-    "exploration": (0.005, 0.05),  # how much training tries other moves (entropy bonus); 0.03 was too low a cap (#76)
+    "exploration": EXPLORATION_LIMITS,  # how much training tries other moves (entropy bonus); 0.05 made it forget (#86)
     "frontier_share": (0.4, 0.85),  # share of attempts on the level being learnt
 }
 REWARD_LIMITS = {
@@ -160,7 +161,11 @@ def validate(action: dict, current: dict, unlocked: list[str], hard: dict[str, i
         v = action.get("value")
         if not isinstance(v, (int, float)) or not lo <= v <= hi:
             return Check(False, action, f"{t} must be between {lo} and {hi} (asked {v})")
-        return Check(True, action, f"{t} {current.get(t)} -> {round(v, 4)}")
+        now = current.get(t)
+        if t == "exploration" and now and not (now / 1.5 - 1e-9 <= v <= now * 1.5 + 1e-9):
+            # big jumps unsettle what it has learned (#86: 0.02 -> 0.05 in one review)
+            return Check(False, action, f"exploration may change at most 1.5x at a time ({now} -> {v})")
+        return Check(True, action, f"{t} {now} -> {round(v, 4)}")
     if t == "reward":
         name, v = action.get("name"), action.get("value")
         if name not in REWARD_LIMITS:
@@ -240,7 +245,7 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
         + ", ".join(f"{k} {v}" for k, v in current["rewards"].items())
     )
     lines.append(
-        "Limits: practice_share 0.2-0.7, exploration 0.005-0.05, frontier_share 0.4-0.85, rewards: "
+        "Limits: practice_share 0.2-0.7, exploration 0.005-0.03 (at most 1.5x a review), frontier_share 0.4-0.85, rewards: "
         + ", ".join(f"{k} {lo}-{hi}" for k, (lo, hi) in REWARD_LIMITS.items())
         + " (and at most 2x up or down at a time)."
     )
