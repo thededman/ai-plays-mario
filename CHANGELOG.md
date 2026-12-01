@@ -6,6 +6,13 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.32.2] — 2026-12-01
+
+### Changed
+- **The README's progress section is up to date** (#117). It was from Nov 29, when 1-2 was the
+  level being learned. It now shows the second night's report: 1-1 to 1-4 learned, 2-1 and 2-2
+  being learned, the best whole run through 2-2 to 2-3, and the fastest clears.
+
 ## [0.32.1] — 2026-11-30
 
 ### Changed

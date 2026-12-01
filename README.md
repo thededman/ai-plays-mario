@@ -85,17 +85,24 @@ flowchart LR
 
 ## How far it has got
 
-*Updated Nov 29, 2026 (generation 7,841 on an Apple M5 Pro). That day the goal changed from the warp route to a speedrun of every level with no warps ([#68](../../issues/68)).*
+*Updated Dec 1, 2026, from the second night's report (generation about 59,800 on an Apple M5 Pro). The goal is a speedrun of every level in order, no warps ([#68](../../issues/68)).*
 
-| Level | Status | Runs | Clears | Fastest clear | What the coach says |
+| Level | Status | Runs from its start | Clears (morning) | Fastest clear | Where it stands |
 |---|---|---:|---:|---:|---|
-| 1-1 | ✅ learned | 18,370 | 93% | 21.6 s | Mastered. |
-| 1-2 | 🟢 learning now | 14,490 | about half, now that the normal exit counts | about 25 s | Loses runs at x 928 and x 2,592: *practice those spots.* |
-| 1-3 → 8-4 | 🔒 unlock in turn | | | | |
+| 1-1 | ✅ learned | 49,984 | 94% | 21.5 s | Held all night. |
+| 1-2 | ✅ learned | 21,492 | 87% | 23.9 s | Held. |
+| 1-3 | ✅ learned | 13,728 | 83% | 16.5 s | Held. |
+| 1-4 | ✅ learned | 4,692 | 91% | 15.2 s | Held. |
+| 2-1 | 🟢 learning | 7,210 | 43–59% an hour | 23.6 s | 97% of tries now get past the Piranha Plant pipe that used to stop it. |
+| 2-2 | 🟢 learning now | 18,483 | 6% → 21% overnight | 39.7 s | The underwater level. The coach: *"It dies frequently to Cheep-Cheeps around x 1494 and x 2171."* |
+| 2-3 → 8-4 | 🔒 unlock in turn | | | | Tries that carry on past 2-2 have reached 2-3. |
 
-- **No warps:** the 1-2 warp zone used to be the goal, and 5 of the owner's lessons taught it. Those lessons are gone, and a warp pipe now ends a try with nothing. The normal exit, which the AI already took about half the time, is the way on.
-- **Taught:** 28 lessons (9 minutes of play) in 1-2 to 5-3.
+- **The best whole run** went from 1-1 through 2-2 without dying, in 263 seconds, and died on 2-3.
+- **2-2 took two nights.** The first night it cleared once in about 22,000 tries. After the next day's fixes (its own lessons and practice by need, new depths paying at a wall, [#90](../../issues/90); and a danger sense that feels where enemies are, [#93](../../issues/93)), the second night it cleared 2,797 times in 34,591 tries, and it was still improving in the morning.
+- **The sum of its fastest clears** (1-1 to 2-2) is 140.3 seconds.
+- **Taught:** 62 lessons (21 minutes of play) from the owner, plus 18 of its own fastest clears kept as lessons.
 - **Coach:** Qwen 3.6 looks at training every 5 minutes and writes its notes in the COACH panel.
+- **Tried and not kept yet:** a curiosity bonus for screens it hasn't seen ([#112](../../issues/112)) didn't beat this in two 45-minute tests. It waits as a draft.
 
 Every release is in the [changelog](CHANGELOG.md), and what's planned is in the [issues](../../issues).
 
