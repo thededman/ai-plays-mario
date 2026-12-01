@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <img src="docs/images/hero.jpg" alt="A round chrome robot with one glowing red eye sits in a red armchair with a game controller, playing a platformer on an old wood-grain TV under an AI PLAYS neon sign" width="100%">
+</p>
+
+<p align="center">
   A small neural network teaches itself <b>Super Mario Bros.</b> on a Mac, and you watch it learn
   live on a retro CRT arcade screen. It plays every level from 1-1 to 8-4 as a speedrun, with no
   warps, learning the way we did as kids: by playing, with the instruction book.
