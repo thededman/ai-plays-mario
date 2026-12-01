@@ -150,7 +150,7 @@ class Curiosity:
         # "Newer than usual" is judged per level, against that level's own screens: training
         # plays the level being learned most, so its screens are the predictor's best known, and
         # against all levels' errors (1-2's underground, 1-4's castle) no 2-2 screen stood out.
-        # And on a log scale: a few screens unlike any other (the dry land after 2-2's pipe) have
+        # And on a log scale: a few screens (probably unlike the rest of their level) have
         # errors 10-50 times the usual, which made the spread so wide nothing else stood out.
         logs = np.log(err + 1e-6)
         flat = levels.reshape(-1)
