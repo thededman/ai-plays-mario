@@ -166,10 +166,10 @@ export type ScreenRun = {
   lives: number
   deaths: number
   splits: { level: string; seconds: number }[] // each level finished in this run
-  end: 'game_over' | 'won' | 'warp' | 'stuck' | 'edge' | null // edge: reached a level not learned yet (#84)
+  end: 'game_over' | 'won' | 'warp' | 'stuck' | 'edge' | null // edge: reached a level not learned yet (#84); stuck: before #106 only
   end_text: string | null
   lives_on?: boolean // false: lives never run out (#77)
-  tries_left?: number | null // lives never run out: tries left on this level before STUCK AT
+  level_try?: number // lives never run out: which try on this level; it stays until it clears it (#106)
   new_best: boolean
   best: RunBest | null
   // why a life is about to go, for a few seconds (#94): stuck 10 s, so the game's TIME UP takes it
