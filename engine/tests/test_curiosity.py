@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
-from mario.agent import ActorCritic, add_curious
+from mario.agent import ActorCritic, add_curious, keep_optimizer
 from mario.coach import validate
 from mario.curiosity import STEP_MAX, TRY_CAP, Curiosity, intrinsic_advantages, where_curious
 from mario.preprocess import SENSES_SIZE
@@ -20,6 +20,7 @@ def _screens(seed: int, n: int) -> torch.Tensor:
 
 
 def test_a_screen_seen_often_pays_less_than_a_new_one():
+    torch.manual_seed(112)  # (random screens: the same ones every run)
     c = Curiosity("cpu", lr=1e-3)
     known, new = _screens(1, 256), _screens(2, 64)
     c.see(torch.cat([known, new]))
@@ -31,6 +32,7 @@ def test_a_screen_seen_often_pays_less_than_a_new_one():
 
 
 def test_the_bonus_stays_under_its_caps_and_only_pays_where_it_should():
+    torch.manual_seed(112)  # (random screens: the same ones every run)
     c = Curiosity("cpu", weight=0.1)
     T, n = 1000, 3
     frames = torch.randint(0, 256, (T, n, 84, 84), dtype=torch.uint8)
@@ -52,6 +54,7 @@ def test_the_bonus_stays_under_its_caps_and_only_pays_where_it_should():
 
 
 def test_newness_is_judged_against_the_screens_where_curiosity_pays():
+    torch.manual_seed(112)  # (random screens: the same ones every run)
     c = Curiosity("cpu", weight=0.05)
     T, n = 50, 2
     frames = torch.zeros((T, n, 84, 84), dtype=torch.uint8)
@@ -65,6 +68,7 @@ def test_newness_is_judged_against_the_screens_where_curiosity_pays():
 
 
 def test_each_level_is_judged_against_its_own_screens():
+    torch.manual_seed(112)  # (random screens: the same ones every run)
     c = Curiosity("cpu", weight=0.05)
     T = 200
     frames = torch.zeros((T, 2, 84, 84), dtype=torch.uint8)
@@ -147,3 +151,30 @@ def test_the_coach_turns_curiosity_up_or_down_within_limits():
     assert not validate({"type": "curiosity", "value": -0.01, "reason": "r"}, cur, ["2-2"]).ok
     cur["curiosity"] = 0.09
     assert not validate({"type": "curiosity", "value": 0.11, "reason": "r"}, cur, ["2-2"]).ok  # over the cap
+
+
+def test_the_optimizer_keeps_its_memory_when_the_network_grows():
+    torch.manual_seed(6)
+    v5 = ActorCritic()
+    old_params = [p for n, p in v5.named_parameters() if not n.startswith("curious.")]
+    opt = torch.optim.Adam(old_params, lr=1e-4)
+    frames = torch.randint(0, 256, (4, 4, 84, 84), dtype=torch.uint8)
+    held = torch.rand(4, SENSES_SIZE)
+    for _ in range(3):
+        logits, value = v5(frames, held)
+        (logits.sum() + value.sum()).backward()
+        opt.step()
+        opt.zero_grad()
+    saved = opt.state_dict()
+    v6 = ActorCritic()
+    v6.load_state_dict(add_curious({k: v for k, v in v5.state_dict().items() if not k.startswith("curious.")}))
+    kept = keep_optimizer(saved, v6)
+    new_opt = torch.optim.Adam(v6.parameters(), lr=1e-4)
+    new_opt.load_state_dict(kept)
+    params = list(v6.parameters())
+    assert torch.equal(new_opt.state[params[0]]["exp_avg"], saved["state"][0]["exp_avg"])  # the eyes remember
+    assert params[-1] not in new_opt.state  # the curiosity head starts with no memory
+    logits, value, cval = v6.forward_all(frames, held)
+    (logits.sum() + value.sum() + cval.sum()).backward()
+    new_opt.step()  # and training carries on
+    assert keep_optimizer(None, v6) is None

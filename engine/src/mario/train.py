@@ -35,7 +35,7 @@ from .practice import PracticePlan
 from .preprocess import ACTIONS, FRAME_SKIP
 from .reward import RewardWeights, cleared
 from .route import UNLOCK_RATE, Curriculum
-from .agent import MODEL_VERSION, MOVES_IN, ActorCritic, add_curious, pick_device
+from .agent import MODEL_VERSION, MOVES_IN, ActorCritic, add_curious, keep_optimizer, pick_device
 from .curiosity import Curiosity
 from .env import make_env
 from .store import RUNS_DIR, Store
@@ -178,10 +178,10 @@ class Trainer:
         ck = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
         version = ck.get("model_version", 1)
         if version == 5:
-            # Curiosity's value added (#112), at zero: it plays exactly as before. The optimizer's
-            # memory doesn't cover the new part, so it starts fresh.
+            # Curiosity's value added (#112), at zero: it plays exactly as before. The optimizer
+            # keeps its memory of every older part; the new one starts with none.
             self.model.load_state_dict(add_curious(ck["model"]))
-            ck["optimizer"] = None
+            ck["optimizer"] = keep_optimizer(ck["optimizer"], self.model)
             self.progress.message = "The network grew curiosity: new screens now pay a little. What it learnt is kept."
         elif version in MOVES_IN and version < MODEL_VERSION:
             # Fewer moves than today, or no danger sense (#93): grow the network, keep what it learnt. The optimizer's

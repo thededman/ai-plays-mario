@@ -123,6 +123,23 @@ def grow(old: dict, old_moves: int) -> dict:
     return add_curious(out)
 
 
+def keep_optimizer(old: dict | None, model: nn.Module) -> dict | None:
+    """A v5 optimizer's memory, carried over to the v6 network (#112). Curiosity's head comes last
+    in the network's parameters, so every older part keeps its place and its memory, and the new
+    head starts with none. (Started from scratch, the optimizer's first steps are big and rough:
+    in a 45-minute test that alone may have cost 2-2 several points.)"""
+    if not old or len(old.get("param_groups", [])) != 1:
+        return None
+    names = [n for n, _ in model.named_parameters()]
+    if names[-2:] != ["curious.weight", "curious.bias"]:
+        return None
+    out = {"state": dict(old["state"]), "param_groups": [dict(old["param_groups"][0])]}
+    if len(out["param_groups"][0]["params"]) != len(names) - 2:
+        return None
+    out["param_groups"][0]["params"] = list(range(len(names)))
+    return out
+
+
 def add_curious(old: dict) -> dict:
     """A v5 network (or one grown to v5's layout) with curiosity's value added, at zero (#112):
     everything else is kept as it is."""
