@@ -6,6 +6,28 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-12-01
+
+### Added
+- **QWEN PLAYS: the local model takes the controller** (#119). The owner: "make this more EPIC… I
+  think it's amazing that LOCAL LLM is trying to play the game."
+  - Until now Qwen only coached, and the small trained network pressed the buttons. **QWEN PLAYS**
+    hands the controller to the model itself, for a run from 1-1.
+  - **Each turn it gets:**
+    - two pictures of the screen, a fifth of a second apart, so it can see what moves;
+    - plain facts from the game's memory: where Mario is, his size, the clock, and how far ahead
+      or behind, above or below, the nearest enemies are.
+  - **It answers with** a one-line thought, one of the network's 13 moves, and how long to hold
+    it (a tenth of a second to most of one). A longer jump goes higher, and A is let go for a frame
+    between two jumps so the second one starts.
+  - **The game waits while it thinks**, so a slow model plays the same game as a fast one.
+    Running into a wall for 10 seconds of game time still costs a life, as for the network.
+  - **On screen:** its thought, its move, how many moves it has made, and its seconds per move. The
+    bezel says who's playing ("QWEN3.6 PLAYING"), and the run card says "QWEN · RUN 12".
+  - **Its best run is kept apart** from the network's.
+  - It uses the model set in COACH SETUP. A model that can't read pictures stops and says so.
+    Coach reviews wait while it plays, so the two don't queue at the same model.
+
 ## [0.32.2] — 2026-12-01
 
 ### Changed

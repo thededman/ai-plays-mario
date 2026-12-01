@@ -68,8 +68,8 @@ export type Practice = {
 export type Status = {
   type: 'status'
   cartridge: { ok: boolean; message: string }
-  mode: 'watch' | 'takeover' | 'teach' | 'replay' | 'tries' // teach: TRAIN; tries: it tries the owner's lesson
-  player: 'network' | 'random' | 'human' | 'replay'
+  mode: 'watch' | 'takeover' | 'teach' | 'replay' | 'tries' | 'qwen' // teach: TRAIN; tries: it tries the owner's lesson; qwen: QWEN PLAYS (#119)
+  player: 'network' | 'random' | 'human' | 'replay' | 'qwen'
   generation_playing: number | null
   speed: number
   fps: number
@@ -90,6 +90,20 @@ export type Status = {
   run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 (#70)
   lives_on?: boolean // the game's own 3 lives; false: they never run out on screen (#77)
   tries?: LessonTries | null // after TRAIN: it tries what the owner showed it, 5 times (#72)
+  qwen?: QwenView | null // QWEN PLAYS: the local model has the controller (#119)
+  qwen_best?: RunBest | null // its best run, kept apart from the network's
+}
+
+/** QWEN PLAYS (#119): what the model is doing. */
+export type QwenView = {
+  model: string
+  thinking: boolean // the game holds still while it decides
+  thought: string // its last one-line thought
+  move: string
+  frames: number // how long it holds the move (60 a second)
+  moves: number
+  seconds: number | null // average seconds per answer lately
+  error: string | null
 }
 
 /** The AI checking in: "Hey, I need help" (a lesson asked for by the coach). */
@@ -152,7 +166,7 @@ export type RunBest = {
   seconds: number
   deaths: number
   end: 'game_over' | 'won' | 'warp' | 'stuck' | 'edge' | null
-  mode?: 'endless' | 'lives'
+  mode?: 'endless' | 'lives' | 'qwen'
 }
 
 export type ScreenRun = {
@@ -174,6 +188,7 @@ export type ScreenRun = {
   best: RunBest | null
   // why a life is about to go, for a few seconds (#94): stuck 10 s, so the game's TIME UP takes it
   notice?: { what: 'stuck'; level: string; x: number; seconds: number; text: string } | null
+  who?: 'network' | 'qwen' // who plays this run (#119)
 }
 
 
@@ -264,7 +279,7 @@ export const useNetView = () => useSyncExternalStore(subscribeNet, () => netView
 
 export type Control =
   | { type: 'buttons'; buttons: string[] }
-  | { type: 'mode'; mode: 'watch' | 'takeover' | 'teach' }
+  | { type: 'mode'; mode: 'watch' | 'takeover' | 'teach' | 'qwen' }
   | { type: 'lesson'; action: 'discard_last' }
   | { type: 'sound'; on: boolean }
   | { type: 'pad'; on: boolean }

@@ -23,6 +23,7 @@ from PIL import Image
 from . import lessons, replay, romcheck, screenrun, tries as tries_mod
 from .preprocess import ACTION_NAMES
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
+from .llm_player import LLMPlayer, default_client
 from . import ram as ram_map
 from .ram import MarioState, read_state
 
@@ -60,8 +61,10 @@ class Game:
         self.random = RandomPlayer()
         self.human = HumanPlayer()
         self.policy = PolicyPlayer()
+        self.qwen = LLMPlayer(default_client)  # QWEN PLAYS: the local model takes the controller (#119)
         # watch: the AI plays; takeover: the owner plays; teach (TRAIN in the viewer): the owner plays and
-        # it's saved as lessons; tries: the AI tries his newest lesson 5 times; replay: a recording
+        # it's saved as lessons; tries: the AI tries his newest lesson 5 times; replay: a recording;
+        # qwen: the coach's model plays, turn by turn (#119)
         self.mode = "watch"
         self.speed = 1
         self.stats = Stats()
@@ -152,7 +155,12 @@ class Game:
             self._thread.join(timeout=2)
 
     def set_mode(self, mode: str) -> None:
-        if mode in ("watch", "takeover", "teach"):
+        if mode in ("watch", "takeover", "teach", "qwen"):
+            if mode == "qwen" and self.mode != "qwen":
+                self.qwen.start()  # the model as COACH SETUP has it now
+                self._reset_requested = True  # a run of its own, from 1-1
+            elif self.mode == "qwen" and mode == "watch":
+                self._reset_requested = True  # the network's run starts over
             if self.mode == "replay":
                 self._end_replay(to=mode)
             if self.mode == "tries":
@@ -233,6 +241,8 @@ class Game:
             return self.replaying
         if self.mode in ("takeover", "teach"):
             return self.human
+        if self.mode == "qwen":
+            return self.qwen
         return self.policy if self.policy.ready else self.random  # watch, tries
 
     def snapshot(self) -> dict:
@@ -264,7 +274,9 @@ class Game:
             },
             "last_recording": self.last_recording,
             "moves": list(ACTION_NAMES),  # every move the network can choose (#78)
-            "run": self.run.view(self.runbook.best) if self.run else None,
+            "run": self.run.view(self.runbook.best_for(self.run.mode)) if self.run else None,
+            "qwen": self.qwen.view() if self.mode == "qwen" else None,
+            "qwen_best": self.runbook.bests.get("qwen"),
             "lives_on": self.runbook.lives_on,
             "tries": self.tries.view() if self.tries and self.mode == "tries" else None,
         }
@@ -343,8 +355,8 @@ class Game:
                 loaded_state = None  # the next start point loads afresh
                 frame, *_ = env.step(np.zeros(len(buttons), np.int8))
                 return frame, {}
-            if self.mode == "watch":
-                self.run = self.runbook.new_run()
+            if self.mode in ("watch", "qwen"):
+                self.run = self.runbook.new_run(who="qwen" if self.mode == "qwen" else "network")
                 self.episode_state = self.start_state
                 return load(self.start_state)
             if self.mode == "teach" and self._teach_state:
@@ -362,7 +374,7 @@ class Game:
         def restart_level():
             """After a game over (or, for the AI outside a run, a death or getting stuck): for the
             AI a new run from 1-1; for the owner the start of the level Mario is on."""
-            if self.mode == "watch":
+            if self.mode in ("watch", "qwen"):
                 return reset()
             level = self.state.level if self.state else None
             name = romcheck.state_name(level) if level else self.start_state
@@ -387,7 +399,7 @@ class Game:
                     self._new_episode(frame)
                     card_shown = False
                 run = self.run
-                if run and self.mode != "watch":
+                if run and self.mode not in ("watch", "qwen"):
                     self.run = run = None  # The owner took over (or a recording plays): the run is set aside
                 tr = self.tries if self.mode == "tries" else None
                 if self.mode == "tries" and tr is None:
@@ -432,7 +444,11 @@ class Game:
                     self._stop.wait(1 / FPS)
                     tick = time.perf_counter()
                     continue
+                stepped = 0
                 for _ in range(self.speed):
+                    if self.mode == "qwen" and not self.qwen.ready_to_act(frame, env.get_ram()):
+                        break  # Qwen is thinking: the game holds still (#119)
+                    stepped += 1
                     self._teach_before_frame(env)
                     player = self.player
                     held = player.act(self.state, frame, ram=env.get_ram())
@@ -498,6 +514,10 @@ class Game:
                         self._new_episode(frame)
                         card_shown = False
                         break
+                if not stepped and self.mode == "qwen":
+                    self._stop.wait(1 / FPS)  # (the picture on screen is already this one)
+                    tick = time.perf_counter()
+                    continue
                 self.frame_png = encode_png(frame)
                 self.frame_id += 1
                 frames += 1
@@ -533,7 +553,7 @@ class Game:
         self.recorder.clear()
         self._players_used = set()
         self.state = None
-        for p in (self.policy, self.random, self.human):
+        for p in (self.policy, self.random, self.human, self.qwen):
             p.reset(frame)
 
     def _run_frame(self, run: screenrun.ScreenRun, outcome: str | None, over: bool, live: bool = True) -> str | None:
@@ -548,7 +568,7 @@ class Game:
         if not run.next_level(st.level):
             return "warp"  # off the speedrun: a warp pipe isn't allowed
         unlocked = (self.focus() or (None, None))[1] if self.focus else None
-        if unlocked and run.level not in unlocked:
+        if unlocked and run.level not in unlocked and run.who != "qwen":  # (Qwen goes as far as it can)
             return "edge"  # a level training hasn't unlocked: never played, so the run ends here (#84)
         if st.victory and st.level == "8-4":
             return "won"
@@ -556,7 +576,7 @@ class Game:
 
     def _end_run(self, run: screenrun.ScreenRun, end: str) -> None:
         """The results card shows; the best run is kept, and so is its recording."""
-        summary = run.finish(end, self.runbook.best)
+        summary = run.finish(end, self.runbook.best_for(run.mode))
         self.runbook.finished(summary, run.new_best)
         if run.new_best and summary["cleared"] and self.state:
             self._record_flag(self.state, reason="run")
@@ -736,7 +756,7 @@ class Game:
             self._start_level = level
         if self._episode_start_level is None:
             self._episode_start_level = level
-        watching = self.mode in ("watch", "tries")
+        watching = self.mode in ("watch", "tries", "qwen")
         if st.on_flagpole or st.victory:
             if not self._on_flag:
                 self.stats.clears += 1
@@ -783,7 +803,7 @@ class Game:
         died = (st.dying or st.in_pit) and not self._was_dying
         self._was_dying = st.dying or st.in_pit
         if died:
-            if watching:
+            if watching and self.mode != "qwen":  # (the coach's death pictures are the network's)
                 self._death_pending = (level, st.x, "pit" if st.in_pit else "hit")
             self.stats.deaths += 1
             self.stats.death_x.setdefault(level, []).append(st.x)

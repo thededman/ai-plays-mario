@@ -51,6 +51,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     game = game or Game()
     trainer = trainer or Trainer()
     coach = coach or Coach(trainer, game)
+    coach.hold = lambda: game.mode == "qwen"  # the model is playing (#119): reviews wait
     trainer.on_weights = lambda weights: game.policy.set_weights(weights, trainer.progress.generation)
     game.focus = lambda: (trainer.progress.frontier, list(trainer.progress.unlocked))
     if trainer.progress.generation > 0:  # a checkpoint was loaded: show what it has learned
@@ -277,7 +278,8 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                         if view:
                             await ws.send_text(json.dumps(view))
                     elif game.player is not policy:
-                        why = {"human": "YOU HAVE CONTROL", "replay": "A REPLAY IS PLAYING"}.get(
+                        why = {"human": "YOU HAVE CONTROL", "replay": "A REPLAY IS PLAYING",
+                               "qwen": "QWEN IS PLAYING: IT HAS NO NETWORK TO SHOW"}.get(
                             game.player.name, "NO TRAINED NETWORK YET")
                         if why != net_off:
                             net_off, last_net = why, -1

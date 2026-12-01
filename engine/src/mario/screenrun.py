@@ -66,6 +66,7 @@ class ScreenRun:
     new_best: bool = False
     level_deaths: dict = field(default_factory=dict)  # level -> lives lost there this run
     notice: dict | None = None  # why a life is about to go, shown for a few seconds (#94)
+    who: str = "network"  # who plays: the network, or the coach's model (QWEN PLAYS, #119)
 
     # --- what happens in a run ---------------------------------------------------------
 
@@ -81,6 +82,9 @@ class ScreenRun:
 
     @property
     def mode(self) -> str:
+        """Which best run this one competes with: Qwen's are kept apart from the network's."""
+        if self.who == "qwen":
+            return "qwen"
         return "lives" if self.lives_on else "endless"
 
     def died(self) -> bool:
@@ -158,6 +162,7 @@ class ScreenRun:
             "new_best": self.new_best,
             "best": best,
             "notice": self._notice_view(),
+            "who": self.who,
         }
 
     def _notice_view(self) -> dict | None:
@@ -207,10 +212,13 @@ class RunBook:
         self.lives_on = bool(on)
         self._save()
 
-    def new_run(self) -> ScreenRun:
+    def best_for(self, mode: str) -> dict | None:
+        return self.bests.get(mode)
+
+    def new_run(self, who: str = "network") -> ScreenRun:
         self.count += 1
         self._save()
-        return ScreenRun(number=self.count, lives_on=self.lives_on)
+        return ScreenRun(number=self.count, lives_on=self.lives_on, who=who)
 
     def finished(self, summary: dict, new_best: bool) -> None:
         if new_best:
