@@ -93,7 +93,7 @@ flowchart LR
 | 1-2 | 🟢 learning now | 14,490 | about half, now that the normal exit counts | about 25 s | Loses runs at x 928 and x 2,592: *practice those spots.* |
 | 1-3 → 8-4 | 🔒 unlock in turn | | | | |
 
-- **No warps:** the 1-2 warp zone used to be the goal, and 5 of David's lessons taught it. Those lessons are gone, and a warp pipe now ends a try with nothing. The normal exit, which the AI already took about half the time, is the way on.
+- **No warps:** the 1-2 warp zone used to be the goal, and 5 of the owner's lessons taught it. Those lessons are gone, and a warp pipe now ends a try with nothing. The normal exit, which the AI already took about half the time, is the way on.
 - **Taught:** 28 lessons (9 minutes of play) in 1-2 to 5-3.
 - **Coach:** Qwen 3.6 looks at training every 5 minutes and writes its notes in the COACH panel.
 

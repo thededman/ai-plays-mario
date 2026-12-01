@@ -1,6 +1,6 @@
-"""A run on the screen: the AI plays the game the way a person does (David, Nov 29 2026, #70).
+"""A run on the screen: the AI plays the game the way a person does (the owner, Nov 29 2026, #70).
 
-Lives (#77, a user's idea that David passed on): until the AI masters the game, lives never run
+Lives (#77, a user's idea that the owner passed on): until the AI masters the game, lives never run
 out on screen. Mario still dies and tries the level again, but there is no game over; after
 STUCK_DEATHS lives lost on one level the run ends (STUCK AT 1-3) and a new one starts at 1-1.
 The LIVES button brings back the game's own 3 lives. Each way keeps its own best run.

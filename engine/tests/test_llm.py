@@ -12,11 +12,11 @@ from mario.train import Trainer
 
 @pytest.fixture(autouse=True)
 def own_runs(tmp_path, monkeypatch):
-    """Settings are written to a test folder, never David's runs."""
+    """Settings are written to a test folder, never the owner's runs."""
     monkeypatch.setattr(llm, "RUNS_DIR", tmp_path)
 
 
-def test_with_no_settings_it_is_davids_setup():
+def test_with_no_settings_it_is_the_owners_setup():
     s = llm.load_settings(env={})
     assert (s.on, s.kind, s.url, s.model) == (True, "ollama", "http://localhost:11434", "qwen3.6:35b-a3b")
     assert isinstance(make_client(s), Ollama)

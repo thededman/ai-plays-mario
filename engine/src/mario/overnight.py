@@ -1,6 +1,6 @@
 """OVERNIGHT: leave it learning on its own, and see in the morning how far it got (#88).
 
-David, Nov 29 2026: "I want to run this over night to see how far this can get on it's own then
+The owner, Nov 29 2026: "I want to run this over night to see how far this can get on it's own then
 repeat until I check in the morning."
 
 While it's on:
@@ -37,7 +37,7 @@ REPORT_FILE = "overnight-report.md"
 CHECK_EVERY = 30.0  # seconds between the watchdog's looks
 REPORT_EVERY = 600.0  # seconds between writing the report
 MIN_RATE_RUNS = 20  # a clear rate from fewer runs than this (just after a restart) isn't shown (#90)
-HELP_SPOTS = 3  # places in the report where it wants David's help
+HELP_SPOTS = 3  # places in the report where it wants the owner's help
 SPOT = 128  # px: asks this close together are one place
 PAST = 64  # px: a try "got past" a place when it went this far beyond it
 HELP_EVERY = 60.0  # seconds the help spots are kept before looking again (the database is big)
@@ -230,14 +230,14 @@ class Overnight:
                 self.write_report()
 
     def check(self) -> bool:
-        """Training stopped (an error, a crash, paused by something other than David)? Start it
+        """Training stopped (an error, a crash, paused by something other than the owner)? Start it
         again. True when it did."""
         t = self.trainer
         alive = bool(t._thread and t._thread.is_alive())
         status = t.progress.status
         if alive and status not in ("error", "paused", "idle"):
             return False
-        t.start()  # (David's own PAUSE turns OVERNIGHT off first; see server.handle)
+        t.start()  # (the owner's own PAUSE turns OVERNIGHT off first; see server.handle)
         self.restarts.append(time.time())
         self._save()
         return True
@@ -269,7 +269,7 @@ class Overnight:
             "whole_runs": now["whole_runs"] - start.get("whole_runs", 0),
             "restarts": len(self.restarts),
             "awake": self.awake,
-            "help": self.help_spots(),  # where it wants David's help (#90)
+            "help": self.help_spots(),  # where it wants the owner's help (#90)
             "file": str(self.dir / REPORT_FILE),
         }
 

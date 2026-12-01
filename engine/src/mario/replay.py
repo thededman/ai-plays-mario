@@ -135,7 +135,7 @@ def listing(replays_dir: Path | None = None) -> list[dict]:
 
 def prune(state: str, replays_dir: Path | None = None, source: str = "training") -> int:
     """Keep the AI's recordings of one start point, from training or from the screen, to the
-    first, the fastest and the latest. David's own runs are always kept. Returns how many
+    first, the fastest and the latest. The owner's own runs are always kept. Returns how many
     were removed."""
     d = replays_dir or REPLAYS_DIR
     recs = [

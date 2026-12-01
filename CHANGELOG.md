@@ -6,10 +6,17 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.30.2] — 2026-11-30
+
+### Changed
+- **The owner's first name is out of the project** (#102). The changelog, time log, README, the
+  project's instructions, code comments, and the coach's prompt now say "the owner". The coach
+  writes for "the player", and a check-in reads "asks you for a lesson".
+
 ## [0.30.1] — 2026-11-30
 
 ### Changed
-- **The robot gamer** (#97). David's picture of a red-eyed chrome robot in an armchair, playing on
+- **The robot gamer** (#97). The owner's picture of a red-eyed chrome robot in an armchair, playing on
   an old TV under an AI PLAYS sign, is now the GitHub page's header.
   - The robot's head is the viewer's tab icon and its home-screen icon.
   - `docs/images/` keeps a 1280×640 social preview and the icon for the desktop apps (#73,
@@ -20,7 +27,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.30.0] — 2026-11-30
 
 ### Added
-- **COACH SETUP: the coach runs on any local model server** (#96). David: "need to provide setup
+- **COACH SETUP: the coach runs on any local model server** (#96). The owner: "need to provide setup
   process to link to Ollama or other Local LLMs to run".
   - **⚙ SETUP on the COACH panel** finds the servers running on this computer, on their usual
     ports: Ollama (11434), LM Studio (1234), llama.cpp (8080), Jan (1337), and vLLM (8000). You
@@ -34,13 +41,13 @@ All notable changes to AI Plays Mario. Format follows
     - The coach asks for its JSON shape first, then any JSON, then asks in words, and checks
       the answer either way.
     - A model that can't read pictures coaches from the numbers alone.
-  - **David's setup is unchanged:** Ollama with `qwen3.6:35b-a3b`. The choice is kept in
+  - **The owner's setup is unchanged:** Ollama with `qwen3.6:35b-a3b`. The choice is kept in
     `runs/coach_settings.json`, and environment variables can override it.
 
 ## [0.29.1] — 2026-11-30
 
 ### Fixed
-- **A stuck try on the screen now says so** (#94). David: "mario got to end on he own then
+- **A stuck try on the screen now says so** (#94). The owner: "mario got to end on he own then
   stopped at the pipe did not move the 300 seconds left and time-up? what fuck did that happened".
   - **What happened:** at the end of 2-2's water, the pipe's mouth is one block above the
     sea floor. The network sometimes sinks under it and pushes into the block below.
@@ -53,7 +60,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.29.0] — 2026-11-30
 
 ### Added
-- **A danger sense** (#93). David: "it needs to learn that moving objects are death."
+- **A danger sense** (#93). The owner: "it needs to learn that moving objects are death."
   - **The problem:** the network only saw a small gray picture. In 2-2, a Cheep-cheep or a
     Blooper is a few gray pixels on a gray-blue sea, the size of the coral.
   - **What it senses now,** read from the game's memory: the 4 enemies nearest to Mario,
@@ -70,7 +77,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.28.0] — 2026-11-30
 
 ### Added
-- **New heights pay at a wall** (#90), for 2-2 under water. David chose this after the test of
+- **New heights pay at a wall** (#90), for 2-2 under water. The owner chose this after the test of
   the planned SWIM move.
   - **What the test found:**
     - Tapping A keeps Mario at the top of the water, where a coral overhang at x 1,234 blocks
@@ -91,19 +98,19 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.27.0] — 2026-11-30
 
 ### Changed
-- **It keeps what it has learned** (#90). David, after the first night: "This barely made past
+- **It keeps what it has learned** (#90). The owner, after the first night: "This barely made past
   the level, very disappointed in the learning curve."
   - **What the night showed:**
     - 1-1 to 1-4 held at 83–91% all night.
     - 2-1 rose from 1% to 49%, then a lucky stretch unlocked 2-2, and 2-1 slid back to 12%.
     - 2-2 (under water) got 1 clear in about 22,000 tries.
-    - The levels that held all have David's lessons; 2-1 had almost none.
+    - The levels that held all have the owner's lessons; 2-1 had almost none.
   - **Its own fastest clears become lessons:**
     - The 3 fastest of each level it trains, remade about every 15 minutes and when a level
       unlocks.
-    - They pull at half the weight of David's, so a level it learned on its own isn't lost
+    - They pull at half the weight of the owner's, so a level it learned on its own isn't lost
       while it works on the next.
-    - The controller panel shows them: LESSONS … + 15 OF ITS OWN. They aren't in David's list,
+    - The controller panel shows them: LESSONS … + 15 OF ITS OWN. They aren't in the owner's list,
       and COPIES YOU still counts only his.
   - **Levels it clears least get the most practice:** the tries not on the level being learned
     are split by need, not evenly. 2-1 at 12% gets about four times 1-1's share. Copying
@@ -126,7 +133,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.26.0] — 2026-11-29
 
 ### Added
-- **Non-stop training** (#88). David: "we need the TRAINING MODE to play the whole game until
+- **Non-stop training** (#88). The owner: "we need the TRAINING MODE to play the whole game until
   it is completed... for speedruns."
   - **A try that clears its level carries straight on into the next one** until it loses a
     life, as in a real run.
@@ -155,7 +162,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.25.2] — 2026-11-29
 
 ### Fixed
-- **Exploration is capped at 0.03 again** (#86). David: "don't seem to be learning from memory
+- **Exploration is capped at 0.03 again** (#86). The owner: "don't seem to be learning from memory
   and this is getting stuck in world 1-2 some times?"
   - #76 let the coach set exploration up to 0.05, and right after the restart it went from 0.02
     to 0.05. At that level the network presses random buttons often enough to undo what it had
@@ -166,7 +173,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.25.1] — 2026-11-29
 
 ### Fixed
-- **On screen, a run no longer stands still in a level training hasn't reached** (#84). David:
+- **On screen, a run no longer stands still in a level training hasn't reached** (#84). The owner:
   "when on world 1-4 the AI stands there and then time runs out and dies?"
   - The network had never played 1-4: training was still on 1-3. It stood still, and the
     screen's stuck rule ran the clock out, up to 10 times with endless lives.
@@ -176,7 +183,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.25.0] — 2026-11-29
 
 ### Added
-- **All the controls, and pipes** (#78). David: "The AI needs to know all of the controls too,
+- **All the controls, and pipes** (#78). The owner: "The AI needs to know all of the controls too,
   about pipes and going down them."
   - **A 13th move, B on its own: a fireball** (with the fire flower). It already had DOWN (into
     pipes) and UP (vines).
@@ -195,7 +202,7 @@ All notable changes to AI Plays Mario. Format follows
     ones), hidden rooms and their exit pipes, vines (Up), fireballs (B), and every move the
     network can press.
   - **The controller panel shows MOVES IT KNOWS:** all 13.
-  - **Tested on a copy of David's run for 20 minutes** (with the #76 training under it):
+  - **Tested on a copy of the owner's run for 20 minutes** (with the #76 training under it):
     - The network grew to 13 moves, scoring the old 12 exactly as before, and the lesson
       examples were remade.
     - 1-1 held at 90% and 1-2 at 89%; 1-3 cleared 61% and 1-4 41%, and 2-1 unlocked.
@@ -213,7 +220,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.24.0] — 2026-11-29
 
 ### Changed
-- **Lives never run out on the WATCH screen** (#77), a user's idea David passed on: "disable
+- **Lives never run out on the WATCH screen** (#77), a user's idea the owner passed on: "disable
   the deaths until the AI can master the game then have button for enable lives."
   - Mario still dies and tries the level again, as the game does, but there is no game over.
   - After 10 lives lost on one level the run ends **STUCK AT 1-3**, and a new run starts at 1-1.
@@ -231,7 +238,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.23.0] — 2026-11-29
 
 ### Changed
-- **Training learns from your lessons** (#76). David: "I have trained the AI a few times on
+- **Training learns from your lessons** (#76). The owner: "I have trained the AI a few times on
   levels 1-3, but it continues to do the same thing over and over. It asked for help but did
   not take it." In his run, 1-3 was 0% clear with nearly every death at the lift gap (x 768–799).
   - **Lessons teach what matters:**
@@ -258,7 +265,7 @@ All notable changes to AI Plays Mario. Format follows
   - If the AI makes fewer than 3 of its 5 tries after a lesson, it checks in again for the same
     place.
 
-- **Tested on a copy of David's run for 25 minutes:**
+- **Tested on a copy of the owner's run for 25 minutes:**
   - 1-3 full runs cleared went from 1.1% to 79%, and past the gap from 1.3% to 87%.
   - 1-4 unlocked for the first time.
   - 1-1 held at 91% (was 94%). 1-2 dipped to 77% (was 89%) as training moved on to 1-4.
@@ -270,7 +277,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.22.0] — 2026-11-29
 
 ### Added
-- **The learning journey: LEARN, TRAIN, WATCH** (#72), in David's words: the AI plays on its
+- **The learning journey: LEARN, TRAIN, WATCH** (#72), in the owner's words: the AI plays on its
   own to figure out the game, checks in when it needs help, tries what he showed it, and
   shows what it has learned so far.
   - **The buttons** are now **LEARN** (it plays on its own in 8 emulators; was TRAIN),
@@ -297,7 +304,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.21.0] — 2026-11-29
 
 ### Changed
-- **The screen plays whole runs, from 1-1 with 3 lives** (#70). David asked why the screen
+- **The screen plays whole runs, from 1-1 with 3 lives** (#70). The owner asked why the screen
   started at 1-2: it had always shown the level being learned. Now, in WATCH, every run starts
   at 1-1 and goes on level after level, the way a person plays, until game over (or the end
   of 8-4).
@@ -324,7 +331,7 @@ All notable changes to AI Plays Mario. Format follows
 ## [0.20.0] — 2026-11-29
 
 ### Changed
-- **A speedrun of every level, no warps** (#68), as David asked: "Let it learn as we did as
+- **A speedrun of every level, no warps** (#68), as the owner asked: "Let it learn as we did as
   children."
   - **The route** is all 32 levels in order, 1-1 to 8-4. Each is learned from its own
     start, and the next unlocks once the one before clears 60% of the time. Every level now
@@ -488,13 +495,13 @@ All notable changes to AI Plays Mario. Format follows
 - **A recording can become a lesson** (#41):
   `uv run python -m mario.lessons from-recording <id> --from-x <x>` plays a Hall of Fame run
   back to where Mario first stands at or past x, and makes the rest of it a lesson. A run
-  played in TAKE OVER mode can still teach. David's 1-2 warp to world 4 (Nov 28, 09:24) is
+  played in TAKE OVER mode can still teach. The owner's 1-2 warp to world 4 (Nov 28, 09:24) is
   now a lesson from x 2,343: over the ceiling, into the warp zone, back left to the first
   pipe, and down. Training studied it, and a share of its 1-2 attempts now start there.
 
 ### Fixed
 - **A short DOWN or UP press in a lesson is kept.** A lesson becomes one move per 4 frames
-  (what's held in most of them), and David's one-frame DOWN on the world-4 pipe was outvoted.
+  (what's held in most of them), and the owner's one-frame DOWN on the world-4 pipe was outvoted.
   DOWN and UP now count even for one frame, and the last few frames of a lesson count too
   (they were dropped, and that's where the DOWN was).
 
@@ -616,7 +623,7 @@ All notable changes to AI Plays Mario. Format follows
     throws away a lesson you didn't mean.
   - Lessons are kept in `runs/lessons/`. `uv run python -m mario.lessons list` shows them.
   - **Studying doesn't unlearn the rest.** It uses its own optimizer and must keep giving its
-    old answers on screens from recent training. (Found on David's first lessons: studying
+    old answers on screens from recent training. (Found on the owner's first lessons: studying
     them at full strength knocked 1-1 from 91% to 5%. Tested now: it copies him 65% and keeps
     1-1 at 92%.)
 
@@ -679,7 +686,7 @@ All notable changes to AI Plays Mario. Format follows
 - **Training moves along the warp route** (#17): 1-1, 1-2, 4-1, 4-2, 8-1, 8-2, 8-3, 8-4.
   Once training clears the newest level (the one being learnt) in 60% of its last 100 full
   runs, the next route level unlocks. Attempts then start mostly on the new level (60%), the
-  rest on the levels already learnt, so they aren't forgotten. 1-2 unlocked on David's run
+  rest on the levels already learnt, so they aren't forgotten. 1-2 unlocked on the owner's run
   at generation 1,154, with 1-1 cleared 91% of the time.
 - **Start points for every route level**, made from your cartridge at startup: the game is
   told which level to load as it starts (1-2 and 4-2 open underground, after the pipe

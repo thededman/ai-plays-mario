@@ -24,7 +24,7 @@ from collections import deque
 
 from .reward import RewardWeights, cleared, route_next, score_step
 
-LESSON_SHARE = 0.2  # share of attempts on a level started along one of David's lessons
+LESSON_SHARE = 0.2  # share of attempts on a level started along one of the owner's lessons
 PIPE_AFTER = 200  # px into the level before going down a pipe counts as a choice (#78)
 CLAWBACK_STEPS = 15  # a death gives back the new ground of the last second (15 decisions)
 LESSON_LEAD = (32, 400)  # lesson starts this far before the hard spot are the ones to practise
@@ -349,7 +349,7 @@ class MarioEnv(gym.Env):
         self.recorder.clear()
 
     def _maybe_start_at_lesson(self, frame):
-        """Start along one of David's lessons on this level, now and then: what he showed there
+        """Start along one of the owner's lessons on this level, now and then: what he showed there
         (a tricky jump, a hidden block) gets tried over and over. Mostly just before where
         training keeps dying (#76), so it practises what he did there, not the easy start."""
         level = read_state(self.retro_env.get_ram()).level

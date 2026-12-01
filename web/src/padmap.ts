@@ -1,7 +1,7 @@
 // Which Xbox button does what. The NES pad has B on the left and A (jump) on the right, so
 // the "nes" layout puts jump on the Xbox pad's right-hand button (B), and run on the bottom
 // (A) and left (X) ones, as most NES emulators do. "xbox" is the first layout: jump on A.
-// David mixed them up in play (Nov 28 2026) and asked for the swap; "nes" is the default.
+// The owner mixed them up in play (Nov 28 2026) and asked for the swap; "nes" is the default.
 
 export type PadLayout = 'nes' | 'xbox'
 

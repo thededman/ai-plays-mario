@@ -3,7 +3,7 @@ API (LM Studio, llama.cpp's server, Jan, LocalAI, vLLM).
 
 The choice is kept in runs/coach_settings.json, set from the viewer's COACH SETUP: which kind
 of server, its address, the model, or no coach at all. MARIO_COACH_KIND, MARIO_COACH_URL and
-MARIO_COACH_MODEL override the file. With neither, it is David's setup: Ollama on this
+MARIO_COACH_MODEL override the file. With neither, it is the owner's setup: Ollama on this
 computer with qwen3.6:35b-a3b.
 
 Both clients answer the same two questions the coach asks: is the model there

@@ -36,7 +36,7 @@ def test_controls(trainer):
     assert game.player.name == "random"  # no trained network yet
     handle(game, trainer, {"type": "train", "action": "start"})  # no cartridge checked: refused
     assert trainer.progress.running is False
-    assert game.human.act(None) == frozenset()  # pad let go when David hands back
+    assert game.human.act(None) == frozenset()  # pad let go when the owner hands back
 
 
 def test_live_socket_sends_status(trainer):
@@ -76,7 +76,7 @@ def test_training_choice_is_remembered(tmp_path):
     assert t.wanted is False
     t._set_wanted(True)
     assert Trainer(run_dir=tmp_path / "Level1-1").wanted is True
-    t.pause()  # David pausing is remembered too
+    t.pause()  # The owner pausing is remembered too
     assert t.wanted is False
 
 
@@ -93,7 +93,7 @@ def test_resume_waits_for_the_cartridge(tmp_path):
     assert asyncio.run(resume_training(game, t, wait=0.6)) is False  # no cartridge: nothing
     game.cartridge = romcheck.RomStatus(True, "", romcheck.COMBO)
     assert asyncio.run(resume_training(game, t, wait=0.6)) is True
-    assert started == [False]  # started without rewriting David's choice
+    assert started == [False]  # started without rewriting the owner's choice
 
 
 def test_a_lesson_is_built_then_studied_before_the_tries():

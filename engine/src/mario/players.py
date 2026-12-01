@@ -2,7 +2,7 @@
 
 A player turns the game (its state and the frame on screen) into the set of NES buttons held
 this frame. There are three: the trained network, a random stand-in used until the network
-has had its first lesson, and the human (David's Xbox controller or keyboard, sent from the
+has had its first lesson, and the human (the owner's Xbox controller or keyboard, sent from the
 viewer).
 """
 

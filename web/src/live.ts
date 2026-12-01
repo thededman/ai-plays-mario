@@ -68,7 +68,7 @@ export type Practice = {
 export type Status = {
   type: 'status'
   cartridge: { ok: boolean; message: string }
-  mode: 'watch' | 'takeover' | 'teach' | 'replay' | 'tries' // teach: TRAIN; tries: it tries David's lesson
+  mode: 'watch' | 'takeover' | 'teach' | 'replay' | 'tries' // teach: TRAIN; tries: it tries the owner's lesson
   player: 'network' | 'random' | 'human' | 'replay'
   generation_playing: number | null
   speed: number
@@ -89,7 +89,7 @@ export type Status = {
   moves?: string[] // every move the network can choose (#78)
   run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 (#70)
   lives_on?: boolean // the game's own 3 lives; false: they never run out on screen (#77)
-  tries?: LessonTries | null // after TRAIN: it tries what David showed it, 5 times (#72)
+  tries?: LessonTries | null // after TRAIN: it tries what the owner showed it, 5 times (#72)
 }
 
 /** The AI checking in: "Hey, I need help" (a lesson asked for by the coach). */
@@ -124,7 +124,7 @@ export type OvernightReport = {
   help?: HelpSpot[] // where it asked for help tonight (#90)
 }
 
-/** A place the coach asked David for help overnight, with how many tries got there and past it (#90). */
+/** A place the coach asked the owner for help overnight, with how many tries got there and past it (#90). */
 export type HelpSpot = { level: string; x: number; asks: number; reached: number; passed: number }
 
 export type CheckIn = { id: number; at: number; level: string; x: number; reason: string; picture: boolean }
@@ -133,7 +133,7 @@ export type LessonTries = {
   lesson: string
   level: string
   start_x: number
-  goal_x: number | null // how far David got; null: he finished the level
+  goal_x: number | null // how far the owner got; null: he finished the level
   phase: 'studying' | 'trying' | 'between' | 'done'
   stage: 'building' | 'studying' | 'ready' | 'unstudied'
   try: number
