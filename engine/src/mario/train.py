@@ -170,13 +170,16 @@ class Trainer:
         ck = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
         version = ck.get("model_version", 1)
         if version in MOVES_IN and version < MODEL_VERSION:
-            # Fewer moves than today: grow the network, keep what it learnt. The optimizer's
+            # Fewer moves than today, or no danger sense (#93): grow the network, keep what it learnt. The optimizer's
             # memory doesn't fit the new shapes, so it starts fresh.
             from .agent import grow
 
             self.model.load_state_dict(grow(ck["model"], MOVES_IN[version]))
             ck["optimizer"] = None
-            self.progress.message = f"The network grew to {len(ACTIONS)} moves (now with fireballs); what it learnt is kept."
+            self.progress.message = (
+                "The network grew a danger sense: it now feels where enemies are and how they move. What it learnt is kept."
+                if MOVES_IN[version] == len(ACTIONS) else
+                f"The network grew to {len(ACTIONS)} moves (now with fireballs); what it learnt is kept.")
         elif version != MODEL_VERSION:
             # The network's shape changed: this checkpoint can't be loaded into it. Keep it to one
             # side and start from generation 0; the episode history in runs/mario.db stays.

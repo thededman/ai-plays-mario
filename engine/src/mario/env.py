@@ -18,7 +18,7 @@ import gymnasium as gym
 import numpy as np
 
 from . import practice, replay, romcheck
-from .preprocess import ACTIONS, FRAME_SKIP, HELD_SIZE, SIZE, STACK, FrameStack, HeldTracker, button_array
+from .preprocess import ACTIONS, FRAME_SKIP, SENSES_SIZE, SIZE, STACK, DangerSense, FrameStack, HeldTracker, button_array, senses
 from .ram import OPER_TASK, read_state
 from collections import deque
 
@@ -75,11 +75,12 @@ class MarioEnv(gym.Env):
         self._depth_counts: dict[tuple, int] = {}  # (level, wall, x cell, y cell) -> tries that got there
         self.stack = FrameStack()
         self.held = HeldTracker()
+        self.danger = DangerSense()  # where the nearest enemies are, and how they move (#93)
         self.action_space = gym.spaces.Discrete(len(ACTIONS))
         self.observation_space = gym.spaces.Dict(
             {
                 "frames": gym.spaces.Box(0, 255, (STACK, SIZE, SIZE), np.uint8),
-                "held": gym.spaces.Box(0.0, 1.0, (HELD_SIZE,), np.float32),
+                "held": gym.spaces.Box(-1.0, 1.0, (SENSES_SIZE,), np.float32),
             }
         )
         self._reset_counters()
@@ -161,7 +162,9 @@ class MarioEnv(gym.Env):
         self._start_area = self.state.area_ptr
         self._captured = {self.state.x // practice.WAYPOINT}
         self.held.reset()
-        return {"frames": self.stack.reset(frame), "held": self.held.features()}, {}
+        self.danger.reset()
+        self.danger.after(self.retro_env.get_ram())
+        return {"frames": self.stack.reset(frame), "held": senses(self.held, self.danger)}, {}
 
     def step(self, action: int):
         buttons = ACTIONS[int(action)]
@@ -231,6 +234,7 @@ class MarioEnv(gym.Env):
             # back, so dying always costs the full death penalty (#76: at 1-3's gap it cost 0.6).
             reward -= sum(self._recent_ground)
         self.held.after(int(action))
+        self.danger.after(self.retro_env.get_ram())
         self.steps += 1
         self.level_steps += 1
         self.total_reward += reward
@@ -255,7 +259,7 @@ class MarioEnv(gym.Env):
             info["level_done"] = self._done_levels[-1]  # (one level a step: a flag takes seconds)
         if done or truncated:
             info["episode_end"] = {**self._summary(reason, self._save_replay(reason)), "final": True}
-        obs = {"frames": self.stack.push(frame), "held": self.held.features()}
+        obs = {"frames": self.stack.push(frame), "held": senses(self.held, self.danger)}
         return obs, reward, done, truncated, info
 
     def _depth_bonus(self) -> float:

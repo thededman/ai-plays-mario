@@ -11,6 +11,8 @@ from collections import deque
 import numpy as np
 from PIL import Image
 
+from .ram import PAGE, X_ON_PAGE, mario_y, read_enemies
+
 SIZE = 84  # the network sees an 84x84 grayscale picture
 STACK = 4  # ...the last 4 of them, so it can tell which way things move
 FRAME_SKIP = 4  # one decision every 4 frames (15 a second)
@@ -97,3 +99,56 @@ class HeldTracker:
         v[self.prev_action] = 1.0
         v[-1] = min(self.a_frames, A_HOLD_MAX) / A_HOLD_MAX
         return v
+
+
+# What it senses of danger (#93): the nearest enemies, read from the game's memory. In the
+# pictures a Cheep-cheep is a few grey pixels on a grey-blue sea, the size of the coral; the game
+# knows exactly where each one is. For each of the DANGER_NEAREST nearest (nearest first): in
+# play (1/0), how far right and down of Mario it is (pixels / DANGER_FAR), and how it moved since
+# the last decision (pixels / DANGER_FAST), all clipped to -1..1.
+DANGER_NEAREST = 4
+DANGER_EACH = 5
+DANGER_SIZE = DANGER_NEAREST * DANGER_EACH
+DANGER_FAR = 128.0
+DANGER_FAST = 16.0
+SENSES_SIZE = HELD_SIZE + DANGER_SIZE  # the hands, then the danger
+
+
+class DangerSense:
+    def __init__(self):
+        self.reset()
+
+    def reset(self) -> None:
+        self._last: dict[tuple[int, int], tuple[int, int]] = {}  # (slot, kind) -> where it was
+        self._now = np.zeros(DANGER_SIZE, dtype=np.float32)
+        self.count = 0
+
+    def after(self, ram) -> None:
+        """Read the enemies now (once a decision)."""
+        mx, my = int(ram[PAGE]) * 256 + int(ram[X_ON_PAGE]), mario_y(ram)
+        enemies = read_enemies(ram)
+        enemies.sort(key=lambda e: (e.x - mx) ** 2 + (e.y - my) ** 2)
+        v = np.zeros(DANGER_SIZE, dtype=np.float32)
+        seen = {}
+        for e in enemies:
+            seen[(e.slot, e.kind)] = (e.x, e.y)
+        for n, e in enumerate(enemies[:DANGER_NEAREST]):
+            px, py = self._last.get((e.slot, e.kind), (e.x, e.y))
+            v[n * DANGER_EACH : (n + 1) * DANGER_EACH] = (
+                1.0,
+                np.clip((e.x - mx) / DANGER_FAR, -1, 1),
+                np.clip((e.y - my) / DANGER_FAR, -1, 1),
+                np.clip((e.x - px) / DANGER_FAST, -1, 1),
+                np.clip((e.y - py) / DANGER_FAST, -1, 1),
+            )
+        self._last = seen
+        self._now = v
+        self.count = min(len(enemies), DANGER_NEAREST)
+
+    def features(self) -> np.ndarray:
+        return self._now.copy()
+
+
+def senses(hands: HeldTracker, danger: DangerSense) -> np.ndarray:
+    """Everything it gets besides the pictures: its hands, then the danger."""
+    return np.concatenate([hands.features(), danger.features()])

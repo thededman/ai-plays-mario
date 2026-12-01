@@ -10,7 +10,7 @@ from mario import netview
 from mario.agent import ActorCritic
 from mario.game import Game
 from mario.players import PolicyPlayer
-from mario.preprocess import ACTIONS, HELD_SIZE
+from mario.preprocess import ACTIONS, SENSES_SIZE
 from mario.server import create_app
 from mario.train import Trainer
 
@@ -18,7 +18,7 @@ from mario.train import Trainer
 def inputs(seed=0):
     rng = np.random.default_rng(seed)
     frames = rng.integers(0, 255, (4, 84, 84), dtype=np.uint8)
-    held = np.zeros(HELD_SIZE, dtype=np.float32)
+    held = np.zeros(SENSES_SIZE, dtype=np.float32)
     held[3] = 1
     return frames, held
 

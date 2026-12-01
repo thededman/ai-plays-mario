@@ -13,7 +13,7 @@ import threading
 
 import numpy as np
 
-from .preprocess import ACTIONS, FRAME_SKIP, FrameStack, HeldTracker
+from .preprocess import ACTIONS, DANGER_EACH, FRAME_SKIP, HELD_SIZE, DangerSense, FrameStack, HeldTracker, senses
 from .ram import MarioState
 
 NES_BUTTONS = ("A", "B", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT")
@@ -42,7 +42,7 @@ class RandomPlayer:
     def reset(self, frame: np.ndarray) -> None:
         pass
 
-    def act(self, state: MarioState | None, frame: np.ndarray | None = None) -> frozenset[str]:
+    def act(self, state: MarioState | None, frame: np.ndarray | None = None, ram=None) -> frozenset[str]:
         held = {"RIGHT", "B"}
         if self.jump_frames > 0:
             self.jump_frames -= 1
@@ -73,7 +73,7 @@ class HumanPlayer:
     def reset(self, frame: np.ndarray) -> None:
         pass
 
-    def act(self, state: MarioState | None, frame: np.ndarray | None = None) -> frozenset[str]:
+    def act(self, state: MarioState | None, frame: np.ndarray | None = None, ram=None) -> frozenset[str]:
         with self._lock:
             return self._held
 
@@ -95,6 +95,7 @@ class PolicyPlayer:
         self.generation = 0
         self.stack = FrameStack()
         self.held = HeldTracker()
+        self.danger = DangerSense()  # (#93)
         self._lock = threading.Lock()
         self._frame_count = 0
         self._held: frozenset[str] = frozenset()
@@ -115,17 +116,20 @@ class PolicyPlayer:
     def reset(self, frame: np.ndarray) -> None:
         self.stack.reset(frame)
         self.held.reset()
+        self.danger.reset()
         self._frame_count = 0
         self._held = frozenset()
 
-    def act(self, state: MarioState | None, frame: np.ndarray | None = None) -> frozenset[str]:
+    def act(self, state: MarioState | None, frame: np.ndarray | None = None, ram=None) -> frozenset[str]:
         if frame is None:
             return self._held
         if self._frame_count % FRAME_SKIP == 0:
             if self._frame_count:
                 self.held.after(self.last_action)  # the move just finished its 4 frames
             frames = self.stack.push(frame)
-            features = self.held.features()
+            if ram is not None:
+                self.danger.after(ram)
+            features = senses(self.held, self.danger)
             torch = self._torch
             with self._lock, torch.no_grad():
                 logits, _ = self.model(torch.as_tensor(frames).unsqueeze(0), torch.as_tensor(features).unsqueeze(0))
@@ -151,6 +155,7 @@ class PolicyPlayer:
             with self._lock:
                 view = netview.inspect(self.model, *inputs)
             view["generation"] = self.generation
+            view["danger"] = int(inputs[1][HELD_SIZE::DANGER_EACH].sum())  # enemies it senses (#93)
             self._insight = (n, view)
             return view
 
@@ -180,6 +185,6 @@ class ReplayPlayer:
     def reset(self, frame: np.ndarray) -> None:
         pass
 
-    def act(self, state: MarioState | None, frame: np.ndarray | None = None) -> frozenset[str]:
+    def act(self, state: MarioState | None, frame: np.ndarray | None = None, ram=None) -> frozenset[str]:
         self.played += 1
         return next(self._held, frozenset())

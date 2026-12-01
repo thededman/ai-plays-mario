@@ -43,7 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from . import replay
-from .preprocess import ACTIONS, FRAME_SKIP, FrameStack, HeldTracker
+from .preprocess import ACTIONS, FRAME_SKIP, SENSES_SIZE, DangerSense, FrameStack, HeldTracker, senses
 from .store import RUNS_DIR
 
 LESSONS_DIR = RUNS_DIR / "lessons"
@@ -237,7 +237,7 @@ def examples(rec: dict, state: bytes, starts: list | None = None):
     try:
         env.reset()
         env.em.set_state(state)
-        stack, hands = FrameStack(), HeldTracker()
+        stack, hands, danger = FrameStack(), HeldTracker(), DangerSense()
         frames = stack.reset(env.em.get_screen())
         held = list(replay.expand(rec["frames"]))
         # every frame counts, the last few too (a lesson that ends by going down a pipe ends on
@@ -254,7 +254,8 @@ def examples(rec: dict, state: bytes, starts: list | None = None):
                 if moved and r[OPER_TASK] == 3 and r[PLAYER_STATE] == 0x08 and st.on_ground and not (st.dying or st.in_pit):
                     starts.append([st.x, env.em.get_state()])
                     last_start = n
-            yield frames, hands.features(), move, st.x
+            danger.after(r)
+            yield frames, senses(hands, danger), move, st.x
             for h in group:
                 frame, *_ = env.step(button_array(h, env.buttons))
                 n += 1
@@ -397,7 +398,7 @@ def build(lessons_dir: Path | None = None) -> dict:
     np.savez_compressed(
         tmp,
         frames=np.array(xs, dtype=np.uint8).reshape(-1, 4, 84, 84),
-        held=np.array(hs, dtype=np.float32).reshape(len(hs), -1) if hs else np.zeros((0, len(ACTIONS) + 1), np.float32),
+        held=np.array(hs, dtype=np.float32).reshape(len(hs), -1) if hs else np.zeros((0, SENSES_SIZE), np.float32),
         moves=np.array(ys, dtype=np.int64),
         lesson=np.array(ls, dtype=np.int64),
         # each lesson's level and when it was made: copying favours the level being learned,
@@ -416,10 +417,11 @@ def build(lessons_dir: Path | None = None) -> dict:
 
 
 def fits(path: Path) -> bool:
-    """Were these examples made for today's moves? (The hands input is one wider per move.)"""
+    """Were these examples made for today's inputs? (The hands input is one wider per move, and
+    the danger sense (#93) came after.)"""
     try:
         with np.load(path) as z:
-            return z["held"].shape[1] == len(ACTIONS) + 1
+            return z["held"].shape[1] == SENSES_SIZE
     except (OSError, KeyError, ValueError):
         return True  # nothing to remake
 
@@ -455,7 +457,7 @@ class LessonSet:
             offset += n
         cat = lambda xs, empty: np.concatenate(xs) if xs else empty  # noqa: E731
         self.frames = cat(frames, np.zeros((0, 4, 84, 84), np.uint8))
-        self.held = cat(held, np.zeros((0, len(ACTIONS) + 1), np.float32))
+        self.held = cat(held, np.zeros((0, SENSES_SIZE), np.float32))
         self.moves = cat(moves, np.zeros(0, np.int64))
         self.lesson = cat(lesson, np.zeros(0, np.int64))
         self.lesson_level = cat(levels, np.zeros(0, str))

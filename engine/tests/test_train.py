@@ -138,7 +138,7 @@ def test_growing_a_v2_network_keeps_what_it_learnt():
     import torch
 
     from mario.agent import ActorCritic, grow_v2
-    from mario.preprocess import ACTIONS, V2_ACTIONS
+    from mario.preprocess import ACTIONS, SENSES_SIZE, V2_ACTIONS
 
     torch.manual_seed(0)
     # a stand-in v2 network: seven moves, 3136 + 8 inputs to its body
@@ -154,8 +154,9 @@ def test_growing_a_v2_network_keeps_what_it_learnt():
     frames = torch.randint(0, 255, (1, 4, 84, 84), dtype=torch.uint8)
     held_old = torch.zeros(1, V2_ACTIONS + 1)
     held_old[0, 1], held_old[0, -1] = 1, 0.25
-    held_new = torch.zeros(1, len(ACTIONS) + 1)
-    held_new[0, 1], held_new[0, -1] = 1, 0.25
+    held_new = torch.rand(1, SENSES_SIZE)  # (any danger: it starts unused, #93)
+    held_new[0, : len(ACTIONS) + 1] = 0
+    held_new[0, 1], held_new[0, len(ACTIONS)] = 1, 0.25
     seen = m.eyes(frames.float() / 255)
     h_old = torch.relu(torch.cat([seen, held_old], 1) @ old["body.0.weight"].T + old["body.0.bias"])
     logits_old = h_old @ old["actor.weight"].T + old["actor.bias"]

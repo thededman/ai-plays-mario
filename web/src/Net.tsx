@@ -118,7 +118,9 @@ export function NetDiagram() {
       {live && (
         <p className="net-line">
           <span className="lbl">CHOSE</span> {live.moves[live.action]} · {sure}% SURE · EXPECTS {live.value >= 0 ? '+' : ''}
-          {live.value.toFixed(1)} · GEN {live.generation}
+          {live.value.toFixed(1)}
+          {live.danger !== undefined && ` · SENSES ${live.danger || 'NO'} ${live.danger === 1 ? 'ENEMY' : 'ENEMIES'}`} · GEN{' '}
+          {live.generation}
         </p>
       )}
     </div>

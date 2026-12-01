@@ -6,6 +6,23 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.29.0] — 2026-11-30
+
+### Added
+- **A danger sense** (#93). David: "it needs to learn that moving objects are death."
+  - **The problem:** the network only saw a small gray picture. In 2-2, a Cheep-cheep or a
+    Blooper is a few gray pixels on a gray-blue sea, the size of the coral.
+  - **What it senses now,** read from the game's memory: the 4 enemies nearest to Mario,
+    each with how far right and down of him it is and how it moved since the last decision.
+    - This covers Goombas, Koopas, fish, squid, Bullet Bills, fire bars, Hammer Bros, and Bowser.
+    - Lifts, power-ups, and springboards are left out.
+  - **Nothing is lost:** the network grows to version 5 with the new inputs switched off at
+    first, so it plays exactly as before until it learns to use them.
+  - **Lessons rebuild themselves** with the danger sense when training starts.
+  - **The NETWORK panel** says how many enemies it senses: "SENSES 3 ENEMIES".
+  - **The coach knows** it can sense enemies, so a death to one means timing or distance, not
+    sight.
+
 ## [0.28.0] — 2026-11-30
 
 ### Added
