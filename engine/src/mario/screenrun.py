@@ -1,10 +1,8 @@
 """A run on the screen: the AI plays the game the way a person does (the owner, Nov 29 2026, #70).
 
 Lives (#77, a user's idea that the owner passed on): until the AI masters the game, lives never run
-out on screen. Mario still dies and tries the level again, but there is no game over. A level
-it is stuck on is tried again as long as it takes (#106: it used to give up after 10 lives there,
-STUCK AT 1-3, and start over at 1-1). The screen plays the newest network, so it gets better
-there as training learns, and the run carries on once the level is cleared.
+out on screen. Mario still dies and tries the level again, but there is no game over; after
+STUCK_DEATHS lives lost on one level the run ends (STUCK AT 1-3) and a new one starts at 1-1.
 The LIVES button brings back the game's own 3 lives. Each way keeps its own best run.
 
 Every run starts at 1-1 with the game's 3 lives and goes on level after level until game over
@@ -32,13 +30,14 @@ START_SECONDS = 3.0  # the start card: RUN n, 1-1, GO
 RESULT_SECONDS = 9.0  # the results card, before the next run
 NOTICE_SECONDS = 4.0  # "STUCK": how long the screen says why a life is about to go (#94)
 RUNS_FILE = "screen_runs.json"  # how many runs there have been, the best ones, and LIVES
+STUCK_DEATHS = 10  # endless lives: this many lost on one level ends the run (STUCK AT)
 MODES = ("endless", "lives")  # lives never run out / the game's own 3 lives
 
 ENDS = {
     "game_over": "GAME OVER",
     "won": "THE END: 8-4 BEATEN",
     "warp": "A WARP PIPE (NOT ALLOWED)",
-    "stuck": "STUCK AT {level}",  # (runs before #106 ended this way; kept for their records)
+    "stuck": "STUCK AT {level}",
     # into a level training hasn't unlocked: the network has never played it, so the run ends
     # there as a good one instead of standing still until the clock runs out (#84)
     "edge": "CLEARED ALL IT HAS LEARNED",
@@ -84,11 +83,11 @@ class ScreenRun:
     def mode(self) -> str:
         return "lives" if self.lives_on else "endless"
 
-    def died(self) -> None:
-        """A life lost. With endless lives the level is simply tried again (#106); with the
-        game's 3 lives, the game decides (game over)."""
+    def died(self) -> bool:
+        """A life lost. True when, with endless lives, it is the level's last try (STUCK AT)."""
         self.deaths += 1
         self.level_deaths[self.level] = self.level_deaths.get(self.level, 0) + 1
+        return not self.lives_on and self.level_deaths[self.level] >= STUCK_DEATHS
 
     def stuck_here(self, level: str, x: int, seconds: float) -> None:
         """No new ground for `seconds`: the screen takes the life (by the game's own TIME UP) and
@@ -155,7 +154,7 @@ class ScreenRun:
             "end": self.end,
             "end_text": ENDS[self.end].format(level=self.level) if self.end in ENDS else None,
             "lives_on": self.lives_on,
-            "level_try": self.level_deaths.get(self.level, 0) + 1,  # which try on this level (#106)
+            "tries_left": None if self.lives_on else STUCK_DEATHS - self.level_deaths.get(self.level, 0),
             "new_best": self.new_best,
             "best": best,
             "notice": self._notice_view(),

@@ -235,8 +235,8 @@ def test_lives_setting_and_a_runs_last_try():
     g.state = st(500)
     run = g.runbook.new_run()
     run.go()
-    out = [g._run_frame(run, "death", False) for _ in range(30)]
-    assert out == [None] * 30 and run.level_deaths["1-1"] == 30  # it stays on the level (#106)
+    out = [g._run_frame(run, "death", False) for _ in range(screenrun.STUCK_DEATHS)]
+    assert out[-1] == "stuck" and out.count("stuck") == 1
     g.set_lives(True)
     assert g.runbook.lives_on and g._reset_requested and g.snapshot()["lives_on"] is True
 
