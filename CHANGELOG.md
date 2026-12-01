@@ -6,6 +6,19 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.29.1] — 2026-11-30
+
+### Fixed
+- **A stuck try on the screen now says so** (#94). David: "mario got to end on he own then
+  stopped at the pipe did not move the 300 seconds left and time-up? what fuck did that happened".
+  - **What happened:** at the end of 2-2's water, the pipe's mouth is one block above the
+    sea floor. The network sometimes sinks under it and pushes into the block below.
+  - **Why it looked wrong:** after 10 s without new ground, the screen takes the life by
+    running the game's clock out, but it never said why. The clock seemed to jump from 300
+    to TIME UP.
+  - **Now:** "STUCK: 10 S WITHOUT GETTING FARTHER" shows over the game for 4 seconds, with
+    the level, the x, and "TIME UP TAKES THE LIFE".
+
 ## [0.29.0] — 2026-11-30
 
 ### Added
