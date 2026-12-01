@@ -6,6 +6,8 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-12-01
+
 ### Added
 - **QWEN PLAYS: the local model takes the controller** (#119). The owner: "make this more EPIC… I
   think it's amazing that LOCAL LLM is trying to play the game."
