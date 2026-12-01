@@ -28,13 +28,15 @@ import gymnasium as gym
 import numpy as np
 import torch
 
+from . import curiosity as curiosity_mod
 from . import lessons as lessons_mod
 from . import replay, romcheck
 from .practice import PracticePlan
 from .preprocess import ACTIONS, FRAME_SKIP
 from .reward import RewardWeights, cleared
-from .route import Curriculum
-from .agent import MODEL_VERSION, MOVES_IN, ActorCritic, pick_device
+from .route import UNLOCK_RATE, Curriculum
+from .agent import MODEL_VERSION, MOVES_IN, ActorCritic, add_curious, pick_device
+from .curiosity import Curiosity
 from .env import make_env
 from .store import RUNS_DIR, Store
 
@@ -124,6 +126,9 @@ class Progress:
     whole_runs: int = 0
     best_whole_run: dict | None = None
     reached: str = "1-1"
+    # Curiosity (#112): its weight, where it pays, and what it paid lately per level (a
+    # generation's worth, smoothed), with how far the predictor is from the target on average.
+    curiosity: dict = field(default_factory=dict)
 
 
 class Trainer:
@@ -135,6 +140,9 @@ class Trainer:
         self.device = pick_device()
         self.model = ActorCritic().to(self.device)
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.cfg.lr, eps=1e-5)
+        self.curiosity = Curiosity(self.device)  # (#112)
+        self._curious_paid = np.zeros(self.cfg.n_envs)  # what each worker's current try has earned
+        self._curious_by_level: dict[str, float] = {}
         self.on_weights = None  # callback(state_dict on CPU) after each generation
         self.route = Curriculum()
         self.plans: dict[str, PracticePlan] = {}  # level -> hard-spot practice
@@ -169,7 +177,13 @@ class Trainer:
             return False
         ck = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
         version = ck.get("model_version", 1)
-        if version in MOVES_IN and version < MODEL_VERSION:
+        if version == 5:
+            # Curiosity's value added (#112), at zero: it plays exactly as before. The optimizer's
+            # memory doesn't cover the new part, so it starts fresh.
+            self.model.load_state_dict(add_curious(ck["model"]))
+            ck["optimizer"] = None
+            self.progress.message = "The network grew curiosity: new screens now pay a little. What it learnt is kept."
+        elif version in MOVES_IN and version < MODEL_VERSION:
             # Fewer moves than today, or no danger sense (#93): grow the network, keep what it learnt. The optimizer's
             # memory doesn't fit the new shapes, so it starts fresh.
             from .agent import grow
@@ -191,6 +205,8 @@ class Trainer:
             self.model.load_state_dict(ck["model"])
         if ck["optimizer"] is not None:
             self.optimizer.load_state_dict(ck["optimizer"])
+        if ck.get("curiosity"):
+            self.curiosity.load_state_dict(ck["curiosity"])
         p = self.progress
         saved = ck["progress"]
         for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked", "settings",
@@ -214,6 +230,7 @@ class Trainer:
             "practice_share": self.cfg.practice_share,
             "exploration": self.cfg.entropy,
             "frontier_share": self.route.frontier_share,
+            "curiosity": self.curiosity.weight,
             "rewards": {k: getattr(self.weights, k) for k in ("powerup", "hurt", "score", "stuck", "time_penalty", "death", "time_bonus")},
         }
 
@@ -237,6 +254,8 @@ class Trainer:
                 self.cfg.entropy = float(a["value"])
             elif t == "frontier_share":
                 self.route.frontier_share = float(a["value"])
+            elif t == "curiosity":
+                self.curiosity.weight = float(a["value"])
             elif t == "reward":
                 setattr(self.weights, a["name"], float(a["value"]))
             elif t == "practice_spot":
@@ -256,6 +275,8 @@ class Trainer:
         lo, hi = EXPLORATION_LIMITS
         self.cfg.entropy = min(hi, max(lo, s.get("exploration", self.cfg.entropy)))  # a saved 0.05 comes back as 0.03 (#86)
         self.route.frontier_share = s.get("frontier_share", self.route.frontier_share)
+        lo, hi = curiosity_mod.CURIOSITY_LIMITS
+        self.curiosity.weight = min(hi, max(lo, s.get("curiosity", self.curiosity.weight)))
         for k, v in (s.get("rewards") or {}).items():
             if hasattr(self.weights, k):  # rewards that no longer exist (the warp's) are dropped
                 setattr(self.weights, k, v)
@@ -289,6 +310,7 @@ class Trainer:
                 "model_version": MODEL_VERSION,
                 "model": self.model.state_dict(),
                 "optimizer": self.optimizer.state_dict(),
+                "curiosity": self.curiosity.state_dict(),
                 "progress": p,
             },
             tmp,
@@ -457,9 +479,28 @@ class Trainer:
         # Walls (#90): near a spot almost no try gets past, new heights pay, so tries look for
         # another way through (2-2's coral: the gap is lower down than tries ever swam).
         envs.set_attr("walls", {lv: w for lv in self.route.unlocked if (w := self.plan(lv).walls())})
+        envs.set_attr("curious", self.curious_where())  # where new screens pay (#112)
         if not getattr(self, "_told", False):
             envs.set_attr("weights", self.weights)  # new emulators: the rewards as they stand
         self._told = True
+
+    def curious_where(self) -> dict:
+        """Where curiosity pays (#112): all of the level being learned; near the walls and the
+        coach's spots of the levels before it; and near the hard spots of those it doesn't clear
+        well yet (under the unlock bar). Elsewhere the route is known: new screens there would
+        only pull it off a route that works (world 1's hard spots cover most of 1-1)."""
+        out: dict = {}
+        for lv in self.route.unlocked:
+            if lv == self.route.frontier:
+                out[lv] = None
+                continue
+            plan = self.plan(lv)
+            rate = self.route.clear_rate(lv) if self.route.runs(lv) >= 50 else None  # (a few runs say little)
+            shaky = rate is not None and rate < 100 * UNLOCK_RATE
+            spots = sorted({x for x, _ in plan.spots if shaky} | set(plan.coach_spots) | set(plan.walls()))
+            if spots:
+                out[lv] = spots
+        return out
 
     def _record(self, episodes: list[dict], sps: float) -> None:
         p = self.progress
@@ -575,15 +616,22 @@ class Trainer:
         val_buf = torch.zeros((T, n), device=dev)
         rew_buf = torch.zeros((T, n), device=dev)
         done_buf = torch.zeros((T, n), device=dev)
+        cval_buf = torch.zeros((T, n), device=dev)  # curiosity's value (#112)
+        where: list[list[str]] = []  # per decision, per worker: the level, where curiosity pays ("" elsewhere)
         episodes: list[dict] = []
 
         model.eval()
         for t in range(T):
             f, h = torch.as_tensor(obs["frames"], device=dev), torch.as_tensor(obs["held"], device=dev)
             with torch.no_grad():
-                action, logp, value = model.act(f, h)
+                logits, value, cval = model.forward_all(f, h)
+                dist = torch.distributions.Categorical(logits=logits)
+                action = dist.sample()
+                logp = dist.log_prob(action)
             frames_buf[t], held_buf[t], act_buf[t], logp_buf[t], val_buf[t] = f, h, action, logp, value
+            cval_buf[t] = cval
             obs, reward, terminated, truncated, info = envs.step(action.cpu().numpy())
+            where.append(curious_levels(info, n))
             reward = reward.astype(np.float32)
             # A cut-off attempt (stuck, too long) wasn't a failure: bootstrap from its last view.
             if truncated.any() and "final_obs" in info:
@@ -599,8 +647,10 @@ class Trainer:
             done_buf[t] = torch.as_tensor(terminated | truncated, dtype=torch.float32, device=dev)
             episodes += levels_done(info) + finished_attempts(info)
 
+        last_frames = torch.as_tensor(obs["frames"], device=dev)
         with torch.no_grad():
-            _, next_value = model(torch.as_tensor(obs["frames"], device=dev), torch.as_tensor(obs["held"], device=dev))
+            _, next_value, next_cval = model.forward_all(last_frames, torch.as_tensor(obs["held"], device=dev))
+        cur_adv, cur_ret = self._curiosity(frames_buf, last_frames, where, done_buf, cval_buf, next_cval)
         adv = torch.zeros_like(rew_buf)
         last = torch.zeros(n, device=dev)
         for t in reversed(range(T)):
@@ -614,7 +664,9 @@ class Trainer:
         b_frames = frames_buf.reshape(T * n, *frames_buf.shape[2:])
         b_held = held_buf.reshape(T * n, *held_buf.shape[2:])
         b_act, b_logp = act_buf.reshape(-1), logp_buf.reshape(-1)
-        b_adv, b_ret = adv.reshape(-1), returns.reshape(-1)
+        b_ret = returns.reshape(-1)
+        b_adv = (adv + cur_adv).reshape(-1)  # the game's advantage and curiosity's, together (#112)
+        b_cret = cur_ret.reshape(-1)
         model.train()
         batch = T * n
         mb = batch // cfg.minibatches
@@ -622,12 +674,12 @@ class Trainer:
             perm = torch.randperm(batch, device=dev)
             for start in range(0, batch, mb):
                 i = perm[start : start + mb]
-                logp, entropy, value = model.evaluate(b_frames[i], b_held[i], b_act[i])
+                logp, entropy, value, cval = model.evaluate(b_frames[i], b_held[i], b_act[i])
                 a = b_adv[i]
                 a = (a - a.mean()) / (a.std() + 1e-8)
                 ratio = torch.exp(logp - b_logp[i])
                 policy_loss = -torch.min(ratio * a, torch.clamp(ratio, 1 - cfg.clip, 1 + cfg.clip) * a).mean()
-                value_loss = 0.5 * (b_ret[i] - value).pow(2).mean()
+                value_loss = 0.5 * (b_ret[i] - value).pow(2).mean() + 0.5 * (b_cret[i] - cval).pow(2).mean()
                 loss = policy_loss + cfg.value_coef * value_loss - cfg.entropy * entropy.mean()
                 if self.lesson_set is not None and len(self.lesson_set) and self._copy_weight > 0:
                     loss = loss + self._copy_weight * self._copy_loss()
@@ -635,12 +687,51 @@ class Trainer:
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
                 self.optimizer.step()
+        self.curiosity.learn(self._newest, cfg.minibatches)  # seen now: they pay less next time
         keep = torch.randperm(len(b_frames), device=dev)[:4096]
         self._recent_screens = (b_frames[keep], b_held[keep])
         self._copy_weight = max(cfg.copy_floor, self._copy_weight * cfg.copy_ease) if self.lesson_set else 0.0
         if self.lesson_set is not None and self.progress.generation % 10 == 0:
             self._measure_copying()
         return obs, episodes
+
+    def _curiosity(self, frames_buf, last_frames, where, done_buf, cval_buf, next_cval):
+        """Curiosity for this generation (#112): what each decision earned by the picture it led
+        to, where curiosity pays, then its advantages and returns (not cut at a try's end)."""
+        T, n = cval_buf.shape
+        # The picture each decision led to: the next decision's newest frame (after the last
+        # decision, the frames the workers show now). After a try's last decision that is the new
+        # try's first picture, one it knows well: no curiosity for dying.
+        newest = torch.cat([frames_buf[1:, :, -1], last_frames[None, :, -1]], dim=0)
+        self._newest = newest.reshape(T * n, *newest.shape[2:])
+        self.curiosity.see(self._newest)
+        levels = np.array(where, dtype=object)
+        if self.curiosity.weight > 0 and (levels != "").any():
+            r = self.curiosity.bonus(newest, levels, done_buf.bool().cpu().numpy(), self._curious_paid)
+        else:
+            r = np.zeros((T, n), dtype=np.float32)
+        self._note_curiosity(levels, r)
+        rewards = torch.as_tensor(r, device=self.device)
+        return curiosity_mod.intrinsic_advantages(rewards, cval_buf, next_cval)
+
+    def _note_curiosity(self, levels: np.ndarray, r: np.ndarray) -> None:
+        """What curiosity paid this generation, per level, smoothed over about 20 generations."""
+        paid: dict[str, float] = {}
+        for lv in set(levels.ravel()) - {""}:
+            paid[lv] = float(r[levels == lv].sum())
+        smooth = self._curious_by_level
+        for lv in set(smooth) | set(paid):
+            smooth[lv] = round(0.95 * smooth.get(lv, 0.0) + 0.05 * paid.get(lv, 0.0), 3)
+            if smooth[lv] < 0.001 and lv not in paid:
+                del smooth[lv]
+        self.progress.curiosity = {
+            "weight": self.curiosity.weight,
+            "where": {lv: spots for lv, spots in self.curious_where().items()},
+            "paid": dict(smooth),  # per generation, in reward units (a death is 2.5)
+            # the predictor's typical error lately, per level: it falls as a level becomes known
+            "error": {lv: round(float(np.exp(st.mean)), 4) for lv, st in self.curiosity.errors.items()},
+            "paying": round(self.curiosity.last_paying, 3),  # share of curious decisions new enough to pay
+        }
 
     # --- teach mode -------------------------------------------------------------------
 
@@ -807,6 +898,16 @@ def levels_done(info: dict) -> list[dict]:
             idx = np.where(mask)[0] if mask is not None else range(len(done))
             out += [done[i] for i in idx if done[i] is not None]
     return out
+
+
+def curious_levels(info: dict, n: int) -> list[str]:
+    """Per worker, the level where curiosity pays at the picture this step led to, or "" (#112).
+    A worker whose try just ended was reset in the same step: its info is the new try's, which
+    says nothing, so it counts as "" (that picture is a level's start, well known anyway)."""
+    v, mask = info.get("curious"), info.get("_curious")
+    if v is None:
+        return [""] * n
+    return [str(v[i]) if (mask is None or mask[i]) and v[i] else "" for i in range(n)]
 
 
 def finished_attempts(info: dict) -> list[dict]:

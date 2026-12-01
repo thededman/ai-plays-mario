@@ -18,6 +18,7 @@ import gymnasium as gym
 import numpy as np
 
 from . import practice, replay, romcheck
+from .curiosity import where_curious
 from .preprocess import ACTIONS, FRAME_SKIP, SENSES_SIZE, SIZE, STACK, DangerSense, FrameStack, HeldTracker, button_array, senses
 from .ram import OPER_TASK, read_state
 from collections import deque
@@ -72,6 +73,7 @@ class MarioEnv(gym.Env):
         self.recorder = replay.Recorder()
         self.weights = weights or RewardWeights()
         self.walls: dict[str, list[int]] | None = None  # set by the trainer: {level: [x, ...]} (#90)
+        self.curious: dict | None = None  # set by the trainer: where new screens pay (#112)
         self._depth_counts: dict[tuple, int] = {}  # (level, wall, x cell, y cell) -> tries that got there
         self.stack = FrameStack()
         self.held = HeldTracker()
@@ -254,13 +256,21 @@ class MarioEnv(gym.Env):
             self.total_reward -= penalty
         elif not done and self.level_steps >= MAX_STEPS:
             truncated, reason = True, "timeout"
-        info = {}
+        info = {"curious": self._curious_here(done)}
         if self._done_levels:
             info["level_done"] = self._done_levels[-1]  # (one level a step: a flag takes seconds)
         if done or truncated:
             info["episode_end"] = {**self._summary(reason, self._save_replay(reason)), "final": True}
         obs = {"frames": self.stack.push(frame), "held": senses(self.held, self.danger)}
         return obs, reward, done, truncated, info
+
+    def _curious_here(self, done: bool) -> str:
+        """The level, if curiosity pays for the picture this step led to (#112); "" if not. The
+        trainer pays it (it needs the GPU): the worker only says where Mario is."""
+        st = self.state
+        if done or st is None or st.dying or self._between or self._entering:
+            return ""
+        return st.level if where_curious(st.level, st.x, self.curious) else ""
 
     def _depth_bonus(self) -> float:
         """A new place near a wall (#90): DEPTH_BONUS / sqrt(1 + tries that got there before),

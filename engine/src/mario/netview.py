@@ -76,6 +76,7 @@ def inspect(model, frames: np.ndarray, held: np.ndarray, action: int) -> dict:
     h = model.body(torch.cat([e[6](a3), torch.as_tensor(held, dtype=torch.float32).unsqueeze(0)], dim=1))
     logits = model.actor(h)[0]
     value = float(model.critic(h)[0, 0].detach())
+    curious = float(model.curious(h)[0, 0].detach())  # new screens it expects ahead (#112)
     (grad,) = torch.autograd.grad(logits[action], x)
 
     with torch.no_grad():
@@ -122,6 +123,7 @@ def inspect(model, frames: np.ndarray, held: np.ndarray, action: int) -> dict:
         "moves": MOVE_LABELS,
         "probs": [round(float(p), 4) for p in probs],
         "value": round(value, 2),
+        "curious": round(curious, 2),
         "seen": base64.b64encode(buf.getvalue()).decode(),
         "heat": {"size": HEAT, "data": _b64(heat)},
         "maps": maps,
