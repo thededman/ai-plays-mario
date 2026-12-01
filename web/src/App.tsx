@@ -8,6 +8,7 @@ import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
 import { Inf, RunCard } from './Run'
+import { QwenCard, shortName } from './Qwen'
 import { CoachSetup } from './CoachSetup'
 import { HelpBanner, TriesCard } from './Journey'
 import { OvernightPanel } from './Overnight'
@@ -139,7 +140,10 @@ export default function App() {
               )}
               <div className="scanlines" aria-hidden />
               <div className="vignette" aria-hidden />
-              {connected && hasFrame && status?.mode === 'watch' && <RunCard run={status.run} />}
+              {connected && hasFrame && (status?.mode === 'watch' || status?.mode === 'qwen') && <RunCard run={status.run} />}
+              {connected && hasFrame && status?.mode === 'qwen' && status.run?.phase === 'playing' && (
+                <QwenCard qwen={status.qwen} best={status.qwen_best} />
+              )}
               {connected && hasFrame && status?.mode === 'tries' && <TriesCard tries={status.tries} />}
               {connected && hasFrame && status?.mode === 'watch' && status.run?.phase === 'playing' && (
                 <HelpBanner ask={ask} send={send} />
@@ -316,6 +320,7 @@ function playerLabel(status: Status | null) {
   if (status.mode === 'teach') return status.teach.recording ? `● TRAINING IT · ${clock(status.teach.seconds)}` : '● TRAINING IT'
   if (status.mode === 'tries') return `● TRYING YOUR LESSON · GEN ${status.generation_playing ?? 0}`
   if (status.mode === 'takeover') return '● YOU HAVE CONTROL'
+  if (status.mode === 'qwen') return `● ${shortName(status.qwen?.model || 'qwen')} PLAYING · NO NETWORK`
   if (status.player === 'network') {
     const frozen = status.training.status !== 'training' && status.training.status !== 'starting'
     return `● AI PLAYING · GEN ${status.generation_playing ?? 0}${frozen ? ' · NOT LEARNING' : ''}`
@@ -720,6 +725,15 @@ function ControlDeck({
       </button>
       <button className={`arcade red ${takeover ? 'pressed' : ''}`} onClick={() => !takeover && toggle()}>
         TAKE OVER
+      </button>
+      <button
+        className={`arcade qwen ${status?.mode === 'qwen' ? 'pressed' : ''}`}
+        disabled={!status?.cartridge.ok}
+        onClick={() => send({ type: 'mode', mode: status?.mode === 'qwen' ? 'watch' : 'qwen' })}
+        aria-pressed={status?.mode === 'qwen'}
+        title="QWEN PLAYS: the coach's local model plays itself, one move at a time; the game waits while it thinks. Press again to go back to WATCH."
+      >
+        {status?.mode === 'qwen' ? 'QWEN PLAYING' : 'QWEN PLAYS'}
       </button>
       <button
         className={`arcade teach ${status?.mode === 'teach' ? 'pressed' : ''}`}

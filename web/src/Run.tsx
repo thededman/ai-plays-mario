@@ -14,11 +14,14 @@ function StartCard({ run }: { run: ScreenRun }) {
   const count = Math.ceil(run.phase_left ?? 0)
   return (
     <div className="run-card start" role="status" aria-live="polite">
-      <p className="run-no">RUN {run.number}</p>
+      <p className="run-no">
+        {run.who === 'qwen' ? 'QWEN · ' : ''}RUN {run.number}
+      </p>
       <p className="run-title">WORLD 1-1</p>
       <p className="run-lives">MARIO × {endless(run) ? <Inf /> : run.lives}</p>
       <p className="run-rules">
-        EVERY LEVEL · NO WARPS · {endless(run) ? `LIVES NEVER RUN OUT · ${STUCK} TRIES A LEVEL` : '3 LIVES'}
+        {run.who === 'qwen' ? 'THE LOCAL MODEL PLAYS · ONE MOVE AT A TIME · ' : 'EVERY LEVEL · NO WARPS · '}
+        {endless(run) ? `LIVES NEVER RUN OUT · ${STUCK} TRIES A LEVEL` : '3 LIVES'}
       </p>
       {run.best && <p className="run-best">TO BEAT: {bestLine(run.best)}</p>}
       <p className="run-count">{count > 0 ? count : 'GO!'}</p>
@@ -88,7 +91,9 @@ function RunHud({ run }: { run: ScreenRun }) {
 function RunBar({ run }: { run: ScreenRun }) {
   return (
     <div className="run-hud" aria-label="This run">
-      <span>RUN {run.number}</span>
+      <span>
+        {run.who === 'qwen' ? 'QWEN · ' : ''}RUN {run.number}
+      </span>
       <span className="clock">{runClock(run.seconds)}</span>
       <span>
         {run.level} · {runClock(run.level_seconds)}

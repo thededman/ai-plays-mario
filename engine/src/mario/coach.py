@@ -354,6 +354,7 @@ class Coach:
         # OVERNIGHT (#90): nobody is there to answer, so its asks are kept for the morning report
         # instead of checking in (119 check-ins went unanswered on the night of Nov 29).
         self.quiet = False
+        self.hold = None  # set by the server: () -> True while the same model plays the game (#119)
         self._ask = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -429,6 +430,8 @@ class Coach:
                 return
             due = time.time() - self._last >= self.interval
             training = self.trainer.progress.status == "training"
+            if self.hold is not None and self.hold() and not asked:
+                continue  # QWEN PLAYS: the model is busy playing (#119); reviews wait
             if asked or (training and due):
                 self.review(asked=asked)
 
