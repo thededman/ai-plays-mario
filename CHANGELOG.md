@@ -6,6 +6,8 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.34.0] — 2026-12-01
+
 ### Added
 - **GHOST RACE** (#120), the second of the owner's "make this more EPIC" ideas.
   - **In the Hall of Fame,** GHOST RACE and a level play that level's fastest saved clear on the
