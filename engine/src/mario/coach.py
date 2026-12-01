@@ -1,4 +1,5 @@
-"""The coach: Qwen 3.6, running locally in Ollama, watches training and helps it along.
+"""The coach: a local model (Qwen 3.6 in Ollama, as David runs it, or another local server: see
+llm.py, #96) watches training and helps it along.
 
 Every few minutes while training runs (or when David presses ASK COACH), the coach gets:
 - training's numbers: each route level's clear rate, best and average distance, how recent
@@ -6,12 +7,13 @@ Every few minutes while training runs (or when David presses ASK COACH), the coa
   lessons David has taught, and the current training settings;
 - screenshots from the live screen, taken just before the AI's recent deaths.
 
-It answers in JSON (Ollama checks the shape): a short note for David in plain words, what is
+It answers in JSON (the server checks the shape where it can): a short note for David in plain words, what is
 going wrong where, and up to three actions. Actions only change training within the limits
 below; anything else is refused. Notes, actions and refusals are shown in the viewer and kept
 in runs/coach.jsonl.
 
-If Ollama isn't running, the coach says so and training goes on without it.
+If its server isn't running, the coach says so and training goes on without it. With no coach
+set up, the AI learns on its own.
 """
 
 from __future__ import annotations
@@ -26,11 +28,12 @@ from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import llm
 from .store import RUNS_DIR
 from .train import EXPLORATION_LIMITS
 
-OLLAMA = "http://localhost:11434"
-MODEL = "qwen3.6:35b-a3b"
+OLLAMA = llm.OLLAMA_URL
+MODEL = llm.DEFAULT_MODEL
 INTERVAL = 300  # seconds between reviews while training runs
 MAX_ACTIONS = 3
 MAX_SHOTS = 3  # screenshots per review
@@ -278,15 +281,16 @@ class Ollama:
     def __init__(self, url: str = OLLAMA, model: str = MODEL):
         self.url, self.model = url, model
         self.last_tokens: dict | None = None  # the last answer's tokens: {"in": prompt, "out": answer}
+        self.images_ok = True  # False once the model has refused the screenshots
 
     def available(self) -> tuple[bool, str]:
         try:
             with urllib.request.urlopen(f"{self.url}/api/tags", timeout=3) as r:
                 names = [m["name"] for m in json.load(r).get("models", [])]
         except (OSError, ValueError):
-            return False, "Ollama isn't running (start the Ollama app)."
+            return False, "Ollama isn't running (start the Ollama app, or pick another server in COACH SETUP)."
         if self.model not in names:
-            return False, f"Ollama doesn't have {self.model} (ollama pull {self.model})."
+            return False, f"Ollama doesn't have {self.model} (ollama pull {self.model}, or pick another in COACH SETUP)."
         return True, ""
 
     def ask(self, system: str, text: str, images: list[bytes], schema: dict, timeout: float = 300) -> dict:
@@ -302,13 +306,33 @@ class Ollama:
                 {"role": "user", "content": text, "images": [base64.b64encode(i).decode() for i in images]},
             ],
         }
+        if not self.images_ok:
+            body["messages"][1].pop("images")
+        try:
+            reply = self._chat(body, timeout)
+        except urllib.error.HTTPError:
+            if not body["messages"][1].pop("images", None):
+                raise
+            reply = self._chat(body, timeout)  # a model that can't read pictures: the numbers alone (#96)
+            self.images_ok = False
+        self.last_tokens = {"in": reply.get("prompt_eval_count", 0), "out": reply.get("eval_count", 0)}
+        return json.loads(reply["message"]["content"])
+
+    def _chat(self, body: dict, timeout: float) -> dict:
         req = urllib.request.Request(
             f"{self.url}/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
         )
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            reply = json.load(r)
-        self.last_tokens = {"in": reply.get("prompt_eval_count", 0), "out": reply.get("eval_count", 0)}
-        return json.loads(reply["message"]["content"])
+            return json.load(r)
+
+
+def make_client(s: llm.CoachSettings):
+    """The client for these settings (None: no coach)."""
+    if not s.on:
+        return None
+    if s.kind == "openai":
+        return llm.OpenAICompatible(s.url, s.model)
+    return Ollama(s.url, s.model)
 
 
 class Coach:
@@ -316,10 +340,11 @@ class Coach:
 
     def __init__(self, trainer, game, client: Ollama | None = None, interval: float = INTERVAL, notes_path: Path | None = None):
         self.trainer, self.game = trainer, game
-        self.client = client or Ollama()
+        self.settings = llm.load_settings()  # where its model runs (#96)
+        self.client = client if client is not None else make_client(self.settings)
         self.interval = interval
         self.notes_path = notes_path or RUNS_DIR / NOTES_FILE
-        self.status = "waiting"  # waiting, thinking, offline, error
+        self.status = "waiting"  # waiting, thinking, offline, error, off (no coach set up)
         self.message = ""
         self.notes: deque[dict] = deque(self._load_notes(), maxlen=20)
         # The AI's check-ins ("Hey, I need help"): id, at, level, x, reason, png (the screen just
@@ -351,7 +376,9 @@ class Coach:
         return {
             "status": self.status,
             "message": self.message,
-            "model": self.client.model,
+            "model": self.client.model if self.client else "",
+            "setup": {"on": self.settings.on and self.client is not None, "kind": self.settings.kind,
+                      "url": self.settings.url, "model": self.settings.model},
             "last_at": self._last or None,
             "next_in": max(0, round(self._last + self.interval - time.time())) if self._last else None,
             "notes": list(self.notes)[-6:],
@@ -405,7 +432,19 @@ class Coach:
             if asked or (training and due):
                 self.review(asked=asked)
 
+    def configure(self, settings: llm.CoachSettings) -> llm.CoachSettings:
+        """New settings from COACH SETUP: saved, and the next review uses them (#96)."""
+        self.settings = llm.save_settings(settings)
+        self.client = make_client(self.settings)
+        self.status = "waiting" if self.client else "off"
+        self.message = "" if self.client else "No coach: the AI learns on its own."
+        return self.settings
+
     def review(self, asked: bool = False) -> dict | None:
+        if self.client is None:
+            self.status, self.message = "off", "No coach: the AI learns on its own. COACH SETUP adds one."
+            self._last = time.time()
+            return None
         ok, why = self.client.available()
         if not ok:
             self.status, self.message = "offline", why

@@ -123,7 +123,13 @@ Press **☾ OVERNIGHT** and leave it.
 
 ## Run it yourself
 
-**You need:** a Mac with Apple Silicon, [uv](https://docs.astral.sh/uv/), Node 20+, and your own copy of the Super Mario Bros. NES ROM. That can be the plain release or the *Super Mario Bros. + Duck Hunt* two-game cartridge. [Ollama](https://ollama.com) with `qwen3.6:35b-a3b` is only needed for the coach. An Xbox controller paired over Bluetooth is optional.
+**You need:** a Mac with Apple Silicon, [uv](https://docs.astral.sh/uv/), Node 20+, and your own copy of the Super Mario Bros. NES ROM. That can be the plain release or the *Super Mario Bros. + Duck Hunt* two-game cartridge. A local model server is only needed for the coach (see below). An Xbox controller paired over Bluetooth is optional.
+
+**The coach's model** runs on your computer, on a server of your choice. In the viewer, press **⚙ SETUP** on the COACH panel. It finds the servers that are running, lists their models, suggests one for your computer's memory, and **TEST** asks it one question about the game screen before you **SAVE** ([#96](../../issues/96)).
+- **[Ollama](https://ollama.com)** (what this project uses): `ollama pull qwen3.6:35b-a3b` with 32 GB of memory or more, or a smaller model that reads pictures, such as `qwen3-vl:8b`, with 16 GB.
+- **Any server with an OpenAI-compatible API:** [LM Studio](https://lmstudio.ai) (start its server, port 1234), llama.cpp's `llama-server` (port 8080), [Jan](https://jan.ai) (port 1337), or vLLM (port 8000). Through these APIs, a thinking model such as Qwen 3.6 thinks out loud first, so a look takes a minute or two instead of seconds.
+- **No coach** is fine too: the AI still learns.
+- The choice is kept in `runs/coach_settings.json`. `MARIO_COACH_KIND` (`ollama` or `openai`), `MARIO_COACH_URL`, and `MARIO_COACH_MODEL` override it.
 
 ### The first time
 

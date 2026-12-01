@@ -1,0 +1,238 @@
+"""Where the coach's model runs (#96): Ollama, or any local server with an OpenAI-compatible
+API (LM Studio, llama.cpp's server, Jan, LocalAI, vLLM).
+
+The choice is kept in runs/coach_settings.json, set from the viewer's COACH SETUP: which kind
+of server, its address, the model, or no coach at all. MARIO_COACH_KIND, MARIO_COACH_URL and
+MARIO_COACH_MODEL override the file. With neither, it is David's setup: Ollama on this
+computer with qwen3.6:35b-a3b.
+
+Both clients answer the same two questions the coach asks: is the model there
+(`available`), and what does it say (`ask`, a JSON answer in the coach's shape).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from .store import RUNS_DIR
+
+OLLAMA_URL = "http://localhost:11434"
+DEFAULT_MODEL = "qwen3.6:35b-a3b"
+SETTINGS_FILE = "coach_settings.json"
+KINDS = ("ollama", "openai")
+
+# Local servers and where they listen by default. (Ollama also speaks the OpenAI API, but its
+# own is the better fit: it checks the answer's JSON shape itself.)
+KNOWN_SERVERS = (
+    {"name": "Ollama", "kind": "ollama", "url": OLLAMA_URL},
+    {"name": "LM Studio", "kind": "openai", "url": "http://localhost:1234"},
+    {"name": "llama.cpp", "kind": "openai", "url": "http://localhost:8080"},
+    {"name": "Jan", "kind": "openai", "url": "http://localhost:1337"},
+    {"name": "vLLM", "kind": "openai", "url": "http://localhost:8000"},
+)
+
+
+@dataclass
+class CoachSettings:
+    on: bool = True  # False: no coach; the AI learns on its own
+    kind: str = "ollama"  # "ollama" (its own API) or "openai" (an OpenAI-compatible server)
+    url: str = OLLAMA_URL
+    model: str = DEFAULT_MODEL
+
+    def clean(self) -> CoachSettings:
+        kind = self.kind if self.kind in KINDS else "ollama"
+        url = base_url(self.url or OLLAMA_URL)
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("The address should start with http:// (for example http://localhost:1234).")
+        return CoachSettings(bool(self.on), kind, url, (self.model or "").strip())
+
+
+def base_url(url: str) -> str:
+    """The server's own address: no trailing slash, no /v1 (the client adds the paths)."""
+    url = url.strip().rstrip("/")
+    return url[: -len("/v1")] if url.endswith("/v1") else url
+
+
+def settings_path() -> Path:
+    return RUNS_DIR / SETTINGS_FILE
+
+
+def load_settings(path: Path | None = None, env: dict | None = None) -> CoachSettings:
+    env = os.environ if env is None else env
+    s = CoachSettings()
+    try:
+        saved = json.loads((path or settings_path()).read_text())
+        s = CoachSettings(**{k: saved[k] for k in asdict(s) if k in saved})
+    except (OSError, ValueError, TypeError):
+        pass
+    if env.get("MARIO_COACH_KIND"):
+        s.kind = env["MARIO_COACH_KIND"]
+    if env.get("MARIO_COACH_URL"):
+        s.url = env["MARIO_COACH_URL"]
+    if env.get("MARIO_COACH_MODEL"):
+        s.model = env["MARIO_COACH_MODEL"]
+    try:
+        return s.clean()
+    except ValueError:
+        return CoachSettings()
+
+
+def save_settings(s: CoachSettings, path: Path | None = None) -> CoachSettings:
+    s = s.clean()
+    p = path or settings_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(asdict(s), indent=1))
+    tmp.replace(p)
+    return s
+
+
+# --- finding servers and their models ------------------------------------------------------
+
+
+def _get(url: str, timeout: float) -> dict:
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.load(r)
+
+
+def list_models(kind: str, url: str, timeout: float = 2.0) -> list[str] | None:
+    """The models a server has, or None if nothing answers there."""
+    url = base_url(url)
+    try:
+        if kind == "ollama":
+            return sorted(m["name"] for m in _get(f"{url}/api/tags", timeout).get("models", []))
+        return sorted(m["id"] for m in _get(f"{url}/v1/models", timeout).get("data", []))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def find_servers(extra: CoachSettings | None = None, timeout: float = 1.0) -> list[dict]:
+    """The local servers that answer, each with its models. `extra`: the address in use, if it
+    isn't one of the usual ones."""
+    places = [dict(k) for k in KNOWN_SERVERS]
+    if extra and not any(p["url"] == extra.url and p["kind"] == extra.kind for p in places):
+        places.append({"name": "Your address", "kind": extra.kind, "url": extra.url})
+    found = []
+    for p in places:
+        models = list_models(p["kind"], p["url"], timeout)
+        if models is not None:
+            found.append(p | {"models": models})
+    return found
+
+
+def memory_gb() -> float | None:
+    try:
+        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1)
+    except (ValueError, OSError, AttributeError):
+        return None
+
+
+def advice(gb: float | None) -> str:
+    """Which model to get, for this computer's memory."""
+    if gb is None:
+        return f"With 32 GB of memory or more: {DEFAULT_MODEL}. With 16 GB: a smaller model that reads pictures, such as qwen3-vl:8b."
+    if gb >= 32:
+        return f"This computer has {gb:g} GB: {DEFAULT_MODEL} fits (a 24 GB download). It is what the coach was made with."
+    if gb >= 16:
+        return f"This computer has {gb:g} GB: pick a smaller model that reads pictures, such as qwen3-vl:8b (about 6 GB). {DEFAULT_MODEL} needs 32 GB."
+    return f"This computer has {gb:g} GB: a coach model would crowd out training. No coach is fine; the AI still learns."
+
+
+# --- the OpenAI-compatible client -----------------------------------------------------------
+
+
+class OpenAICompatible:
+    """A model behind an OpenAI-compatible /v1/chat/completions (LM Studio, llama.cpp, Jan...).
+
+    Servers differ in what they take, so it tries the fullest request first and remembers what
+    worked: the JSON shape enforced (json_schema), then any JSON (json_object), then just asked
+    for in words; and the screenshots, which a model that can't read pictures refuses."""
+
+    def __init__(self, url: str, model: str):
+        self.url, self.model = base_url(url), model
+        self.last_tokens: dict | None = None
+        self.images_ok = True
+        self.format = "json_schema"  # what this server last took: json_schema, json_object, words
+
+    def available(self) -> tuple[bool, str]:
+        models = list_models("openai", self.url, timeout=3)
+        if models is None:
+            return False, f"No server answers at {self.url} (start it, or pick another in COACH SETUP)."
+        if not self.model:
+            return False, f"Pick a model in COACH SETUP ({self.url} has {len(models)})."
+        if self.model not in models:
+            return False, f"{self.url} doesn't have {self.model} (load it there, or pick another in COACH SETUP)."
+        return True, ""
+
+    def _post(self, body: dict, timeout: float) -> dict:
+        req = urllib.request.Request(f"{self.url}/v1/chat/completions", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+
+    def _body(self, system: str, text: str, images: list[bytes], schema: dict, fmt: str) -> dict:
+        if fmt == "words":
+            system = f"{system}\n\nAnswer with only a JSON object in this shape, nothing else:\n{json.dumps(schema)}"
+        content: list[dict] | str = text
+        if images:
+            content = [{"type": "text", "text": text}] + [
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(i).decode()}}
+                for i in images
+            ]
+        body = {"model": self.model, "temperature": 0.3, "stream": False,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]}
+        if fmt == "json_schema":
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "coach", "schema": schema}}
+        elif fmt == "json_object":
+            body["response_format"] = {"type": "json_object"}
+        return body
+
+    def ask(self, system: str, text: str, images: list[bytes], schema: dict, timeout: float = 300) -> dict:
+        formats = ["json_schema", "json_object", "words"]
+        formats = formats[formats.index(self.format):]
+        last: Exception | None = None
+        for fmt in formats:
+            for with_images in ([True, False] if images and self.images_ok else [False]):
+                try:
+                    reply = self._post(self._body(system, text, images if with_images else [], schema, fmt), timeout)
+                except urllib.error.HTTPError as e:  # the server didn't take this request: try a plainer one
+                    last = e
+                    continue
+                self.format = fmt
+                if images and not with_images:
+                    self.images_ok = False  # this model can't read pictures: the numbers alone, from now on
+                usage = reply.get("usage") or {}
+                self.last_tokens = {"in": usage.get("prompt_tokens", 0), "out": usage.get("completion_tokens", 0)}
+                content = reply["choices"][0]["message"]["content"] or ""
+                try:
+                    return parse_json(content)
+                except ValueError:
+                    # once more, asked plainly (#96: a server that can't enforce the shape)
+                    retry = self._body(system, text, [], schema, "words")
+                    retry["messages"] += [{"role": "assistant", "content": content},
+                                          {"role": "user", "content": "That wasn't valid JSON. Answer with only the JSON object."}]
+                    reply = self._post(retry, timeout)
+                    return parse_json(reply["choices"][0]["message"]["content"] or "")
+        raise ValueError(f"{self.url} refused every way of asking: {last}")
+
+
+def parse_json(content: str) -> dict:
+    """The JSON object in a model's answer (some wrap it in ``` fences or add words around it)."""
+    content = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
+    try:
+        out = json.loads(content)
+    except ValueError:
+        m = re.search(r"\{.*\}", content, flags=re.S)
+        if not m:
+            raise ValueError("The answer had no JSON in it.") from None
+        out = json.loads(m.group(0))
+    if not isinstance(out, dict):
+        raise ValueError("The answer wasn't a JSON object.")
+    return out

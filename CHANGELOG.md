@@ -6,6 +6,26 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.30.0] — 2026-11-30
+
+### Added
+- **COACH SETUP: the coach runs on any local model server** (#96). David: "need to provide setup
+  process to link to Ollama or other Local LLMs to run".
+  - **⚙ SETUP on the COACH panel** finds the servers running on this computer, on their usual
+    ports: Ollama (11434), LM Studio (1234), llama.cpp (8080), Jan (1337), and vLLM (8000). You
+    can also type another address.
+    - It lists each server's models and suggests one for the computer's memory.
+    - **TEST** asks the model one question about the game screen and shows its answer, how
+      long it took, and whether it can read pictures.
+    - **SAVE** puts it to work from the next look at training.
+    - **NO COACH** is a choice too: the AI still learns.
+  - **Servers with an OpenAI-compatible API** work as well as Ollama.
+    - The coach asks for its JSON shape first, then any JSON, then asks in words, and checks
+      the answer either way.
+    - A model that can't read pictures coaches from the numbers alone.
+  - **David's setup is unchanged:** Ollama with `qwen3.6:35b-a3b`. The choice is kept in
+    `runs/coach_settings.json`, and environment variables can override it.
+
 ## [0.29.1] — 2026-11-30
 
 ### Fixed
