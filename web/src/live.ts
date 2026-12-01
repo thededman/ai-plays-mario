@@ -31,6 +31,7 @@ export type Training = {
   recordings: number
   unlocked: string[]
   frontier: string
+  still_learning?: string[] // levels it moved on from while still under the bar; they keep learning (#126)
   levels: Record<string, LevelStats>
   best_distance: number // the frontier's
   avg_distance: number // the frontier's

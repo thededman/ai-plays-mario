@@ -601,9 +601,9 @@ class Game:
             return "game_over"  # the last life is gone
         if not run.next_level(st.level):
             return "warp"  # off the speedrun: a warp pipe isn't allowed
-        unlocked = (self.focus() or (None, None))[1] if self.focus else None
-        if unlocked and run.level not in unlocked and run.who != "qwen":  # (Qwen goes as far as it can)
-            return "edge"  # a level training hasn't unlocked: never played, so the run ends here (#84)
+        # A level training hasn't opened yet: the run keeps going there until it dies (#126). (It
+        # used to end as CLEARED ALL IT HAS LEARNED, #84; the stuck rule now takes a life instead of
+        # the clock running out, so trying a new level costs nothing but a life.)
         if st.victory and st.level == "8-4":
             return "won"
         return None

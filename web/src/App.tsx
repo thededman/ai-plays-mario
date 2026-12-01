@@ -340,7 +340,7 @@ function TrainingPanel({ training: t }: { training?: Training }) {
   const f = t ? t.levels[t.frontier] : undefined
   const rows: [string, string | number][] = [
     ['GENERATION', t?.generation ?? 0],
-    ['LEARNING', t?.frontier ?? '-'],
+    ['LEARNING', t ? [...(t.still_learning ?? []), t.frontier].join(' + ') : '-'],
     ['CLEARS IT', f?.clear_rate == null ? '-' : `${Math.round(f.clear_rate)}%`],
     ['AVG DIST', Math.round(t?.avg_distance ?? 0)],
     ['FLAGS', fmt(t?.clears ?? 0)],
@@ -580,6 +580,7 @@ function RouteStrip({ status }: { status: Status | null }) {
   const walls = new Set((level && training?.practice?.[level]?.walls) || [])
   const unlocked = new Set(training?.unlocked ?? ['1-1'])
   const frontier = training?.frontier
+  const learning = new Set([...(training?.still_learning ?? []), ...(frontier ? [frontier] : [])])
   const timed = ROUTE.filter((s) => training?.levels?.[s.level]?.best_time).length
   return (
     <div className="panel route">
@@ -594,7 +595,7 @@ function RouteStrip({ status }: { status: Status | null }) {
           return (
             <li
               key={s.level}
-              className={[i === here ? 'here' : '', open ? 'open' : 'locked', s.level === frontier ? 'frontier' : ''].join(' ')}
+              className={[i === here ? 'here' : '', open ? 'open' : 'locked', learning.has(s.level) ? 'frontier' : ''].join(' ')}
               title={routeTitle(s.level, training, unlocked)}
             >
               <span className="tile">
@@ -792,12 +793,14 @@ function ControlDeck({
 }
 
 function routeTitle(level: string, t: Training | undefined, unlocked: Set<string>) {
-  if (!unlocked.has(level)) return `${level}: locked until the level before it is cleared 60% of the time`
+  if (!unlocked.has(level))
+    return `${level}: locked until the level before it clears 65% of the time, or is stuck at 15% or more for about 1.5 hours`
   const st = t?.levels?.[level]
   if (!st) return `${level}: unlocked`
+  const still = t?.still_learning?.includes(level) ? ' · still learning: it moved on to the next level, and keeps training here until 65%' : ''
   const fastest = st.best_time ? ` · fastest clear ${runClock(st.best_time)}` : ''
   const warps = st.warps ? ` · ${st.warps} warp pipes taken (worth nothing)` : ''
-  return `${level}: ${st.attempts} runs · clears ${st.clear_rate ?? 0}% · best x ${st.best}${fastest}${warps}`
+  return `${level}: ${st.attempts} runs · clears ${st.clear_rate ?? 0}% · best x ${st.best}${fastest}${warps}${still}`
 }
 
 type ChartTab = 'learning' | 'network'
