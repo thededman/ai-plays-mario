@@ -1368,6 +1368,108 @@ button {
   color: var(--red);
 }
 
+.coach h2 .ask.setup {
+  margin-left: 6px;
+  color: var(--phosphor);
+  background: transparent;
+  border: 1px solid var(--phosphor-dim);
+}
+
+.coach h2 .ask.setup.on {
+  color: var(--void);
+  background: var(--phosphor);
+}
+
+/* COACH SETUP (#96): which local server the coach's model runs on */
+.coach-setup {
+  font-size: 0.8em;
+}
+
+.coach-setup p {
+  margin: 0 0 6px;
+}
+
+.coach-setup .setup-title {
+  font-family: var(--pixel);
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--amber);
+}
+
+.coach-setup .setup-title span,
+.coach-setup .dim {
+  color: var(--phosphor-dim);
+}
+
+.coach-setup fieldset {
+  margin: 0 0 8px;
+  padding: 4px 8px 6px;
+  border: 1px solid var(--phosphor-dim);
+}
+
+.coach-setup legend {
+  font-family: var(--pixel);
+  font-size: 8px;
+  color: var(--phosphor-dim);
+}
+
+.coach-setup label {
+  display: block;
+  cursor: pointer;
+}
+
+.coach-setup input[type='radio'] {
+  accent-color: var(--phosphor);
+  margin-right: 6px;
+}
+
+.coach-setup select,
+.coach-setup input:not([type]) {
+  width: 100%;
+  margin: 2px 0 4px;
+  padding: 2px 4px;
+  font: inherit;
+  color: var(--phosphor);
+  background: #000;
+  border: 1px solid var(--phosphor-dim);
+}
+
+.coach-setup .setup-row {
+  display: flex;
+  gap: 6px;
+}
+
+.coach-setup .setup-row select {
+  width: auto;
+}
+
+.coach-setup .setup-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.coach-setup button {
+  font-family: var(--pixel);
+  font-size: 8px;
+  padding: 4px 8px;
+  color: var(--phosphor);
+  background: transparent;
+  border: 1px solid var(--phosphor);
+  cursor: pointer;
+}
+
+.coach-setup button.save {
+  color: var(--void);
+  background: var(--phosphor);
+}
+
+.coach-setup button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .coach .terminal {
   max-height: 260px;
   overflow-y: auto;

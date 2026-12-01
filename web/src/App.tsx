@@ -8,6 +8,7 @@ import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
 import { Inf, RunCard } from './Run'
+import { CoachSetup } from './CoachSetup'
 import { HelpBanner, TriesCard } from './Journey'
 import { OvernightPanel } from './Overnight'
 import { useCheckInAlerts } from './alerts'
@@ -361,33 +362,58 @@ function Scoreboard({ status }: { status: Status | null }) {
 
 function CoachPanel({ status, send }: { status: Status | null; send: ReturnType<typeof useLive>['send'] }) {
   const c = status?.coach
+  const [setup, setSetup] = useState(false)
   const note = c?.notes.at(-1)
   const ask = c?.lesson_requests.at(-1) // the engine sends only the last half hour's
+  const off = c?.status === 'off' // no coach set up (#96)
   const state = !c
     ? 'OFFLINE'
-    : c.status === 'thinking'
-      ? 'THINKING…'
-      : c.status === 'offline' || c.status === 'error'
-        ? 'OFFLINE'
-        : c.next_in != null
-          ? `NEXT IN ${clock(c.next_in)}`
-          : 'READY'
+    : off
+      ? 'NO COACH'
+      : c.status === 'thinking'
+        ? 'THINKING…'
+        : c.status === 'offline' || c.status === 'error'
+          ? 'OFFLINE'
+          : c.next_in != null
+            ? `NEXT IN ${clock(c.next_in)}`
+            : 'READY'
+  if (setup) {
+    return (
+      <div className="panel coach">
+        <h2>
+          COACH <span className="sub">SETUP</span>
+        </h2>
+        <div className="terminal">
+          <CoachSetup onClose={() => setSetup(false)} />
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="panel coach">
       <h2>
-        COACH <span className="sub">{(c?.model ?? 'QWEN').toUpperCase()}</span>
+        COACH <span className="sub">{(c ? c.model || 'NONE' : 'QWEN').toUpperCase()}</span>
         <button
           className="ask"
           onClick={() => send({ type: 'coach', action: 'ask' })}
-          disabled={c?.status === 'thinking'}
-          title="Ask Qwen to look at training now"
+          disabled={c?.status === 'thinking' || off}
+          title="Ask the coach to look at training now"
         >
           ASK
+        </button>
+        <button
+          className="ask setup"
+          onClick={() => setSetup(true)}
+          title="Which local model server the coach uses: Ollama, LM Studio, llama.cpp, Jan... or none"
+        >
+          ⚙ SETUP
         </button>
         <span className={`state ${c?.status ?? ''}`}>{state}</span>
       </h2>
       <div className="terminal" aria-live="polite">
-        {c && (c.status === 'offline' || c.status === 'error') && <div className="warn">&gt; {c.message}</div>}
+        {c && (c.status === 'offline' || c.status === 'error' || off) && (
+          <div className={off ? 'note' : 'warn'}>&gt; {c.message}</div>
+        )}
         {ask && (
           <div className="request">
             ★ CHECKS IN: TRAIN IT AT {ask.level} X {ask.x}. {ask.reason}
@@ -415,7 +441,8 @@ function CoachPanel({ status, send }: { status: Status | null; send: ReturnType<
             </div>
           </>
         ) : (
-          c?.status !== 'offline' && (
+          c?.status !== 'offline' &&
+          !off && (
             <div className="note">
               &gt; THE COACH LOOKS AT TRAINING EVERY 5 MINUTES WHILE IT RUNS. PRESS ASK FOR A LOOK NOW.
               <span className="cursor"> _</span>

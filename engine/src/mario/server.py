@@ -34,8 +34,8 @@ from fastapi.responses import FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import lessons, replay
-from .coach import Coach
+from . import lessons, llm, replay
+from .coach import Coach, make_client
 from .overnight import Overnight
 from .game import Game
 from .train import Trainer
@@ -112,6 +112,51 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     def status():
         return snapshot()
 
+
+    # --- COACH SETUP (#96): which local server the coach's model runs on ---------------------
+
+    def _setup_body(body: dict) -> llm.CoachSettings:
+        try:
+            return llm.CoachSettings(on=bool(body.get("on", True)), kind=str(body.get("kind", "ollama")),
+                                     url=str(body.get("url", "")), model=str(body.get("model", ""))).clean()
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @app.get("/api/coach/setup")
+    def coach_setup():
+        """What the coach uses now, the local servers that answer (with their models), and which
+        model suits this computer."""
+        gb = llm.memory_gb()
+        return {"settings": coach.snapshot()["setup"], "servers": llm.find_servers(coach.settings),
+                "memory_gb": gb, "advice": llm.advice(gb)}
+
+    @app.post("/api/coach/setup")
+    def coach_save(body: dict):
+        coach.configure(_setup_body(body))
+        return coach.snapshot()["setup"]
+
+    @app.post("/api/coach/test")
+    def coach_test(body: dict):
+        """One short question to the chosen model, with the game's screen: does it answer, and
+        can it read pictures? Nothing is saved."""
+        s = _setup_body(body)
+        client = make_client(s)
+        if client is None:
+            return {"ok": True, "says": "No coach: the AI learns on its own.", "seconds": 0}
+        ok, why = client.available()
+        if not ok:
+            return {"ok": False, "why": why}
+        schema = {"type": "object", "properties": {"says": {"type": "string"}}, "required": ["says"]}
+        shot = [game.frame_png] if game.frame_png else []
+        t0 = time.time()
+        try:
+            answer = client.ask("You are checking that you can coach an AI that plays an old video game.",
+                                "In one short sentence, say what you see on this game screen. Answer as JSON.",
+                                shot, schema, timeout=180)
+        except (OSError, ValueError, KeyError) as e:
+            return {"ok": False, "why": f"It didn't answer: {e}"}
+        return {"ok": True, "says": str(answer.get("says", ""))[:300], "seconds": round(time.time() - t0, 1),
+                "pictures": bool(shot) and getattr(client, "images_ok", True)}
 
     videos: dict[str, str] = {}  # recording id -> making, error (ready ones are on disk)
 

@@ -188,9 +188,10 @@ export type CoachNote = {
 }
 
 export type Coach = {
-  status: 'waiting' | 'thinking' | 'offline' | 'error'
+  status: 'waiting' | 'thinking' | 'offline' | 'error' | 'off' // off: no coach set up (#96)
   message: string
   model: string
+  setup?: { on: boolean; kind: 'ollama' | 'openai'; url: string; model: string } // COACH SETUP (#96)
   last_at: number | null
   next_in: number | null
   notes: CoachNote[]
