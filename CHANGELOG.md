@@ -6,6 +6,19 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-11-30
+
+### Added
+- **Stream mode** (#104). The owner: "Add the stream mode", for a YouTube live stream of the
+  viewer with OBS.
+  - **`/?stream`** leaves out what only the person at the Mac uses: every button, the controller
+    panel, and FULL SCREEN. It shows the network diagram and puts the repo's address in the
+    marquee. At 1920 × 1080 it uses the TV layout, with the game in the middle.
+  - **`&sound`** plays the game's sound without a click (OBS's browser allows it). In a browser
+    that waits for one, the first click starts it.
+  - **`&eyes`** shows where the network looks, over the game.
+  - The normal viewer is unchanged.
+
 ## [0.30.2] — 2026-11-30
 
 ### Changed

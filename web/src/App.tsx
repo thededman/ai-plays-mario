@@ -15,6 +15,14 @@ import { useCheckInAlerts } from './alerts'
 
 const SPEEDS = [1, 2, 4, 8]
 
+// Stream mode (#104): http://localhost:5173/?stream for a live stream (an OBS Browser Source at
+// 1920x1080). Everything only the person at the Mac uses is left out: the buttons, the controller
+// panel, FULL SCREEN. The network diagram shows. &sound plays the game's sound without a click
+// (OBS's browser allows it); &eyes shows where the network looks over the game.
+const query = new URLSearchParams(window.location.search)
+const STREAM = query.has('stream')
+const STREAM_SOUND = STREAM && query.has('sound')
+
 export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [hasFrame, setHasFrame] = useState(false)
@@ -37,8 +45,10 @@ export default function App() {
 
   // The look inside the network: EYES over the game, NETWORK in the learning panel. Both
   // remembered; the engine works it out only while one of them is showing.
-  const [eyes, setEyes] = useState(() => localStorage.getItem('eyes') === 'on')
-  const [chartTab, setChartTab] = useState<ChartTab>(() => (localStorage.getItem('chartTab') === 'network' ? 'network' : 'learning'))
+  const [eyes, setEyes] = useState(() => (STREAM ? query.has('eyes') : localStorage.getItem('eyes') === 'on'))
+  const [chartTab, setChartTab] = useState<ChartTab>(() =>
+    STREAM || localStorage.getItem('chartTab') === 'network' ? 'network' : 'learning',
+  )
   const toggleEyes = useCallback(() => {
     setEyes((on) => {
       localStorage.setItem('eyes', on ? 'off' : 'on')
@@ -102,13 +112,14 @@ export default function App() {
   })
 
   return (
-    <div className="cabinet">
+    <div className={`cabinet ${STREAM ? 'stream' : ''}`}>
       <header className="marquee">
         <h1>
           AI PLAYS <span className="accent">MARIO</span>
         </h1>
         <p>A NEURAL NET LEARNS TO PLAY · COACHED BY QWEN</p>
-        <FullScreenButton />
+        {STREAM ? <p className="stream-link">GITHUB.COM/THEDEDMAN/AI-PLAYS-MARIO</p> : <FullScreenButton />}
+        {STREAM_SOUND && <StreamSound sound={sound} send={send} connected={connected} />}
       </header>
 
       <main className="body">
@@ -175,16 +186,20 @@ export default function App() {
           <TrainingPanel training={status?.training} />
           <OvernightPanel report={status?.overnight} send={send} />
           <Scoreboard status={status} />
-          <ControlDeck status={status} send={send} toggle={toggle} toggleTeach={toggleTeach} sound={sound} />
-          <PadPanel
-            padName={padName}
-            held={held}
-            takeover={takeover}
-            status={status}
-            send={send}
-            layout={padLayout}
-            swap={swapPad}
-          />
+          {!STREAM && (
+            <>
+              <ControlDeck status={status} send={send} toggle={toggle} toggleTeach={toggleTeach} sound={sound} />
+              <PadPanel
+                padName={padName}
+                held={held}
+                takeover={takeover}
+                status={status}
+                send={send}
+                layout={padLayout}
+                swap={swapPad}
+              />
+            </>
+          )}
         </section>
 
         <section className="col col-right" aria-label="Progress">
@@ -226,6 +241,23 @@ function toggleGameFullScreen(e: React.MouseEvent<HTMLDivElement>) {
   if (!document.fullscreenEnabled) return
   if (document.fullscreenElement) void document.exitFullscreen()
   else void e.currentTarget.requestFullscreen()
+}
+
+/** Stream mode with &sound: the game's sound on from the start, with no SOUND button to press. */
+function StreamSound({ sound, send, connected }: { sound: GameSound; send: ReturnType<typeof useLive>['send']; connected: boolean }) {
+  const [playing, setPlaying] = useState(false)
+  useEffect(() => {
+    void sound.start().then(setPlaying)
+    // A browser that waits for a click before sound (OBS's doesn't): the first click starts it,
+    // e.g. through OBS's Interact window.
+    const go = () => void sound.start().then(setPlaying)
+    window.addEventListener('pointerdown', go, { once: true })
+    return () => window.removeEventListener('pointerdown', go)
+  }, [sound])
+  useEffect(() => {
+    if (connected) send({ type: 'sound', on: playing })
+  }, [send, connected, playing])
+  return null
 }
 
 function FullScreenButton() {
