@@ -9,6 +9,7 @@ import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
 import { Inf, RunCard } from './Run'
 import { GhostButtons, GhostLayer } from './Ghosts'
+import { EvolutionButtons } from './Evolution'
 import { QwenCard } from './Qwen'
 import { CoachSetup } from './CoachSetup'
 import { HelpBanner, TriesCard } from './Journey'
@@ -927,6 +928,7 @@ function HallOfFame({
         </button>
       </h2>
       {!folded && <GhostButtons />}
+      {!folded && <EvolutionButtons />}
       {folded ? null : shown.length === 0 ? (
         <p className="empty">NO FLAGS YET. THE FIRST ONE IS RECORDED HERE.</p>
       ) : (

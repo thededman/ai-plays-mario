@@ -2435,3 +2435,26 @@ button {
   opacity: 0.5;
   cursor: wait;
 }
+
+/* --- EVOLUTION VIDEO (#121) ------------------------------------------------------------- */
+
+.evo-row .lbl {
+  background: var(--amber);
+}
+
+.evo-row button {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.evo-level {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.evo-level a {
+  color: var(--phosphor);
+  text-decoration: none;
+  padding: 0 2px;
+}
