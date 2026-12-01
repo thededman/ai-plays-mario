@@ -1,6 +1,6 @@
 // QWEN PLAYS (#119): the local model has the controller. Its last thought, the move it chose and
 // how long it holds it, over the game; "THINKING…" while the game waits for it.
-import type { QwenView, RunBest } from './live'
+import { shortName, type QwenView, type RunBest } from './live'
 
 export function QwenCard({ qwen, best }: { qwen: QwenView | null | undefined; best: RunBest | null | undefined }) {
   if (!qwen) return null
@@ -34,9 +34,4 @@ export function QwenCard({ qwen, best }: { qwen: QwenView | null | undefined; be
       )}
     </div>
   )
-}
-
-/** "qwen3.6:35b-a3b" -> "QWEN3.6": the model's name without its size, for the card's title. */
-export function shortName(model: string) {
-  return (model.split(':')[0] || 'THE MODEL').toUpperCase()
 }

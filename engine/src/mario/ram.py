@@ -17,6 +17,7 @@ OPER_TASK = 0x0772  # 3 once a level is running
 PRELEVEL_TIMER = 0x07A0  # counts down on the "WORLD 1-1" screen before a level
 LIVES = 0x075A
 COINS = 0x075E
+SCREEN_X = 0x03AD  # Mario's x on the screen: his level x less this is the camera's left edge (#120)
 PLAYER_STATE = 0x000E  # 0x06 dying, 0x0B dying (after hit), 0x08 normal play
 PLAYER_FLOAT = 0x001D  # 0x00 on the ground, 0x01 jumping, 0x02 falling, 0x03 sliding down the flagpole
 PAGE = 0x006D  # which 256-pixel screen Mario is on

@@ -90,8 +90,14 @@ export type Status = {
   run?: ScreenRun | null // WATCH: the run on the screen, from 1-1 (#70)
   lives_on?: boolean // the game's own 3 lives; false: they never run out on screen (#77)
   tries?: LessonTries | null // after TRAIN: it tries what the owner showed it, 5 times (#72)
+  ghost_race?: GhostRace | null // GHOST RACE: the level's other saved clears run beside the replay (#120)
   qwen?: QwenView | null // QWEN PLAYS: the local model has the controller (#119)
   qwen_best?: RunBest | null // its best run, kept apart from the network's
+}
+
+/** "qwen3.6:35b-a3b" -> "QWEN3.6": the model's name without its size (QWEN PLAYS, #119). */
+export function shortName(model: string) {
+  return (model.split(':')[0] || 'THE MODEL').toUpperCase()
 }
 
 /** QWEN PLAYS (#119): what the model is doing. */
@@ -269,6 +275,20 @@ export type NetView =
       links: { c1_c2: number[][]; c2_c3: number[][]; c3_nodes: number[][]; nodes_moves: number[][] }
     }
 
+/** GHOST RACE (#120): the race on the screen. */
+export type GhostRace = { level: string; count: number; leader_gen: number; from_gen: number; to_gen: number }
+
+/** Where each ghost is on the latest frame: [generation, x, y, dying] in the picture's pixels. */
+export type GhostView = { type: 'ghosts'; frame: number; items: [number, number, number, number][] }
+
+let ghostView: GhostView | null = null
+const ghostListeners = new Set<() => void>()
+const subscribeGhosts = (fn: () => void) => {
+  ghostListeners.add(fn)
+  return () => ghostListeners.delete(fn)
+}
+export const useGhosts = () => useSyncExternalStore(subscribeGhosts, () => ghostView)
+
 let netView: NetView | null = null
 const netListeners = new Set<() => void>()
 const subscribeNet = (fn: () => void) => {
@@ -325,6 +345,9 @@ export function useLive(onFrame: (frame: ImageBitmap) => void, onSound?: (pcm: I
           } else if (msg.type === 'net') {
             netView = msg
             netListeners.forEach((fn) => fn())
+          } else if (msg.type === 'ghosts') {
+            ghostView = msg
+            ghostListeners.forEach((fn) => fn())
           } else setStatus(msg)
           return
         }

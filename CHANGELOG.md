@@ -6,6 +6,23 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+### Added
+- **GHOST RACE** (#120), the second of the owner's "make this more EPIC" ideas.
+  - **In the Hall of Fame,** GHOST RACE and a level play that level's fastest saved clear on the
+    screen. Every other saved clear runs beside it as a see-through marker with its generation:
+    red the oldest, cyan the newest.
+  - **How:** recordings hold only button presses, so each clear is played back once in an emulator
+    of its own to learn where Mario was on every frame. That takes about 5 seconds for 1-1's 22
+    clears. The tracks are kept in runs/ghosts and made again when the level's clears change.
+  - **Ghosts are placed by the camera** (Mario's level x less his screen x), checked frame by frame
+    on 1-1. A ghost in a bonus room, or off the screen, isn't drawn.
+  - Saved clears are the first, the 10 fastest, and the 10 latest. On 1-1 that's generation 185
+    against a pack from about 57,000 to 62,000.
+
+### Fixed
+- The QWEN PLAYS card's code shared its file with a helper, which stopped the viewer's hot reload
+  for it while developing (a lint warning since 0.33.0).
+
 ## [0.33.1] — 2026-12-01
 
 ### Fixed
