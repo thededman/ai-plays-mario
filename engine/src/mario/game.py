@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
-from . import lessons, replay, romcheck, screenrun, tries as tries_mod
+from . import ghosts, lessons, replay, romcheck, screenrun, tries as tries_mod
 from .preprocess import ACTION_NAMES
 from .players import HumanPlayer, PolicyPlayer, RandomPlayer, ReplayPlayer
 from .llm_player import LLMPlayer, default_client
@@ -99,6 +99,10 @@ class Game:
         self.recorder = replay.Recorder()  # every frame of the attempt on screen
         self._players_used: set[str] = set()
         self.replaying: ReplayPlayer | None = None
+        # GHOST RACE (#120): the level's other saved clears, run beside the replay on the screen
+        self.ghost_race: dict | None = None
+        self.ghost_view: dict | None = None  # where each ghost is on the latest frame, for the viewer
+        self.ghost_seq = 0
         self._mode_before_replay = "watch"
         self.last_recording: str | None = None
         self.episode_state = start_state  # the start point this attempt began from
@@ -180,6 +184,7 @@ class Game:
         rec = replay.load(rid)
         if self.mode != "replay":
             self._mode_before_replay = self.mode
+        self._clear_ghosts()  # (a ghost race sets its ghosts again after this)
         self.replaying = ReplayPlayer(rec)
         self.mode = "replay"
         self._reset_requested = True
@@ -219,7 +224,34 @@ class Game:
         self._save_frame = 0
         self.saves.setdefault(st.level, deque(maxlen=SAVES_PER_LEVEL)).append((st.x, env.em.get_state()))
 
+    def start_ghost_race(self, level: str, data: dict) -> dict:
+        """GHOST RACE (#120): the level's fastest clear plays on the screen, and every other saved
+        clear of it runs beside it as a ghost."""
+        leader = ghosts.leader_of(data)
+        others = [t for t in data["tracks"] if t["id"] != leader["id"]]
+        info = self.play_replay(leader["id"])
+        gens = sorted(t["generation"] for t in data["tracks"])
+        self.ghost_race = {"level": level, "tracks": others, "leader_gen": leader["generation"],
+                           "count": len(others), "from_gen": gens[0], "to_gen": gens[-1]}
+        return info
+
+    def _clear_ghosts(self) -> None:
+        if self.ghost_race or self.ghost_view:
+            self.ghost_race = self.ghost_view = None
+            self.ghost_seq += 1
+
+    def _move_ghosts(self, env) -> None:
+        """Each frame of a ghost race: where every ghost is now, in the picture's pixels."""
+        race, st = self.ghost_race, self.state
+        if not race or not self.replaying or st is None:
+            return
+        left = st.x - int(env.get_ram()[ram_map.SCREEN_X])  # the camera's left edge
+        items = ghosts.positions(race["tracks"], self.replaying.played - 1, left, st.area_ptr)
+        self.ghost_view = {"type": "ghosts", "frame": self.replaying.played, "items": items}
+        self.ghost_seq += 1
+
     def _end_replay(self, to: str | None = None) -> None:
+        self._clear_ghosts()
         self.replaying = None
         self.mode = to or self._mode_before_replay
         self._reset_requested = True
@@ -265,6 +297,7 @@ class Game:
             "best_x": s.best_x,
             "death_x": s.death_x.get(level, [])[-50:] if level else [],
             "replay": self._replay_snapshot(),
+            "ghost_race": {k: v for k, v in self.ghost_race.items() if k != "tracks"} if self.ghost_race else None,
             "teach": {
                 "recording": self.lesson is not None,
                 "seconds": round(self.lesson["recorder"].count / 60, 1) if self.lesson else 0,
@@ -464,6 +497,7 @@ class Game:
                     self._recent_frames.append(frame)
                     self.state = read_state(env.get_ram())
                     if self.mode == "replay":
+                        self._move_ghosts(env)
                         if self.replaying is None or self.replaying.done:
                             self._end_replay()
                             break

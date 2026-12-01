@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useController } from './controller'
-import { useLive, type Recording, type Status, type Training } from './live'
+import { shortName, useLive, type Recording, type Status, type Training } from './live'
 import { GameSound } from './sound'
 import { JUMP_RUN_LABELS, loadLayout, saveLayout, type PadLayout } from './padmap'
 import { levelLength, ROUTE, runClock, wholeRunLine } from './route'
@@ -8,7 +8,8 @@ import { PadView } from './Pad'
 import { Static } from './Static'
 import { EyesOverlay, NetDiagram } from './Net'
 import { Inf, RunCard } from './Run'
-import { QwenCard, shortName } from './Qwen'
+import { GhostButtons, GhostLayer } from './Ghosts'
+import { QwenCard } from './Qwen'
 import { CoachSetup } from './CoachSetup'
 import { HelpBanner, TriesCard } from './Journey'
 import { OvernightPanel } from './Overnight'
@@ -137,6 +138,9 @@ export default function App() {
                 <div className="eyes">
                   <EyesOverlay />
                 </div>
+              )}
+              {connected && hasFrame && status?.mode === 'replay' && status.ghost_race && (
+                <GhostLayer race={status.ghost_race} />
               )}
               <div className="scanlines" aria-hidden />
               <div className="vignette" aria-hidden />
@@ -315,6 +319,7 @@ function playerLabel(status: Status | null) {
   if (status.mode === 'replay' && status.replay) {
     const r = status.replay
     const who = r.player === 'human' ? 'YOUR RUN' : r.generation ? `GEN ${r.generation}` : 'AI RUN'
+    if (status.ghost_race) return `▶ GHOST RACE · ${status.ghost_race.level} · ${who} LEADS · ${Math.round(r.progress * 100)}%`
     return `▶ REPLAY · ${who} · ${Math.round(r.progress * 100)}%`
   }
   if (status.mode === 'teach') return status.teach.recording ? `● TRAINING IT · ${clock(status.teach.seconds)}` : '● TRAINING IT'
@@ -918,6 +923,7 @@ function HallOfFame({
           {folded ? 'SHOW ▾' : 'HIDE ▴'}
         </button>
       </h2>
+      {!folded && <GhostButtons />}
       {folded ? null : shown.length === 0 ? (
         <p className="empty">NO FLAGS YET. THE FIRST ONE IS RECORDED HERE.</p>
       ) : (

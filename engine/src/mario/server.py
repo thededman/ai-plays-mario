@@ -34,7 +34,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import lessons, llm, replay
+from . import ghosts, lessons, llm, replay, romcheck
 from .coach import Coach, make_client
 from .overnight import Overnight
 from .game import Game
@@ -209,6 +209,45 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         asyncio.create_task(run())
         return {"status": "making"}
 
+    races: dict[str, str] = {}  # level -> making, error: GHOST RACE tracks being made (#120)
+
+    @app.get("/api/ghosts")
+    def ghost_levels():
+        """The levels with enough saved clears for a ghost race, and any being made."""
+        return {"levels": ghosts.levels(), "making": races}
+
+    @app.post("/api/ghosts/{level}")
+    async def ghost_race(level: str):
+        if level not in romcheck.ROUTE:
+            raise HTTPException(404, "No such level.")
+        data = ghosts.cached(level)
+        if data:
+            game.start_ghost_race(level, data)
+            return {"status": "playing"}
+        if len(ghosts.recordings(level)) < ghosts.MIN_RUNS:
+            raise HTTPException(409, f"{level} needs at least {ghosts.MIN_RUNS} saved clears for a race.")
+        if races.get(level) == "making":
+            return {"status": "making"}
+        races[level] = "making"
+
+        async def run():
+            # The tracks need an emulator to play each clear back: a child process, as for videos
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "mario.ghosts", "build", level,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+            )
+            _, err = await proc.communicate()
+            made = ghosts.cached(level) if proc.returncode == 0 else None
+            if made:
+                races.pop(level, None)
+                game.start_ghost_race(level, made)
+            else:
+                races[level] = "error"
+                print(f"ghost race {level} failed: {err.decode(errors='replace')[-500:]}", flush=True)
+
+        asyncio.create_task(run())
+        return {"status": "making"}
+
     @app.get("/api/replays/{rid}/video")
     def get_video(rid: str):
         known(rid)
@@ -252,6 +291,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         async def send():
             last_frame, last_status = -1, 0.0
             last_input, last_input_t = -1, 0.0
+            last_ghosts = game.ghost_seq
             last_net, last_net_t, net_off = -1, 0.0, ""
             last_audio = game.audio_seq
             loop = asyncio.get_running_loop()
@@ -266,6 +306,9 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
                     last_frame = game.frame_id
                     await ws.send_bytes(game.frame_png)
                 now = loop.time()
+                if game.ghost_seq != last_ghosts:
+                    last_ghosts = game.ghost_seq
+                    await ws.send_text(json.dumps(game.ghost_view or {"type": "ghosts", "frame": 0, "items": []}))
                 if pad["on"] and game.input_seq != last_input and now - last_input_t >= INPUT_EVERY:
                     last_input, last_input_t = game.input_seq, now
                     await ws.send_text(json.dumps(game.input_snapshot()))
