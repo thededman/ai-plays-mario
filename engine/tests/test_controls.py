@@ -13,7 +13,7 @@ def at(x, area=0x25, level=(1, 1)):
 
 
 def test_thirteen_moves_with_a_fireball():
-    assert len(ACTIONS) == len(ACTION_NAMES) == 13 and MODEL_VERSION == 5
+    assert len(ACTIONS) == len(ACTION_NAMES) == 13 and MODEL_VERSION == 6
     assert ACTIONS[12] == {"B"} and ACTION_NAMES[12] == "FIREBALL"
 
 

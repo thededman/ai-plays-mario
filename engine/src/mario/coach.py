@@ -30,6 +30,7 @@ from pathlib import Path
 
 from . import llm
 from .store import RUNS_DIR
+from .curiosity import CURIOSITY_LIMITS
 from .train import EXPLORATION_LIMITS
 
 OLLAMA = llm.OLLAMA_URL
@@ -44,7 +45,9 @@ LIMITS = {
     "practice_share": (0.2, 0.7),  # share of attempts started before a hard spot
     "exploration": EXPLORATION_LIMITS,  # how much training tries other moves (entropy bonus); 0.05 made it forget (#86)
     "frontier_share": (0.4, 0.85),  # share of attempts on the level being learnt
+    "curiosity": CURIOSITY_LIMITS,  # how much a new screen pays (#112)
 }
+CURIOSITY_STEP = 0.02  # curiosity may move at most this much a review
 REWARD_LIMITS = {
     "powerup": (0.0, 60.0),
     "hurt": (0.0, 25.0),
@@ -54,7 +57,7 @@ REWARD_LIMITS = {
     "death": (10.0, 40.0),
     "time_bonus": (0.05, 0.5),
 }
-ACTION_TYPES = ("practice_spot", "practice_share", "exploration", "frontier_share", "reward", "ask_lesson", "none")
+ACTION_TYPES = ("practice_spot", "practice_share", "exploration", "frontier_share", "curiosity", "reward", "ask_lesson", "none")
 
 SCHEMA = {
     "type": "object",
@@ -133,7 +136,7 @@ Say "x" positions as given; x grows to the right; most levels end between x 2,50
 jargon, 2 to 4 short sentences, saying what it is getting wrong, where, and what you are doing \
 about it. Be concrete; never invent numbers. Then choose at most 3 actions, only if they will \
 help; use "none" otherwise. Prefer "practice_spot" for a place it keeps failing, "exploration" \
-up when it is stuck in one habit and down when it is doing well, and "ask_lesson" when a human \
+up when it is stuck in one habit and down when it is doing well, "curiosity" up when it keeps dying in the same place without trying anything new there (new screens pay a little on the level being learned and near the hard spots) and down when it wanders instead of finishing, and "ask_lesson" when a human \
 showing it once would help (a hidden block, a tricky jump, a water stretch, a castle's maze). \
 Never ask for a lesson that takes a warp. Only change rewards with a good reason, and only a \
 little. Give every action a short reason. For "ask_lesson" the reason is shown to the player on the \
@@ -170,6 +173,8 @@ def validate(action: dict, current: dict, unlocked: list[str], hard: dict[str, i
         if t == "exploration" and now and not (now / 1.5 - 1e-9 <= v <= now * 1.5 + 1e-9):
             # big jumps unsettle what it has learned (#86: 0.02 -> 0.05 in one review)
             return Check(False, action, f"exploration may change at most 1.5x at a time ({now} -> {v})")
+        if t == "curiosity" and now is not None and abs(v - now) > CURIOSITY_STEP + 1e-9:
+            return Check(False, action, f"curiosity may change at most {CURIOSITY_STEP} at a time ({now} -> {v})")
         return Check(True, action, f"{t} {now} -> {round(v, 4)}")
     if t == "reward":
         name, v = action.get("name"), action.get("value")
@@ -252,13 +257,20 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
     ls = training.get("lessons") or {}
     if ls.get("copies") is not None:
         lines.append(f"It picks the same move as the player in {ls['copies']}% of lesson moments.")
+    cur = training.get("curiosity") or {}
+    if cur.get("paid"):
+        lines.append(
+            "Curiosity paid lately (reward for new screens, per generation; a death costs 2.5): "
+            + ", ".join(f"{lv} {v}" for lv, v in sorted(cur["paid"].items()))
+        )
     lines.append(
         f"Settings now: practice_share {current['practice_share']}, exploration {current['exploration']}, "
-        f"frontier_share {current['frontier_share']}, rewards "
+        f"frontier_share {current['frontier_share']}, curiosity {current.get('curiosity')}, rewards "
         + ", ".join(f"{k} {v}" for k, v in current["rewards"].items())
     )
     lines.append(
-        "Limits: practice_share 0.2-0.7, exploration 0.005-0.03 (at most 1.5x a review), frontier_share 0.4-0.85, rewards: "
+        "Limits: practice_share 0.2-0.7, exploration 0.005-0.03 (at most 1.5x a review), frontier_share 0.4-0.85, "
+        f"curiosity {CURIOSITY_LIMITS[0]}-{CURIOSITY_LIMITS[1]} (at most {CURIOSITY_STEP} a review), rewards: "
         + ", ".join(f"{k} {lo}-{hi}" for k, (lo, hi) in REWARD_LIMITS.items())
         + " (and at most 2x up or down at a time)."
     )

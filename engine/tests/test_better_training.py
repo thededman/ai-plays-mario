@@ -146,6 +146,8 @@ def test_exploration_stays_low_enough_not_to_forget():
     tr.route = SimpleNamespace(frontier_share=0.6)
     tr.weights = SimpleNamespace()
     tr.plans = {}
-    tr.progress = SimpleNamespace(settings={"exploration": 0.05})
+    tr.curiosity = SimpleNamespace(weight=0.01)
+    tr.progress = SimpleNamespace(settings={"exploration": 0.05, "curiosity": 0.5})
     tr._restore_settings()
     assert tr.cfg.entropy == EXPLORATION_LIMITS[1]  # a saved 0.05 comes back as 0.03
+    assert tr.curiosity.weight == 0.1  # ...and curiosity within its limits too (#112)

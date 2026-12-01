@@ -6,6 +6,33 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-12-01
+
+### Added
+- **Curiosity: a screen it hasn't seen before pays a little** (#112). The owner chose it after the
+  second night, when 2-2 rose from 6% to 21% but kept dying at the coral (x 1,248) and the second
+  stretch of fish.
+  - **How it knows a screen is new** (random network distillation, Burda et al., 2018):
+    - one small network, random and never trained, turns each picture into 512 numbers;
+    - a second learns to give the same numbers for the pictures training sees;
+    - where the second is still wrong, the screen is new.
+  - **What it pays:** only screens clearly newer than usual for their level pay, the newer the
+    more. The more often a screen is seen, the less it pays, so curiosity fades by itself where a
+    level is known.
+  - **Where it pays:**
+    - all of the level being learned;
+    - near the walls and the coach's spots of the levels before it;
+    - near the hard spots of levels it doesn't clear well yet (under 65%).
+    - Not on levels it has learned, like world 1, so they aren't pulled off a route that works.
+  - **Never worth dying for:** a try earns at most 2 from curiosity. A death costs 2.5.
+  - **Curiosity has its own value in the network,** apart from the game's, and it doesn't stop at
+    the end of a try (as in the paper). The network grows to version 6 with that value at zero,
+    so it plays exactly as before. Nothing is lost.
+  - **The coach** can turn curiosity up or down, from 0 to 0.1, at most 0.02 a review. The
+    overnight report says what curiosity paid per level.
+  - **The NETWORK panel** shows how much curiosity it expects ahead: "CURIOUS +0.4".
+  - The depth bonus at walls (#90) stays for now.
+
 ## [0.32.1] — 2026-11-30
 
 ### Changed

@@ -60,6 +60,7 @@ def snapshot(training: dict) -> dict:
                              else st.get("clear_rate")) for lv, st in levels.items()},
         "best_whole_run": training.get("best_whole_run"),
         "whole_runs": training.get("whole_runs", 0),
+        "curiosity": training.get("curiosity") or {},
     }
 
 
@@ -270,6 +271,7 @@ class Overnight:
             "restarts": len(self.restarts),
             "awake": self.awake,
             "help": self.help_spots(),  # where it wants the owner's help (#90)
+            "curiosity": now["curiosity"],  # its weight and what it pays per level lately (#112)
             "file": str(self.dir / REPORT_FILE),
         }
 
@@ -290,6 +292,7 @@ class Overnight:
             f"- Furthest level any try reached: {r['reached_start'] or '-'} → {r['reached_now']}",
             f"- Whole runs from 1-1 tonight: {r['whole_runs']:,}",
             f"- Training restarted by the watchdog: {r['restarts']} time{'' if r['restarts'] == 1 else 's'}",
+            *curiosity_lines(r.get("curiosity") or {}),
             "",
             "| Level | Clear rate at the start | Now |",
             "|---|---:|---:|",
@@ -336,6 +339,15 @@ class Overnight:
         self.on = bool(d.get("on"))
         self.started_at, self.stopped_at = d.get("started_at"), d.get("stopped_at")
         self.start, self.restarts = d.get("start"), list(d.get("restarts") or [])
+
+
+def curiosity_lines(cur: dict) -> list[str]:
+    """The report's line on curiosity (#112): its weight, and what it pays per level lately."""
+    if not cur:
+        return []
+    paid = ", ".join(f"{lv} {v}" for lv, v in sorted((cur.get("paid") or {}).items(), key=lambda kv: _level_key(kv[0])))
+    return [f"- Curiosity (new screens pay): weight {cur.get('weight')}; paid per generation lately: {paid or 'nothing'} "
+            "(a death costs 2.5)"]
 
 
 def _level_key(level: str) -> tuple:

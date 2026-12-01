@@ -4,7 +4,7 @@ one of the button combinations.
 
 A small actor-critic CNN (the classic Atari layout) with the hands and the danger joined in
 after the pictures: the "actor" head scores each action, the "critic" head guesses how much reward is
-still to come.
+still to come, and the "curious" head how much curiosity (#112): new screens still to see.
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ from torch import nn
 from .preprocess import ACTIONS, SENSES_SIZE, SIZE, STACK, V2_ACTIONS, V3_ACTIONS
 
 # Bumped whenever the network's shape changes; an older checkpoint can't be loaded into it.
-# 5: + the danger sense (#93); 4: thirteen moves (+ fireball, #78); 3: twelve (back up, jump left,
+# 6: + the curiosity value (#112); 5: + the danger sense (#93); 4: thirteen moves (+ fireball, #78); 3: twelve (back up, jump left,
 # duck, climb); 2: seven.
-MODEL_VERSION = 5
-MOVES_IN = {2: V2_ACTIONS, 3: V3_ACTIONS, 4: len(ACTIONS)}  # older versions: how many moves they had
+MODEL_VERSION = 6
+MOVES_IN = {2: V2_ACTIONS, 3: V3_ACTIONS, 4: len(ACTIONS), 5: len(ACTIONS)}  # older versions: how many moves they had
 
 
 def pick_device() -> torch.device:
@@ -51,12 +51,25 @@ class ActorCritic(nn.Module):
         self.body = nn.Sequential(_init(nn.Linear(64 * 7 * 7 + SENSES_SIZE, 512)), nn.ReLU())
         self.actor = _init(nn.Linear(512, n_actions), gain=0.01)
         self.critic = _init(nn.Linear(512, 1), gain=1.0)
+        # Curiosity's own value (#112), apart from the game's: it doesn't end when a try does. It
+        # starts at zero, so a grown network plays and values the game exactly as before.
+        self.curious = nn.Linear(512, 1)
+        nn.init.zeros_(self.curious.weight)
+        nn.init.zeros_(self.curious.bias)
         assert SIZE == 84  # the 7x7 above follows from 84x84 input
 
-    def forward(self, frames: torch.Tensor, held: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def _body(self, frames: torch.Tensor, held: torch.Tensor) -> torch.Tensor:
         seen = self.eyes(frames.float() / 255.0)
-        h = self.body(torch.cat([seen, held.float()], dim=1))
+        return self.body(torch.cat([seen, held.float()], dim=1))
+
+    def forward(self, frames: torch.Tensor, held: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        h = self._body(frames, held)
         return self.actor(h), self.critic(h).squeeze(-1)
+
+    def forward_all(self, frames: torch.Tensor, held: torch.Tensor):
+        """Move scores, the game's value, and curiosity's value (#112)."""
+        h = self._body(frames, held)
+        return self.actor(h), self.critic(h).squeeze(-1), self.curious(h).squeeze(-1)
 
     def act(self, frames: torch.Tensor, held: torch.Tensor):
         logits, value = self(frames, held)
@@ -65,9 +78,9 @@ class ActorCritic(nn.Module):
         return action, dist.log_prob(action), value
 
     def evaluate(self, frames: torch.Tensor, held: torch.Tensor, actions: torch.Tensor):
-        logits, value = self(frames, held)
+        logits, value, curious = self.forward_all(frames, held)
         dist = torch.distributions.Categorical(logits=logits)
-        return dist.log_prob(actions), dist.entropy(), value
+        return dist.log_prob(actions), dist.entropy(), value, curious
 
 
 # Each move added since v2 starts as a copy of an older one: jump-left, run-left and
@@ -107,6 +120,33 @@ def grow(old: dict, old_moves: int) -> dict:
         w[new_i] = aw[src]
         b[new_i] = ab[src] - 1.5  # about a fifth as likely as the move it copies, to begin with
     out["actor.weight"], out["actor.bias"] = w, b
+    return add_curious(out)
+
+
+def keep_optimizer(old: dict | None, model: nn.Module) -> dict | None:
+    """A v5 optimizer's memory, carried over to the v6 network (#112). Curiosity's head comes last
+    in the network's parameters, so every older part keeps its place and its memory, and the new
+    head starts with none. (Started from scratch, the optimizer's first steps are big and rough:
+    in a 45-minute test that alone may have cost 2-2 several points.)"""
+    if not old or len(old.get("param_groups", [])) != 1:
+        return None
+    names = [n for n, _ in model.named_parameters()]
+    if names[-2:] != ["curious.weight", "curious.bias"]:
+        return None
+    out = {"state": dict(old["state"]), "param_groups": [dict(old["param_groups"][0])]}
+    if len(out["param_groups"][0]["params"]) != len(names) - 2:
+        return None
+    out["param_groups"][0]["params"] = list(range(len(names)))
+    return out
+
+
+def add_curious(old: dict) -> dict:
+    """A v5 network (or one grown to v5's layout) with curiosity's value added, at zero (#112):
+    everything else is kept as it is."""
+    new = ActorCritic().state_dict()
+    out = {k: v.clone() for k, v in old.items()}
+    for k in ("curious.weight", "curious.bias"):
+        out.setdefault(k, torch.zeros_like(new[k]))
     return out
 
 
