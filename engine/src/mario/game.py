@@ -541,8 +541,8 @@ class Game:
         in play (his x is the level's, not the last one's while the next loads)."""
         st = self.state
         run.tick(st.x if live else None, st.lives)
-        if outcome == "death":
-            run.died()  # endless lives: it tries the level again, as long as it takes (#106)
+        if outcome == "death" and run.died():
+            return "stuck"  # endless lives: the level's last try (STUCK AT 1-3)
         if over:
             return "game_over"  # the last life is gone
         if not run.next_level(st.level):

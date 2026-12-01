@@ -6,6 +6,19 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.32.1] — 2026-11-30
+
+### Changed
+- **Undone: the screen gives up after 10 tries on a level again** (#108). The owner: "this was a
+  bad idea. now stuck on 2-1. OVER 50 TRIES NOW".
+  - **Why staying didn't help:** 49 of the last 50 deaths on 2-1 were at the same pipe, with the
+    Piranha Plant at x 1,646. After a death the game puts Mario back at the level's middle,
+    small, so every retry started from the same place, and the network made the same mistake.
+  - Training cleared 2-1 81% of the time over the same stretch, but a training try ends at its
+    first death, so it never practises carrying on from the game's own respawn.
+  - With lives that never run out, 10 lives lost on one level end the run again (STUCK AT),
+    and a new run starts at 1-1.
+
 ## [0.32.0] — 2026-11-30
 
 ### Changed

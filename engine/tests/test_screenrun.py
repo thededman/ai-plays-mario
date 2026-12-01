@@ -79,20 +79,18 @@ def test_clock():
     assert clock(83.4) == "1:23.40" and clock(5) == "0:05.00"
 
 
-def test_endless_lives_stay_on_a_level_until_it_is_cleared():
-    # #106: no more STUCK AT after 10 lives; it tries the level as long as it takes, then goes on
+def test_endless_lives_end_a_run_stuck_after_ten_on_one_level():
     r = ScreenRun(number=1)  # lives never run out (the default)
     r.go()
-    assert r.mode == "endless" and r.view(None)["level_try"] == 1
-    for _ in range(50):
-        r.died()
-    assert r.view(None)["level_try"] == 51 and r.end is None and r.phase == "playing"
-    assert r.next_level("1-2") and r.view(None)["level_try"] == 1  # cleared: on, with a fresh count
-    assert r.summary()["deaths"] == 50
+    assert r.mode == "endless"
+    for _ in range(screenrun.STUCK_DEATHS - 1):
+        assert not r.died()
+    assert r.view(None)["tries_left"] == 1
+    assert r.died()  # the 10th on 1-1: STUCK AT 1-1
+    r.finish("stuck", None)
+    assert r.view(None)["end_text"] == "STUCK AT 1-1" and r.summary()["mode"] == "endless"
     three = ScreenRun(number=2, lives_on=True)
-    for _ in range(20):
-        three.died()  # with 3 lives the game decides (game over)
-    assert three.end is None
+    assert not any(three.died() for _ in range(20))  # with 3 lives the game decides (game over)
 
 
 def test_fewer_lives_lost_ranks_higher():

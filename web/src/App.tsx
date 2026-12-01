@@ -752,7 +752,7 @@ function ControlDeck({
         title={
           status?.lives_on
             ? "LIVES: the game's own 3 lives, then game over. Press for lives that never run out."
-            : 'LIVES: they never run out while it learns; it stays on a level until it clears it. Press for the real 3 lives. A WATCH run starts over.'
+            : 'LIVES: they never run out while it learns (10 tries a level). Press for the real 3 lives. A WATCH run starts over.'
         }
       >
         LIVES: {status?.lives_on ? '3' : <Inf />}
