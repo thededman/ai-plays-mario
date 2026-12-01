@@ -6,6 +6,17 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.30.1] — 2026-11-30
+
+### Changed
+- **The robot gamer** (#97). David's picture of a red-eyed chrome robot in an armchair, playing on
+  an old TV under an AI PLAYS sign, is now the GitHub page's header.
+  - The robot's head is the viewer's tab icon and its home-screen icon.
+  - `docs/images/` keeps a 1280×640 social preview and the icon for the desktop apps (#73,
+    on hold).
+  - Like the rest of the project's own art, it has no Nintendo logos or characters: the game
+    feed is the only game imagery.
+
 ## [0.30.0] — 2026-11-30
 
 ### Added
