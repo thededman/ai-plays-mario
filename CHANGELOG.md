@@ -6,6 +6,18 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.32.0] — 2026-11-30
+
+### Changed
+- **The screen stays on a level until it clears it** (#106). The owner: "when AI is stuck on a
+  level, leave it there to learn, let is reset the level until it's completed it."
+  - With lives that never run out, a run used to give up after 10 lives lost on one level
+    (STUCK AT 2-2) and start over at 1-1. Now it tries the level as long as it takes.
+  - The screen plays the newest network, so it gets better there as training learns, and the
+    run carries on to the next level once it's cleared.
+  - The run bar says which try it's on ("TRY 37") instead of "TRIES LEFT".
+  - With the real 3 lives (LIVES), nothing changes: game over still ends the run.
+
 ## [0.31.0] — 2026-11-30
 
 ### Added
