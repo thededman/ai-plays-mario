@@ -814,6 +814,25 @@ button {
   position: relative;
 }
 
+/* --- stream mode (#104): ?stream, for a live stream --------------------------------------- */
+
+/* Every button is for the person at the Mac: none on the stream */
+.cabinet.stream button {
+  display: none;
+}
+
+.cabinet.stream .crt {
+  cursor: none;
+}
+
+.stream-link {
+  margin-top: 10px;
+  font-family: var(--pixel);
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--amber);
+}
+
 .fullscreen {
   margin-top: 12px; /* its own line under the title; pinned to the corner on a TV */
   font-family: var(--pixel);

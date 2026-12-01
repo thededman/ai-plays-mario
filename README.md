@@ -177,6 +177,15 @@ Then open **http://localhost:5173**.
 
   Run it while the engine isn't running. Only one can train at a time, and a second one is refused.
 
+### Stream it live
+
+`http://localhost:5173/?stream` is the viewer for a live stream ([#104](../../issues/104)). It leaves out everything only the person at the Mac uses (the buttons, the controller panel, and FULL SCREEN), shows the network diagram, and puts the repo's address in the marquee.
+- **In [OBS Studio](https://obsproject.com):** add a **Browser** source with that URL, **1920 × 1080** (the viewer's TV layout), and **Control audio via OBS** ticked.
+- **Add `&sound`** (`/?stream&sound`) for the game's sound without a click. It plays at 1× speed only. If a browser still waits for a click, right-click the source, choose **Interact**, and click once.
+- **Add `&eyes`** to show where the network looks, over the game.
+- **Stream settings:** the Apple VT H264 hardware encoder at 6,000 kbps for 1080p at 30 fps leaves training nearly alone. Keep **☾ OVERNIGHT** on for an all-night stream, so the Mac stays awake.
+- The stream shows the game and its music. Start with an **Unlisted** stream to see how YouTube treats it.
+
 ### Stop without losing anything
 
 - **Press Ctrl+C in the engine's window.** It saves the network and its history, remembers whether training was on, and stops within a few seconds. Tested: stopped at generation 3,398, it saved generation 3,399.
