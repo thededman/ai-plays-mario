@@ -13,7 +13,7 @@ def at(x, area=0x25, level=(1, 1)):
 
 
 def test_thirteen_moves_with_a_fireball():
-    assert len(ACTIONS) == len(ACTION_NAMES) == 13 and MODEL_VERSION == 4
+    assert len(ACTIONS) == len(ACTION_NAMES) == 13 and MODEL_VERSION == 5
     assert ACTIONS[12] == {"B"} and ACTION_NAMES[12] == "FIREBALL"
 
 
@@ -31,7 +31,8 @@ def test_a_twelve_move_network_grows_and_keeps_what_it_learnt():
     n_eyes = 64 * 7 * 7
     assert torch.equal(g[:, : n_eyes + V3_ACTIONS], w[:, : n_eyes + V3_ACTIONS])  # eyes and old moves kept
     assert torch.equal(g[:, n_eyes + V3_ACTIONS], torch.zeros(512))  # the new move's column
-    assert torch.equal(g[:, -1], w[:, -1])  # how long A is held
+    assert torch.equal(g[:, n_eyes + len(ACTIONS)], w[:, -1])  # how long A is held
+    assert not g[:, n_eyes + len(ACTIONS) + 1 :].any()  # the danger sense starts unused (#93)
     aw, ab = sd["actor.weight"], sd["actor.bias"]
     assert torch.equal(grown["actor.weight"][:12], aw) and torch.equal(grown["actor.weight"][12], aw[0])
     assert torch.isclose(grown["actor.bias"][12], ab[0] - 1.5)  # the fireball starts as a rarer stand-still

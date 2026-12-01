@@ -435,7 +435,7 @@ class Game:
                 for _ in range(self.speed):
                     self._teach_before_frame(env)
                     player = self.player
-                    held = player.act(self.state, frame)
+                    held = player.act(self.state, frame, ram=env.get_ram())
                     self._note_input(held, player.name)
                     if self.lesson is not None:
                         self.lesson["recorder"].add(held)

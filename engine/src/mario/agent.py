@@ -1,8 +1,9 @@
-"""The player network: sees 4 stacked 84x84 frames and its own hands (the move it made last,
-how long it has held A), and picks one of the button combinations.
+"""The player network: sees 4 stacked 84x84 frames, its own hands (the move it made last,
+how long it has held A) and the nearest enemies (where they are, how they move: #93), and picks
+one of the button combinations.
 
-A small actor-critic CNN (the classic Atari layout) with the hands joined in after the
-pictures: the "actor" head scores each action, the "critic" head guesses how much reward is
+A small actor-critic CNN (the classic Atari layout) with the hands and the danger joined in
+after the pictures: the "actor" head scores each action, the "critic" head guesses how much reward is
 still to come.
 """
 
@@ -12,11 +13,13 @@ import numpy as np
 import torch
 from torch import nn
 
-from .preprocess import ACTIONS, HELD_SIZE, SIZE, STACK, V2_ACTIONS, V3_ACTIONS
+from .preprocess import ACTIONS, SENSES_SIZE, SIZE, STACK, V2_ACTIONS, V3_ACTIONS
 
 # Bumped whenever the network's shape changes; an older checkpoint can't be loaded into it.
-MODEL_VERSION = 4  # 4: thirteen moves (+ fireball, #78); 3: twelve (back up, jump left, duck, climb); 2: seven
-MOVES_IN = {2: V2_ACTIONS, 3: V3_ACTIONS}  # older versions: how many moves they had
+# 5: + the danger sense (#93); 4: thirteen moves (+ fireball, #78); 3: twelve (back up, jump left,
+# duck, climb); 2: seven.
+MODEL_VERSION = 5
+MOVES_IN = {2: V2_ACTIONS, 3: V3_ACTIONS, 4: len(ACTIONS)}  # older versions: how many moves they had
 
 
 def pick_device() -> torch.device:
@@ -45,7 +48,7 @@ class ActorCritic(nn.Module):
             nn.ReLU(),
             nn.Flatten(),
         )
-        self.body = nn.Sequential(_init(nn.Linear(64 * 7 * 7 + HELD_SIZE, 512)), nn.ReLU())
+        self.body = nn.Sequential(_init(nn.Linear(64 * 7 * 7 + SENSES_SIZE, 512)), nn.ReLU())
         self.actor = _init(nn.Linear(512, n_actions), gain=0.01)
         self.critic = _init(nn.Linear(512, 1), gain=1.0)
         assert SIZE == 84  # the 7x7 above follows from 84x84 input
@@ -73,12 +76,13 @@ STARTS_AS = {7: 6, 8: 6, 9: 6, 10: 0, 11: 0, 12: 0}
 
 
 def grow(old: dict, old_moves: int) -> dict:
-    """Turn a network with `old_moves` moves into today's (len(ACTIONS)) without losing what it
-    learnt.
+    """Turn a network with `old_moves` moves and no danger sense (v4 and before) into today's
+    without losing what it learnt.
 
     Everything it knew keeps its weights. Two parts change shape:
-    - its hands input (the last move, one-hot, then how long A is held) grows: the old columns
-      keep their places, the new moves' columns start at zero;
+    - its inputs after the pictures (the last move, one-hot, then how long A is held, then the
+      danger sense) grow: the old columns keep their meaning, the new moves' columns and the
+      danger's start at zero, so it plays exactly as before until it learns to use them (#93);
     - its move scores grow: each new move starts as a copy of an older one (STARTS_AS), a little
       less likely than the one it copies, so it gets tried without upsetting what already works."""
     new = ActorCritic().state_dict()
@@ -89,7 +93,8 @@ def grow(old: dict, old_moves: int) -> dict:
     w = torch.zeros_like(new["body.0.weight"])
     w[:, :n_eyes] = w_old[:, :n_eyes]
     w[:, n_eyes : n_eyes + old_moves] = w_old[:, n_eyes : n_eyes + old_moves]
-    w[:, -1] = w_old[:, -1]  # how long A is held
+    w[:, n_eyes + len(ACTIONS)] = w_old[:, n_eyes + old_moves]  # how long A is held
+    # (the danger's columns, after it, start at zero)
     out["body.0.weight"] = w
     out["body.0.bias"] = old["body.0.bias"].clone()
 
@@ -97,7 +102,7 @@ def grow(old: dict, old_moves: int) -> dict:
     w = torch.zeros_like(new["actor.weight"])
     b = torch.zeros_like(new["actor.bias"])
     w[:old_moves], b[:old_moves] = aw, ab
-    for new_i in range(old_moves, len(ACTIONS)):
+    for new_i in range(old_moves, len(ACTIONS)):  # (none from v4: it had them all)
         src = STARTS_AS[new_i]
         w[new_i] = aw[src]
         b[new_i] = ab[src] - 1.5  # about a fifth as likely as the move it copies, to begin with

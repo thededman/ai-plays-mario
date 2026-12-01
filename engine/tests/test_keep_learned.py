@@ -9,7 +9,7 @@ import numpy as np
 from mario import lessons, replay
 from mario import overnight as night
 from mario.coach import validate
-from mario.preprocess import ACTIONS
+from mario.preprocess import ACTIONS, SENSES_SIZE
 
 
 def _recording(d, level, frames, reason="flag", source="training", player="network", state=None):
@@ -57,14 +57,14 @@ def test_own_lessons_follow_the_fastest_clears(tmp_path):
     kept = {r["recording"] for r in lessons.listing(lessons.own_dir(ld))}
     assert c in kept and a not in kept and b not in kept and out["removed"] == 2 and len(built) == 2
     # nothing changed: no remaking (its examples exist and fit)
-    np.savez(lessons.own_dir(ld) / lessons.DATASET, held=np.zeros((0, len(ACTIONS) + 1), np.float32))
+    np.savez(lessons.own_dir(ld) / lessons.DATASET, held=np.zeros((0, SENSES_SIZE), np.float32))
     out = lessons.refresh_own(["2-1"], ld, d, make=make, builder=lambda dd: built.append(dd) or {})
     assert out["added"] == out["removed"] == 0 and "build" not in out and len(built) == 2
 
 
 def _examples(path, levels, ats, per=10):
     n = len(levels) * per
-    np.savez(path, frames=np.zeros((n, 4, 84, 84), np.uint8), held=np.zeros((n, len(ACTIONS) + 1), np.float32),
+    np.savez(path, frames=np.zeros((n, 4, 84, 84), np.uint8), held=np.zeros((n, SENSES_SIZE), np.float32),
              moves=np.zeros(n, np.int64), lesson=np.repeat(np.arange(len(levels)), per),
              lesson_level=np.array(levels), lesson_at=np.array(ats, dtype=np.float64))
     return path

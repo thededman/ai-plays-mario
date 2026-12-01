@@ -243,6 +243,7 @@ export type NetView =
       moves: string[] // ▶+B+A ... in the network's move order
       probs: number[]
       value: number // the reward it expects from here
+      danger?: number // how many enemies it senses near Mario (#93), up to 4
       seen: string // PNG, base64: the 4 frames it was given, 84x84 gray, oldest first, side by side
       heat: { size: number; data: string } // where it looked: size x size bytes, base64
       maps: { size: number; ids: number[]; data: string }[] // 8 strongest maps per picture layer

@@ -27,6 +27,18 @@ POWERUP = 0x0756  # 0 small, 1 big, 2 fire
 TIME_DIGITS = (0x07F8, 0x07F9, 0x07FA)
 SCORE_DIGITS = (0x07DD, 0x07DE, 0x07DF, 0x07E0, 0x07E1, 0x07E2)
 
+# The game's five enemy slots (#93): each slot's byte is at base + slot (0-4).
+ENEMY_FLAG = 0x000F  # non-zero: the slot is in use
+ENEMY_ID = 0x0016  # what it is (0x06 Goomba, 0x07 Blooper, 0x0A/0x0B Cheep-cheeps, ...)
+ENEMY_PAGE = 0x006E
+ENEMY_X = 0x0087
+ENEMY_Y_HIGH = 0x00B6
+ENEMY_Y = 0x00CF
+ENEMY_SLOTS = 5
+# Slot contents that can't hurt Mario: fireworks, the frenzy controllers (no body of their own),
+# lifts and platforms, power-ups, the vine, the flags, the springboard, the retainer.
+HARMLESS_IDS = frozenset({0x16, 0x17, 0x18, *range(0x24, 0x2D), 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x34, 0x35})
+
 STATE_DYING = (0x06, 0x0B)
 STATE_PIPE = (0x01, 0x02, 0x03)  # climbing a vine, into a sideways pipe, down a pipe
 FLOAT_FLAGPOLE = 0x03
@@ -71,6 +83,34 @@ class MarioState:
         d = asdict(self)
         d["level"] = self.level
         return d
+
+
+@dataclass(frozen=True)
+class Enemy:
+    slot: int
+    kind: int  # the game's enemy ID
+    x: int  # pixels from the level's start, like Mario's
+    y: int  # pixels down from the top of the screen (+256 per screen below it)
+
+
+def read_enemies(ram) -> list[Enemy]:
+    """The enemies in play now (#93): what could hurt Mario, not lifts or power-ups."""
+    out = []
+    for i in range(ENEMY_SLOTS):
+        if not int(ram[ENEMY_FLAG + i]):
+            continue
+        kind = int(ram[ENEMY_ID + i])
+        if kind in HARMLESS_IDS:
+            continue
+        x = int(ram[ENEMY_PAGE + i]) * 256 + int(ram[ENEMY_X + i])
+        y = (int(ram[ENEMY_Y_HIGH + i]) - 1) * 256 + int(ram[ENEMY_Y + i])
+        out.append(Enemy(i, kind, x, y))
+    return out
+
+
+def mario_y(ram) -> int:
+    """Mario's height on the same scale as an enemy's y."""
+    return (int(ram[Y_VIEWPORT]) - 1) * 256 + int(ram[Y_ON_SCREEN])
 
 
 def read_state(ram) -> MarioState:
