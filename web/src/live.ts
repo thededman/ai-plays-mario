@@ -172,6 +172,8 @@ export type ScreenRun = {
   tries_left?: number | null // lives never run out: tries left on this level before STUCK AT
   new_best: boolean
   best: RunBest | null
+  // why a life is about to go, for a few seconds (#94): stuck 10 s, so the game's TIME UP takes it
+  notice?: { what: 'stuck'; level: string; x: number; seconds: number; text: string } | null
 }
 
 

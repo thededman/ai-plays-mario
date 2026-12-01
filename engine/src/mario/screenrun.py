@@ -28,6 +28,7 @@ from .store import RUNS_DIR
 FPS = 60
 START_SECONDS = 3.0  # the start card: RUN n, 1-1, GO
 RESULT_SECONDS = 9.0  # the results card, before the next run
+NOTICE_SECONDS = 4.0  # "STUCK": how long the screen says why a life is about to go (#94)
 RUNS_FILE = "screen_runs.json"  # how many runs there have been, the best ones, and LIVES
 STUCK_DEATHS = 10  # endless lives: this many lost on one level ends the run (STUCK AT)
 MODES = ("endless", "lives")  # lives never run out / the game's own 3 lives
@@ -64,6 +65,7 @@ class ScreenRun:
     end: str | None = None
     new_best: bool = False
     level_deaths: dict = field(default_factory=dict)  # level -> lives lost there this run
+    notice: dict | None = None  # why a life is about to go, shown for a few seconds (#94)
 
     # --- what happens in a run ---------------------------------------------------------
 
@@ -86,6 +88,12 @@ class ScreenRun:
         self.deaths += 1
         self.level_deaths[self.level] = self.level_deaths.get(self.level, 0) + 1
         return not self.lives_on and self.level_deaths[self.level] >= STUCK_DEATHS
+
+    def stuck_here(self, level: str, x: int, seconds: float) -> None:
+        """No new ground for `seconds`: the screen takes the life (by the game's own TIME UP) and
+        says why, so the clock running out from 300 isn't a mystery (#94)."""
+        self.notice = {"what": "stuck", "level": level, "x": x, "seconds": round(seconds),
+                       "text": f"STUCK: {round(seconds)} S WITHOUT GETTING FARTHER", "at": time.monotonic()}
 
     def next_level(self, level: str) -> bool:
         """Mario is on a new level. False when it isn't the next one (a warp pipe): the run ends."""
@@ -149,7 +157,14 @@ class ScreenRun:
             "tries_left": None if self.lives_on else STUCK_DEATHS - self.level_deaths.get(self.level, 0),
             "new_best": self.new_best,
             "best": best,
+            "notice": self._notice_view(),
         }
+
+    def _notice_view(self) -> dict | None:
+        n = self.notice
+        if not n or time.monotonic() - n["at"] > NOTICE_SECONDS:
+            return None
+        return {k: v for k, v in n.items() if k != "at"}
 
 
 def rank(s: dict) -> tuple:

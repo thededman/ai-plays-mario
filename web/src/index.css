@@ -1857,6 +1857,33 @@ button {
   pointer-events: none;
 }
 
+/* Why a life is about to go (#94): stuck 10 s, and the game's own TIME UP takes it */
+.run-notice {
+  position: absolute;
+  left: 8cqw;
+  right: 8cqw;
+  bottom: 7.5cqw; /* just above the run bar, clear of HEY, I NEED HELP at the top */
+  padding: 1.2cqw 1.6cqw;
+  text-align: center;
+  font-family: var(--pixel);
+  letter-spacing: 0.1em;
+  background: rgb(5 6 7 / 0.78);
+  border: 2px solid var(--amber);
+  z-index: 2;
+}
+
+.run-notice-what {
+  margin: 0;
+  font-size: 1.9cqw;
+  color: var(--amber);
+}
+
+.run-notice-why {
+  margin: 0.8cqw 0 0;
+  font-size: 1.3cqw;
+  color: var(--ink);
+}
+
 .run-hud .clock {
   font-family: var(--term);
   font-size: 2.6cqw;

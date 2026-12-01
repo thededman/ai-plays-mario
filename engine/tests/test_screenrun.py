@@ -113,3 +113,18 @@ def test_each_lives_setting_keeps_its_own_best(tmp_path):
     again = RunBook(path)
     assert again.lives_on and again.best["number"] == 2 and again.bests["endless"]["number"] == 5
     assert again.new_run().lives_on
+
+
+def test_being_stuck_says_so_for_a_few_seconds(monkeypatch):
+    # #94: 10 s without new ground ends the try by the game's own TIME UP; the screen says why.
+    now = [100.0]
+    monkeypatch.setattr(screenrun.time, "monotonic", lambda: now[0])
+    run = ScreenRun(number=1)
+    run.go()
+    assert run.view(None)["notice"] is None
+    run.stuck_here("2-2", 2994, 10.0)
+    n = run.view(None)["notice"]
+    assert n == {"what": "stuck", "level": "2-2", "x": 2994, "seconds": 10,
+                 "text": "STUCK: 10 S WITHOUT GETTING FARTHER"}
+    now[0] += screenrun.NOTICE_SECONDS + 0.1
+    assert run.view(None)["notice"] is None

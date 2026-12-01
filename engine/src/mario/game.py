@@ -483,7 +483,9 @@ class Game:
                         end = self._run_frame(run, outcome, terminated or truncated, self._live)
                         if outcome == "stuck" and not end:
                             # Stuck for 10 s costs a life, as the clock running out would: one
-                            # tick left on it, and the game's own TIME UP takes the life.
+                            # tick left on it, and the game's own TIME UP takes the life. The
+                            # screen says so (#94): it looked like the clock jumped from 300.
+                            run.stuck_here(self.state.level, self.state.x, STUCK_FRAMES / FPS)
                             for addr, digit in zip(ram_map.TIME_DIGITS, (0, 0, 1)):
                                 env.data.memory.assign(addr, "|u1", digit)
                         if end:

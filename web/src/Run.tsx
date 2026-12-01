@@ -71,6 +71,22 @@ function ResultsCard({ run }: { run: ScreenRun }) {
 
 function RunHud({ run }: { run: ScreenRun }) {
   return (
+    <>
+      {run.notice && (
+        <div className="run-notice" role="status" aria-live="polite">
+          <p className="run-notice-what">{run.notice.text}</p>
+          <p className="run-notice-why">
+            {run.notice.level} · X {run.notice.x.toLocaleString('en-US')} · TIME UP TAKES THE LIFE
+          </p>
+        </div>
+      )}
+      <RunBar run={run} />
+    </>
+  )
+}
+
+function RunBar({ run }: { run: ScreenRun }) {
+  return (
     <div className="run-hud" aria-label="This run">
       <span>RUN {run.number}</span>
       <span className="clock">{runClock(run.seconds)}</span>
