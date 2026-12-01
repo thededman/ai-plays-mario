@@ -119,13 +119,16 @@ def load(rid: str, replays_dir: Path | None = None) -> dict:
 
 
 def listing(replays_dir: Path | None = None) -> list[dict]:
-    """Every recording without its frames, newest first."""
+    """Every recording without its frames, newest first. Empty ones (no frames: #122) are left
+    out: there is nothing to play, and as the "fastest" they kept a real one from being kept."""
     d = replays_dir or REPLAYS_DIR
     out = []
     for p in d.glob("*.json") if d.is_dir() else []:
         try:
             rec = json.loads(p.read_text())
         except (OSError, json.JSONDecodeError):
+            continue
+        if not rec.get("frame_count") or not rec.get("frames"):
             continue
         rec.pop("frames", None)
         rec["video"] = (VIDEOS_DIR / f"{rec['id']}.mp4").exists()

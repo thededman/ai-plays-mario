@@ -6,6 +6,14 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.33.1] — 2026-12-01
+
+### Fixed
+- **No more empty recordings in the Hall of Fame** (#122). Pressing a mode button while a replay
+  stood at its flag saved a "recording" with no frames and no player. 1-1 had 10 of them. They're
+  left out of the list now, so they can't take a place among the fastest runs, and no new ones are
+  made. The 10 files are still in runs/replays.
+
 ## [0.33.0] — 2026-12-01
 
 ### Added

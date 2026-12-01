@@ -725,6 +725,10 @@ class Game:
         """A run on screen reached a flag (the owner's), or was the AI's best run so far: keep it,
         from the start of the attempt."""
         players = self._players_used - {"replay"}
+        if not players or not self.recorder.count:
+            # Nothing was played since the attempt began: a replay at its flag when a mode button
+            # was pressed, and the mode changed mid-frame. It made empty recordings (#122).
+            return
         player = "human" if players == {"human"} else "network" if players == {"network"} else "+".join(sorted(players))
         self.last_recording = replay.save(
             cartridge=self.cartridge.cartridge.game,

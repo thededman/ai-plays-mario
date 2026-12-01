@@ -69,3 +69,28 @@ def test_replay_player_plays_frames_then_idles():
     out = [p.act(None) for _ in range(5)]
     assert out == [frozenset({"RIGHT"})] * 3 + [frozenset()] * 2
     assert p.done and p.progress == 1.0
+
+
+def test_an_empty_recording_is_left_out_and_never_kept_as_the_fastest(tmp_path):
+    # Pressing a mode button while a replay stood at its flag saved recordings with no frames (#122)
+    real = save(tmp_path, frames=50)
+    empty = save(tmp_path, frames=0)
+    assert [r["id"] for r in replay.listing(tmp_path)] == [real]
+    assert (tmp_path / f"{empty}.json").exists()  # left on disk, just not listed
+
+
+def test_the_screen_saves_no_recording_when_nothing_was_played():
+    from types import SimpleNamespace
+
+    from mario.game import Game
+
+    g = Game.__new__(Game)
+    g._players_used = {"replay"}  # only a replay played
+    g.recorder = replay.Recorder()
+    called = []
+    replay_save, replay.save = replay.save, lambda **kw: called.append(kw) or "x"
+    try:
+        g._record_flag(SimpleNamespace(level="1-1", x=3161))
+    finally:
+        replay.save = replay_save
+    assert called == []
