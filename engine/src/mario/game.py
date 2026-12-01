@@ -1,7 +1,7 @@
 """The showcase game: one emulator in a background thread, streamed to the viewer.
 
 The emulator allows one instance per process, so it lives here alone. Training runs its own
-emulators in worker processes; this one is what David watches and plays. In WATCH mode the
+emulators in worker processes; this one is what the owner watches and plays. In WATCH mode the
 latest trained network plays it (a random stand-in until there is one), so the learning shows
 on screen as it happens: whole runs from 1-1 with 3 lives, as a person plays (see screenrun.py).
 """
@@ -60,7 +60,7 @@ class Game:
         self.random = RandomPlayer()
         self.human = HumanPlayer()
         self.policy = PolicyPlayer()
-        # watch: the AI plays; takeover: David plays; teach (TRAIN in the viewer): David plays and
+        # watch: the AI plays; takeover: the owner plays; teach (TRAIN in the viewer): the owner plays and
         # it's saved as lessons; tries: the AI tries his newest lesson 5 times; replay: a recording
         self.mode = "watch"
         self.speed = 1
@@ -88,7 +88,7 @@ class Game:
         # Set by the server: () -> (level being learned, levels unlocked). RESET in Take over and
         # Teach goes to the level training is learning.
         self.focus = None
-        # WATCH: the run on the screen, from 1-1 with 3 lives (None while David plays, or after
+        # WATCH: the run on the screen, from 1-1 with 3 lives (None while the owner plays, or after
         # he hands back mid-level: the next run starts when that attempt ends)
         self.runbook = screenrun.RunBook()
         self.run: screenrun.ScreenRun | None = None
@@ -116,7 +116,7 @@ class Game:
         # after a lesson mostly fail
         self.check_in = None
         self._session_lessons: list[dict] = []  # lessons of this TRAIN session, for the tries after it
-        self._after_teach = "watch"  # where David went when he left TRAIN
+        self._after_teach = "watch"  # where the owner went when he left TRAIN
         # After a TRAIN session: the AI tries the newest lesson on screen (see tries.py)
         self.tries: tries_mod.LessonTries | None = None
         # Set by the server: (lesson saved at) -> building, studying, ready or unstudied
@@ -131,7 +131,7 @@ class Game:
         self._recent_frames: deque = deque(maxlen=40)
         self._death_pending: tuple[str, int, str] | None = None
         self.death_shots: deque[dict] = deque(maxlen=12)
-        # The buttons the game gets, whoever presses them (the AI, David, a replay): the held
+        # The buttons the game gets, whoever presses them (the AI, the owner, a replay): the held
         # set and its latest changes, for the viewer's pad. input_seq counts the changes;
         # frame_no counts frames into the attempt on screen.
         self.frame_no = 0
@@ -156,7 +156,7 @@ class Game:
             if self.mode == "replay":
                 self._end_replay(to=mode)
             if self.mode == "tries":
-                self.tries = None  # David moved on: the tries stop
+                self.tries = None  # The owner moved on: the tries stop
                 self._reset_requested = mode == "watch"
             if self.mode == "teach" and mode != "teach":
                 self._lesson_end_pending = "handback"  # the game thread saves it
@@ -298,7 +298,7 @@ class Game:
     def _run(self) -> None:
         while not self._stop.is_set():
             if not self.check_cartridge().ok:
-                self._stop.wait(2.0)  # wait for David to drop a ROM in roms/
+                self._stop.wait(2.0)  # wait for the owner to drop a ROM in roms/
                 continue
             if romcheck.missing_route_states(self.cartridge.cartridge):
                 # Start points for the route's levels are made with an emulator of their own,
@@ -338,7 +338,7 @@ class Game:
             if self.mode == "replay" and self.replaying:
                 return load(self.replaying.rec["state"])
             if self.mode == "tries" and self.tries:
-                # Where David's lesson began (the emulator as it was then)
+                # Where the owner's lesson began (the emulator as it was then)
                 env.em.set_state(self.tries.state)
                 loaded_state = None  # the next start point loads afresh
                 frame, *_ = env.step(np.zeros(len(buttons), np.int8))
@@ -361,7 +361,7 @@ class Game:
 
         def restart_level():
             """After a game over (or, for the AI outside a run, a death or getting stuck): for the
-            AI a new run from 1-1; for David the start of the level Mario is on."""
+            AI a new run from 1-1; for the owner the start of the level Mario is on."""
             if self.mode == "watch":
                 return reset()
             level = self.state.level if self.state else None
@@ -388,7 +388,7 @@ class Game:
                     card_shown = False
                 run = self.run
                 if run and self.mode != "watch":
-                    self.run = run = None  # David took over (or a recording plays): the run is set aside
+                    self.run = run = None  # The owner took over (or a recording plays): the run is set aside
                 tr = self.tries if self.mode == "tries" else None
                 if self.mode == "tries" and tr is None:
                     self.mode = "watch"  # (stopped)
@@ -583,7 +583,7 @@ class Game:
         return None
 
     def _start_tries(self) -> None:
-        """David left TRAIN for WATCH: the AI tries his newest lesson (that has something to try)."""
+        """The owner left TRAIN for WATCH: the AI tries his newest lesson (that has something to try)."""
         lessons_kept, self._session_lessons = self._session_lessons, []
         for les in reversed(lessons_kept):
             t = tries_mod.LessonTries.from_lesson(les)
@@ -626,7 +626,7 @@ class Game:
     # --- teach mode ----------------------------------------------------------------------
 
     def _teach_before_frame(self, env) -> None:
-        """Save a lesson David handed back, and start one when he is teaching and Mario can move."""
+        """Save a lesson the owner handed back, and start one when he is teaching and Mario can move."""
         if self._lesson_end_pending:
             self._end_lesson(self._lesson_end_pending)
             self._lesson_end_pending = None
@@ -645,7 +645,7 @@ class Game:
             "state": env.em.get_state(),  # before this frame's buttons: playback starts here
             "level": st.level,
             "start_x": st.x,
-            "max_x": st.x,  # how far David got: what the tries after it aim for
+            "max_x": st.x,  # how far the owner got: what the tries after it aim for
             "recorder": replay.Recorder(),
         }
 
@@ -702,7 +702,7 @@ class Game:
         self._capture_pending = None
 
     def _record_flag(self, st: MarioState, reason: str = "flag") -> None:
-        """A run on screen reached a flag (David's), or was the AI's best run so far: keep it,
+        """A run on screen reached a flag (the owner's), or was the AI's best run so far: keep it,
         from the start of the attempt."""
         players = self._players_used - {"replay"}
         player = "human" if players == {"human"} else "network" if players == {"network"} else "+".join(sorted(players))
@@ -748,7 +748,7 @@ class Game:
         self._on_flag = False
         if level != self._start_level:
             # On into the next level (a flagpole, or a warp pipe now and then): the screen carries on there,
-            # with the AI or with David, and a death from now on restarts this level.
+            # with the AI or with the owner, and a death from now on restarts this level.
             self._start_level, self._attempt_best, self._since_best = level, 0, 0
             self._map_best, self._area = {}, None
             self._was_dying = False

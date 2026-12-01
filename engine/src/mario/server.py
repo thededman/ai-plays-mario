@@ -6,7 +6,7 @@ WebSocket /ws/live sends binary PNG frames and JSON status messages; it receives
 {"type": "buttons", "buttons": [...]}, {"type": "mode", "mode": "watch"|"takeover"},
 {"type": "speed", "value": n}, {"type": "reset"}, {"type": "train", "action": "start"|"pause"}
 {"type": "replay", "id": ...}, {"type": "lesson", "action": "discard_last"} and
-{"type": "sound", "on": true|false}; mode can also be "teach" (David plays and it is saved as
+{"type": "sound", "on": true|false}; mode can also be "teach" (the owner plays and it is saved as
 lessons). Binary messages are PNG frames (they start with the PNG signature, byte 0x89) or,
 for a viewer with sound on, the game's sound: b"A" then mono 16-bit little-endian samples.
 
@@ -89,7 +89,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
 
     def lesson_saved(lid: str) -> None:
         builder.request()
-        coach.answered(game.last_lesson_level)  # David trained it there: its check-in is answered
+        coach.answered(game.last_lesson_level)  # The owner trained it there: its check-in is answered
 
     game.on_lesson = lesson_saved
     game.check_in = coach.check_in  # the screen asks again when its tries after a lesson mostly fail
@@ -404,7 +404,7 @@ def handle(game: Game, trainer: Trainer, msg: dict, builder: "LessonBuilder | No
                 trainer.start()
         elif msg.get("action") == "pause":
             if overnight:
-                overnight.turn_off()  # David paused it: the night is over
+                overnight.turn_off()  # The owner paused it: the night is over
             trainer.pause()
 
 

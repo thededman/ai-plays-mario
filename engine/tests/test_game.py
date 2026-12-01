@@ -79,7 +79,7 @@ def test_off_route_level_asks_for_a_start_point(tmp_path, monkeypatch):
     assert g._capture_pending == "1-3"
 
 
-def test_screen_prune_keeps_davids_runs(tmp_path):
+def test_screen_prune_keeps_the_owners_runs(tmp_path):
     from mario import replay
 
     def save(player, frames):

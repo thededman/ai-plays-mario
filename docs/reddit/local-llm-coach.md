@@ -50,7 +50,7 @@ Level 1-3 was the honest failure. After thousands of runs it was at 0% clear, dy
 
 - **My lessons weren't teaching it much:**
   - 39% of the lesson examples were me standing still.
-  - The "copy David" pull faded in about 2 minutes.
+  - The "copy the owner" pull faded in about 2 minutes.
   - Most attempts that started from a lesson started at the level's easy beginning, not at the gap.
 - **The reward made dying cheap:** the jump into the pit earned its own "new ground" on the way down, so a death there cost almost nothing.
 - **It only looked about 1 second ahead,** so waiting on a lift looked like wasted time.

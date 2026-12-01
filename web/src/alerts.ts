@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import type { CheckIn } from './live'
 
-/** Desktop notifications for check-ins, once David turns them on (the browser asks first). */
+/** Desktop notifications for check-ins, once the owner turns them on (the browser asks first). */
 export function useCheckInAlerts(ask: CheckIn | undefined) {
   const supported = typeof Notification !== 'undefined'
   const [on, setOn] = useState(() => supported && Notification.permission === 'granted' && localStorage.getItem('alerts') === 'on')

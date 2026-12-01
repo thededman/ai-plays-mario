@@ -49,7 +49,7 @@ def test_own_lessons_follow_the_fastest_clears(tmp_path):
 
     out = lessons.refresh_own(["2-1"], ld, d, make=make, builder=lambda dd: built.append(dd) or {})
     assert sorted(made) == sorted([a, b]) and out["own_lessons"] == 2 and built == [lessons.own_dir(ld)]
-    assert lessons.listing(ld) == []  # David's list is only his
+    assert lessons.listing(ld) == []  # The owner's list is only his
     c = _recording(d, "2-1", 600)  # faster than both
     for _ in range(2):
         _recording(d, "2-1", 650)
@@ -71,9 +71,9 @@ def _examples(path, levels, ats, per=10):
 
 
 def test_its_own_examples_pull_at_half_weight_and_by_need(tmp_path):
-    david = _examples(tmp_path / "d.npz", ["1-1", "1-3", "2-2"], [1.0, 2.0, 3.0])
+    owners = _examples(tmp_path / "d.npz", ["1-1", "1-3", "2-2"], [1.0, 2.0, 3.0])
     own = _examples(tmp_path / "o.npz", ["1-1", "2-1"], [9.0, 9.0])
-    ls = lessons.LessonSet(david, own=own)
+    ls = lessons.LessonSet(owners, own=own)
     assert ls.lessons == 5 and ls.own_lessons == 2 and ls.own.sum() == 20
     ls.focus("2-2", ["1-1", "1-3", "2-1", "2-2"], needs={"1-1": 0.1, "1-3": 0.2, "2-1": 0.7})
     les = ls.lesson[ls.train_idx]
@@ -137,7 +137,7 @@ def test_a_quiet_night_then_a_morning_help_list(tmp_path, monkeypatch):
     o.turn_on()
     assert coach.quiet and o.start["clear_rates"] == {"1-1": None, "2-1": 40.0}  # 3 runs: too few to show
     now = time.time()
-    notes = [{"at": now, "actions": [{"type": "ask_lesson", "ok": True, "result": "asks David for a lesson at 2-2 x 1184"}]},
+    notes = [{"at": now, "actions": [{"type": "ask_lesson", "ok": True, "result": "asks the owner for a lesson at 2-2 x 1184"}]},
              {"at": now, "actions": [{"type": "ask_lesson", "ok": True, "level": "2-2", "x": 1232, "result": ""},
                                      {"type": "ask_lesson", "ok": True, "level": "2-1", "x": 1536, "result": ""}]},
              {"at": now - 9999, "actions": [{"type": "ask_lesson", "ok": True, "level": "1-3", "x": 800}]},  # before tonight

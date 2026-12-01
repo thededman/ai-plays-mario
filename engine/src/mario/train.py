@@ -60,12 +60,12 @@ class PPOConfig:
     checkpoint_every: int = 5  # generations
     practice_share: float = 0.5  # share of attempts started just before a hard spot
     practice_every: int = 10  # generations between choosing the hard spots again
-    # Teach mode: copying David's lessons
+    # Teach mode: copying the owner's lessons
     # Studying lessons must not unlearn the rest. On Nov 27, 1.8 minutes of lessons from 1-3 and
     # 1-4 studied at full strength knocked 1-1 from 91% to 5%; even 22 gentle steps took it to 0%,
     # because training's optimizer, used to small steady updates, made the lesson updates huge.
     # Now studying uses its own fresh optimizer and must keep the network's old answers on
-    # screens from recent training: tested, it copies David 65% and keeps 1-1 at 92% (was 90%).
+    # screens from recent training: tested, it copies the owner 65% and keeps 1-1 at 92% (was 90%).
     copy_start: float = 0.3  # weight of the copying term in training right after new lessons
     # ...easing to this, so the lessons are never forgotten. At 0.97 a generation the pull was
     # gone in about 2 minutes (#76); at 0.995 it takes about 20 to reach a floor twice as high.
@@ -114,7 +114,7 @@ class Progress:
     death_x: dict = field(default_factory=dict)  # level -> where recent full runs died
     practice: dict = field(default_factory=dict)  # level -> hard spots and their pass rates
     # Teach mode: {count, examples, minutes, copies (% of held-back lesson moves it picks the
-    # same as David), weight (of the copying term now)}
+    # same as the owner), weight (of the copying term now)}
     lessons: dict = field(default_factory=dict)
     # The settings the coach may change (saved with the checkpoint, so they survive a restart)
     settings: dict = field(default_factory=dict)
@@ -300,7 +300,7 @@ class Trainer:
 
     # --- control -----------------------------------------------------------------------
 
-    # Whether David left training on, kept on disk so an engine restart picks it up again.
+    # Whether the owner left training on, kept on disk so an engine restart picks it up again.
     @property
     def wanted_path(self) -> Path:
         return self.run_dir / "training.json"
@@ -331,7 +331,7 @@ class Trainer:
         self._go.clear()
 
     def stop(self) -> None:
-        """The engine is shutting down: save and end, but remember training as David left it."""
+        """The engine is shutting down: save and end, but remember training as the owner left it."""
         self._stop.set()
         self._go.set()
         if self._thread:
@@ -395,7 +395,7 @@ class Trainer:
                     while not self._go.wait(timeout=2) and not self._stop.is_set():
                         if self._new_lessons() and self._recent_screens is not None:
                             # A lesson while learning is paused: study it anyway, so the tries
-                            # on screen after it use what David showed (#72).
+                            # on screen after it use what the owner showed (#72).
                             self._study(envs)
                             p.status, p.message = "paused", "Paused."
                     continue
@@ -706,9 +706,9 @@ class Trainer:
         return lessons_mod.own_dir() / lessons_mod.DATASET
 
     def _load_lessons(self) -> None:
-        """David's examples and its own, as one set, focused like the tries."""
-        david = self.lessons_path if self.lessons_path.exists() else None
-        self.lesson_set = lessons_mod.LessonSet(david, own=self.own_path)
+        """The owner's examples and its own, as one set, focused like the tries."""
+        owners = self.lessons_path if self.lessons_path.exists() else None
+        self.lesson_set = lessons_mod.LessonSet(owners, own=self.own_path)
         self._focus()
 
     def _focus(self) -> None:
@@ -716,7 +716,7 @@ class Trainer:
             self.lesson_set.focus(self.route.frontier, list(self.route.unlocked), needs=self.route.needs())
 
     def _lesson_starts(self) -> dict[str, list]:
-        """Where lessons pass, David's and its own: places training starts tries from."""
+        """Where lessons pass, the owner's and its own: places training starts tries from."""
         out = lessons_mod.starts_by_level()
         if self.own_path.exists():
             for lv, starts in lessons_mod.starts_by_level(lessons_mod.own_dir()).items():
@@ -752,7 +752,7 @@ class Trainer:
         first = self.lesson_set is None
         self._load_lessons()
         if first and len(self.lesson_set):
-            self._copy_weight = self.cfg.copy_floor  # no lessons of David's: its own still pull
+            self._copy_weight = self.cfg.copy_floor  # no lessons of the owner's: its own still pull
         envs.set_attr("lesson_starts", self._lesson_starts())
         self._measure_copying()
 
@@ -767,7 +767,7 @@ class Trainer:
         p = self.progress
         copies = None
         idx = ls.check_idx if len(ls.check_idx) else ls.train_idx
-        idx = idx[~ls.own[idx]] if len(idx) else idx  # how closely it copies David, not itself
+        idx = idx[~ls.own[idx]] if len(idx) else idx  # how closely it copies the owner, not itself
         if len(idx):
             right = 0
             self.model.eval()
@@ -837,7 +837,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=PPOConfig.n_envs)
     args = ap.parse_args()
     trainer = Trainer(args.state, PPOConfig(n_envs=args.workers))
-    trainer.start(remember=False)  # the viewer's TRAIN / PAUSE choice stays as David left it
+    trainer.start(remember=False)  # the viewer's TRAIN / PAUSE choice stays as the owner left it
     end = time.time() + args.minutes * 60
     try:
         while time.time() < end and trainer.progress.status != "error":

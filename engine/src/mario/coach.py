@@ -1,13 +1,13 @@
-"""The coach: a local model (Qwen 3.6 in Ollama, as David runs it, or another local server: see
+"""The coach: a local model (Qwen 3.6 in Ollama, as the owner runs it, or another local server: see
 llm.py, #96) watches training and helps it along.
 
-Every few minutes while training runs (or when David presses ASK COACH), the coach gets:
+Every few minutes while training runs (or when the owner presses ASK COACH), the coach gets:
 - training's numbers: each route level's clear rate, best and average distance, how recent
   runs ended (deaths, stuck, flags, warps), the hard spots and how often each is passed, the
-  lessons David has taught, and the current training settings;
+  lessons the owner has taught, and the current training settings;
 - screenshots from the live screen, taken just before the AI's recent deaths.
 
-It answers in JSON (the server checks the shape where it can): a short note for David in plain words, what is
+It answers in JSON (the server checks the shape where it can): a short note for the player in plain words, what is
 going wrong where, and up to three actions. Actions only change training within the limits
 below; anything else is refused. Notes, actions and refusals are shown in the viewer and kept
 in runs/coach.jsonl.
@@ -91,7 +91,7 @@ SCHEMA = {
     "required": ["note", "problems", "actions"],
 }
 
-# What the game's instruction booklet teaches, in our own words (David's wish, Nov 29 2026: "Let
+# What the game's instruction booklet teaches, in our own words (the owner's wish, Nov 29 2026: "Let
 # it learn as we did as children"). Facts about how the game plays, not the booklet's text.
 GAME_BOOK = """How Super Mario Bros. plays (from the instruction book):
 - 8 worlds of 4 levels; the 4th level of each world is a castle with Bowser (or a fake) at the end, crossed by reaching the axe. Other levels end at a flagpole: the higher Mario grabs it, the more points. Each level has a clock; running out of time loses a life. Halfway through a level, a lost life restarts from the middle.
@@ -112,7 +112,7 @@ a hidden room and is paid for the ground a pipe shortcut skips."""
 
 SYSTEM = """You coach a small neural network that is teaching itself Super Mario Bros. by trial \
 and error (reinforcement learning), the way children learned it: from the instruction book and \
-by playing. David's goal for it is a speedrun of the whole game, every level in order, with NO \
+by playing. The player's goal for it is a speedrun of the whole game, every level in order, with NO \
 warps: 1-1, 1-2, 1-3, 1-4, 2-1 ... 8-4. Each level is learned from its own start; the next \
 level unlocks once it clears the newest one in 60% of runs.
 
@@ -129,14 +129,14 @@ The numbers cover thousands of runs; the screenshots show only a few, so judge m
 numbers (the hard spots, how runs end, the clear rates, the fastest times) and use the \
 pictures to see what is there; name enemies and dangers the way the instruction book does. \
 Say "x" positions as given; x grows to the right; most levels end between x 2,500 and 3,500 \
-(a few are longer). Write for David, who owns it and is not a programmer: plain words, no \
+(a few are longer). Write for the player, who owns it and is not a programmer: plain words, no \
 jargon, 2 to 4 short sentences, saying what it is getting wrong, where, and what you are doing \
 about it. Be concrete; never invent numbers. Then choose at most 3 actions, only if they will \
 help; use "none" otherwise. Prefer "practice_spot" for a place it keeps failing, "exploration" \
 up when it is stuck in one habit and down when it is doing well, and "ask_lesson" when a human \
 showing it once would help (a hidden block, a tricky jump, a water stretch, a castle's maze). \
 Never ask for a lesson that takes a warp. Only change rewards with a good reason, and only a \
-little. Give every action a short reason. For "ask_lesson" the reason is shown to David on the \
+little. Give every action a short reason. For "ask_lesson" the reason is shown to the player on the \
 game screen as the network checking in with him, so write it in its voice, first person, one \
 or two short sentences: what keeps happening and what he could show it, e.g. 'Hey, I \
 need help: I keep falling into the second gap here. Could you show me the running jump?'"""
@@ -202,7 +202,7 @@ def validate(action: dict, current: dict, unlocked: list[str], hard: dict[str, i
             x = int(hard[level])  # left out or off the level: where it dies most
         action = {**action, "level": level, "x": x}
         if t == "ask_lesson":
-            return Check(True, action, f"asks David for a lesson at {level} x {x}")
+            return Check(True, action, f"asks you for a lesson at {level} x {x}")
         return Check(True, action, f"practises {level} x {x}")
     return Check(False, action, "not allowed")
 
@@ -246,12 +246,12 @@ def facts(training: dict, shots: list[dict], lessons: list[dict], current: dict)
         lines.append(f"Hard spots in {lv} (where runs die or get stuck most): {spots}")
     if lessons:
         lines.append(
-            "Lessons David taught: "
+            "Lessons the player taught: "
             + "; ".join(f"{r['level']} from x {r['start_x']} ({r['seconds']} s)" for r in lessons[-8:])
         )
     ls = training.get("lessons") or {}
     if ls.get("copies") is not None:
-        lines.append(f"It picks the same move as David in {ls['copies']}% of lesson moments.")
+        lines.append(f"It picks the same move as the player in {ls['copies']}% of lesson moments.")
     lines.append(
         f"Settings now: practice_share {current['practice_share']}, exploration {current['exploration']}, "
         f"frontier_share {current['frontier_share']}, rewards "
@@ -348,7 +348,7 @@ class Coach:
         self.message = ""
         self.notes: deque[dict] = deque(self._load_notes(), maxlen=20)
         # The AI's check-ins ("Hey, I need help"): id, at, level, x, reason, png (the screen just
-        # before a death near there), and whether David put it away or trained it there
+        # before a death near there), and whether the owner put it away or trained it there
         self.lesson_requests: deque[dict] = deque(maxlen=5)
         self._next_request = 1
         # OVERNIGHT (#90): nobody is there to answer, so its asks are kept for the morning report
@@ -382,7 +382,7 @@ class Coach:
             "last_at": self._last or None,
             "next_in": max(0, round(self._last + self.interval - time.time())) if self._last else None,
             "notes": list(self.notes)[-6:],
-            # a check-in stays up for half an hour, or until David answers it or puts it away
+            # a check-in stays up for half an hour, or until the owner answers it or puts it away
             "lesson_requests": [
                 {k: v for k, v in r.items() if k not in ("png", "state")} | {"picture": r.get("png") is not None}
                 for r in self.lesson_requests
@@ -391,7 +391,7 @@ class Coach:
         }
 
     def check_in(self, level: str, x: int, reason: str, png: bytes | None = None, state: bytes | None = None) -> dict:
-        """The AI asks David for help ("Hey, I need help"): from the coach's review, or from the
+        """The AI asks the owner for help ("Hey, I need help"): from the coach's review, or from the
         screen when its tries after a lesson mostly failed (with the exact place, `state`)."""
         req = {"id": self._next_request, "at": time.time(), "level": level, "x": int(x), "reason": reason,
                "png": png or nearest_shot(self.game.death_shots, level, x), "state": state}
@@ -400,7 +400,7 @@ class Coach:
         return req
 
     def dismiss(self, rid) -> dict | None:
-        """David answered a check-in (TRAIN ME HERE) or put it away (LATER)."""
+        """The owner answered a check-in (TRAIN ME HERE) or put it away (LATER)."""
         for r in self.lesson_requests:
             if r["id"] == rid:
                 r["closed"] = True
@@ -408,7 +408,7 @@ class Coach:
         return None
 
     def answered(self, level: str | None) -> None:
-        """David saved a lesson on `level`: check-ins there are answered."""
+        """The owner saved a lesson on `level`: check-ins there are answered."""
         for r in self.lesson_requests:
             if r["level"] == level:
                 r["closed"] = True

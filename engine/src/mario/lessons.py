@@ -1,6 +1,6 @@
-"""Teach mode: David plays, the network learns from it.
+"""Teach mode: the owner plays, the network learns from it.
 
-A lesson is a stretch of David's own play: the emulator's state when it began, plus the
+A lesson is a stretch of the owner's own play: the emulator's state when it began, plus the
 buttons he held on every frame (run-length encoded, like a recording). It is saved in
 runs/lessons/ as <id>.json and <id>.state. A lesson ends when he hands back, dies, reaches the
 next level or runs a long time. When he dies, the last two seconds are cut, so the network
@@ -16,7 +16,7 @@ then, and the move closest to what he pressed. The examples go to runs/lessons/d
 
 A recording (a Hall of Fame run) can become a lesson too: it is played back until Mario first
 stands at or past the given x, and the lesson starts there. That is how a run played in TAKE
-OVER mode (not TEACH) can still teach: David's 1-2 warp to world 4 on Nov 28 was one.
+OVER mode (not TEACH) can still teach: the owner's 1-2 warp to world 4 on Nov 28 was one.
 
 The trainer loads the examples, first learns to copy them (behaviour cloning), then keeps a
 copying term in every update so it doesn't drift from them, and starts some attempts where
@@ -24,7 +24,7 @@ lessons began.
 
 Its own lessons (#90): the network's fastest clears of each level it trains become lessons too,
 kept apart in runs/lessons/self/ with their own examples. They pull at half the weight of
-David's, so a level it learns on its own (2-1 overnight, with no lesson of David's) isn't lost
+The owner's, so a level it learns on its own (2-1 overnight, with no lesson of the owner's) isn't lost
 when training moves on to the next one. The trainer refreshes them as it goes:
 
     uv run python -m mario.lessons own 1-1 1-2 1-3 1-4 2-1
@@ -49,7 +49,7 @@ from .store import RUNS_DIR
 LESSONS_DIR = RUNS_DIR / "lessons"
 DATASET = "dataset.npz"
 STARTS = "starts.npz"  # save points along every lesson, for training to start attempts at (#76)
-START_EVERY = 60  # frames between save points along a lesson (1 s of David's play)
+START_EVERY = 60  # frames between save points along a lesson (1 s of the owner's play)
 START_MOVED = 16  # ...and only once Mario has moved this far since the last one
 MAX_IDLE_SHARE = 0.7  # a lesson that is more standing still than this teaches nothing: skipped
 TRIM_BEFORE_DEATH = 120  # frames (2 s) cut from the end of a lesson that ends in a death
@@ -57,14 +57,14 @@ MIN_FRAMES = 180  # a lesson shorter than 3 s is not kept
 MAX_FRAMES = 60 * 120  # a lesson ends after 2 minutes; the next one starts straight away
 OWN_DIR = "self"  # under the lessons folder: the network's own lessons (#90)
 OWN_PER_LEVEL = 3  # its fastest clears kept as lessons, per level
-OWN_WEIGHT = 0.5  # how hard one of its own examples pulls, against one of David's oldest (1)
+OWN_WEIGHT = 0.5  # how hard one of its own examples pulls, against one of the owner's oldest (1)
 
 
 # --- buttons -> the network's moves --------------------------------------------------
 
 
 def nearest_action(held: frozenset[str]) -> int:
-    """The network move closest to what David held."""
+    """The network move closest to what the owner held."""
     a, b = "A" in held, "B" in held
     if "DOWN" in held and not ({"LEFT", "RIGHT"} & held):
         return ACTIONS.index(frozenset({"DOWN"}))
@@ -84,7 +84,7 @@ def nearest_action(held: frozenset[str]) -> int:
 def group_action(frames_held: list[frozenset[str]]) -> int:
     """One move for a group of 4 frames: the buttons held in at least half of them. DOWN and
     UP count even for one frame (with no sideways press held most of the group): a one-frame
-    tap is all a pipe or a vine needs, and it was the move that mattered most in David's 1-2
+    tap is all a pipe or a vine needs, and it was the move that mattered most in the owner's 1-2
     warp (one frame of DOWN on the world-4 pipe), which the half-the-frames rule threw away."""
     counts = Counter(b for held in frames_held for b in held)
     need = (len(frames_held) + 1) // 2
@@ -189,7 +189,7 @@ def discard(lid: str, lessons_dir: Path | None = None) -> bool:
 
 
 def starts_by_level(lessons_dir: Path | None = None, per_level: int = 20) -> dict[str, list[list]]:
-    """Places along David's lessons, for training to start attempts there: {level: [[x, state],
+    """Places along the owner's lessons, for training to start attempts there: {level: [[x, state],
     ...]}. From the save points the build keeps every second of each lesson (#76); before the
     first build with them, where each lesson began."""
     d = lessons_dir or LESSONS_DIR
@@ -428,8 +428,8 @@ def fits(path: Path) -> bool:
 
 class LessonSet:
     """The trainer's side: the examples, a tenth of them held back to measure how closely the
-    network copies David. With `own`, the network's own lessons' examples too (#90), marked so
-    they pull at OWN_WEIGHT and don't count in how closely it copies David."""
+    network copies the owner. With `own`, the network's own lessons' examples too (#90), marked so
+    they pull at OWN_WEIGHT and don't count in how closely it copies the owner."""
 
     def __init__(self, path: Path | None, own: Path | None = None):
         parts = []
@@ -437,7 +437,7 @@ class LessonSet:
             if src is None or not Path(src).exists():
                 continue
             if is_own and not fits(Path(src)):
-                continue  # made for other moves: the next refresh remakes them (David's: see Trainer._study)
+                continue  # made for other moves: the next refresh remakes them (the owner's: see Trainer._study)
             with np.load(src) as z:
                 d = {k: z[k] for k in z.files}
             n_lessons = len(d["lesson_level"]) if "lesson_level" in d else (int(d["lesson"].max()) + 1 if len(d["lesson"]) else 0)
@@ -478,10 +478,10 @@ class LessonSet:
     def focus(self, frontier: str | None, unlocked: list[str], share: float = 0.6,
               needs: dict[str, float] | None = None) -> None:
         """Copy mostly from the level being learned (`share` of each batch), newer lessons of
-        David's there up to twice as often as his oldest; the rest from the other unlocked levels,
+        the owner's there up to twice as often as his oldest; the rest from the other unlocked levels,
         split by `needs` (each level's need for practice, #90; else alike); none from levels not
         being trained (#76). Within a level, one of its own examples pulls OWN_WEIGHT against one
-        of David's (#90)."""
+        of the owner's (#90)."""
         if not len(self.train_idx) or not len(self.lesson_level):
             self._p = None
             return
@@ -500,12 +500,12 @@ class LessonSet:
         w = np.zeros(len(lv))
         for u, part in level_share.items():
             on = lv == u
-            david = on & ~own
+            owners = on & ~own
             raw = np.where(own, OWN_WEIGHT, 1.0)
-            if u == frontier and david.any():
-                lo, hi = at[david].min(), at[david].max()
+            if u == frontier and owners.any():
+                lo, hi = at[owners].min(), at[owners].max()
                 newer = 1.0 + ((at - lo) / (hi - lo) if hi > lo else 1.0)  # 1 (oldest) to 2 (newest)
-                raw = np.where(david, newer, raw)
+                raw = np.where(owners, newer, raw)
             raw = np.where(on, raw, 0.0)
             if raw.sum() > 0:
                 w += part * raw / raw.sum()

@@ -1,4 +1,4 @@
-"""Find David's ROM in roms/, check it is a cartridge the engine knows, and install it.
+"""Find the owner's ROM in roms/, check it is a cartridge the engine knows, and install it.
 
     uv run python -m mario.romcheck
 
@@ -6,7 +6,7 @@ Two cartridges are known:
 
 - the plain release, "Super Mario Bros. (World)": stable-retro's own integration, with its
   own level start points;
-- the "Super Mario Bros. + Duck Hunt" two-game cartridge (David's dump): our integration in
+- the "Super Mario Bros. + Duck Hunt" two-game cartridge (the owner's dump): our integration in
   engine/integrations/. It boots to a game menu, so the level 1-1 start point is made here,
   by driving the menu and the title screen once and saving the emulator's state.
 

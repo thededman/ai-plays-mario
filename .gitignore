@@ -1,4 +1,4 @@
-# The game ROM is David's own copy: never committed
+# The game ROM is the owner's own copy: never committed
 roms/*
 !roms/README.md
 *.nes

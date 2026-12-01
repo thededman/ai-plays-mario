@@ -1,4 +1,4 @@
-// The learning journey (#72): the AI checks in when it needs help, and tries what David showed it.
+// The learning journey (#72): the AI checks in when it needs help, and tries what the owner showed it.
 import type { CheckIn, Control, LessonTries } from './live'
 
 /** "Hey, I need help": Qwen's check-in, over the game while the AI plays. */
@@ -33,7 +33,7 @@ const STAGE: Record<string, string> = {
   unstudied: "LEARN IS OFF, SO I HAVEN'T STUDIED IT. TRYING ANYWAY!",
 }
 
-/** After a TRAIN session: studying, then 5 tries from where David's lesson began. */
+/** After a TRAIN session: studying, then 5 tries from where the owner's lesson began. */
 export function TriesCard({ tries }: { tries: LessonTries | null | undefined }) {
   if (!tries) return null
   const marks = (

@@ -1,4 +1,4 @@
-"""#76: training that learns from David's lessons."""
+"""#76: training that learns from the owner's lessons."""
 from collections import deque
 from types import SimpleNamespace
 

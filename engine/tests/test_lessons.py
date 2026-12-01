@@ -99,7 +99,7 @@ def test_teach_mode_records_from_take_over_to_hand_back(monkeypatch, tmp_path):
 
 def test_a_one_frame_down_on_a_pipe_is_kept():
     n, d, r = frozenset(), frozenset({"DOWN"}), frozenset({"RIGHT"})
-    assert ACTIONS[lessons.group_action([n, n, n, d])] == {"DOWN"}  # David's warp: one frame of DOWN
+    assert ACTIONS[lessons.group_action([n, n, n, d])] == {"DOWN"}  # The owner's warp: one frame of DOWN
     assert ACTIONS[lessons.group_action([frozenset({"UP"}), n, n, n])] == {"UP"}  # a vine
     assert ACTIONS[lessons.group_action([r, r, r, d])] == {"RIGHT"}  # still running: the down was a slip
 

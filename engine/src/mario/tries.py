@@ -1,10 +1,10 @@
-"""After David trains it, the AI tries what he showed it, 5 times, on screen (#72).
+"""After the owner trains it, the AI tries what he showed it, 5 times, on screen (#72).
 
 His words: "then need it to try what I did after training so it knows what to do next few
-times". When David finishes a TRAIN session (Teach mode), the lesson he just played is studied
+times". When the owner finishes a TRAIN session (Teach mode), the lesson he just played is studied
 first (made into examples, then copied by training), while the screen holds on where his lesson
 began. Then the screen goes back there and the AI tries it 5 times. A try is MADE IT when the
-AI gets as far as David did (or on into the next level, if he finished it), and FELL when it
+AI gets as far as the owner did (or on into the next level, if he finished it), and FELL when it
 dies, gets stuck, or runs out of time. Then the screen goes back to WATCH.
 """
 
@@ -27,10 +27,10 @@ SAYS = {"made": "MADE IT!", "fell": "FELL", "stuck": "STUCK", "time": "TOO SLOW"
 class LessonTries:
     lesson: str  # the lesson's id
     level: str
-    state: bytes  # the emulator where David's lesson began
+    state: bytes  # the emulator where the owner's lesson began
     start_x: int
-    goal_x: int | None  # how far David got; None: he finished the level, so on into the next
-    seconds: float  # how long David's lesson was
+    goal_x: int | None  # how far the owner got; None: he finished the level, so on into the next
+    seconds: float  # how long the owner's lesson was
     saved_at: float = field(default_factory=lambda: time.time())
     phase: str = "studying"  # studying, trying, between, done
     phase_at: float = field(default_factory=lambda: time.monotonic())
@@ -50,7 +50,7 @@ class LessonTries:
 
     @property
     def limit(self) -> int:
-        """Frames a try may take: three times David's time, and at least 20 seconds."""
+        """Frames a try may take: three times the owner's time, and at least 20 seconds."""
         return int(max(20.0, self.seconds * 3) * FPS)
 
     def waited(self) -> float:

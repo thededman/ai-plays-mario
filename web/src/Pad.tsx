@@ -1,5 +1,5 @@
 // The pad as the game sees it: which buttons are held right now, what that does, and the
-// latest changes frame by frame. Whoever is playing: the AI, David, or a replay.
+// latest changes frame by frame. Whoever is playing: the AI, the owner, or a replay.
 
 import { usePadInput } from './live'
 

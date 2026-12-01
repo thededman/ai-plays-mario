@@ -1,6 +1,6 @@
 """How a training attempt is scored, step by step.
 
-The goal is David's: every level from 1-1 to 8-4 in order, as a speedrun, no warps, the way we
+The goal is the owner's: every level from 1-1 to 8-4 in order, as a speedrun, no warps, the way we
 learned it as children from the instruction book (Nov 29 2026, #68).
 
 Reaching new ground is good: only getting further right than the attempt has been before pays,

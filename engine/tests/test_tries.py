@@ -109,7 +109,7 @@ def test_the_tries_wait_for_the_lesson_to_be_studied(monkeypatch):
     assert g._tries_next(t) == "watch"
 
 
-def test_a_lesson_keeps_how_far_david_got(monkeypatch):
+def test_a_lesson_keeps_how_far_the_owner_got(monkeypatch):
     monkeypatch.setattr("mario.lessons.save", lambda **kw: "L9")
     g = _teaching_game()
     g.lesson = {"state": b"S", "level": "1-3", "start_x": 600, "max_x": 600,

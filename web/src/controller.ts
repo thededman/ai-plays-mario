@@ -1,4 +1,4 @@
-// David's controls: an Xbox controller through the browser's Gamepad API, or the keyboard.
+// The owner's controls: an Xbox controller through the browser's Gamepad API, or the keyboard.
 //
 // Xbox pad (standard mapping)      Keyboard
 //   B ............ NES A (jump)      X or K       (NES layout, the default; see padmap.ts:
@@ -37,7 +37,7 @@ const KEY_TEACH = 'KeyL'
 
 
 export function useController(opts: {
-  active: boolean // David has control: send what he holds
+  active: boolean // The owner has control: send what he holds
   onButtons: (buttons: string[]) => void
   onToggle: () => void
   onTeach: () => void

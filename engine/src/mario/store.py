@@ -1,7 +1,7 @@
 """Training history on disk: one SQLite file, runs/mario.db (gitignored).
 
 Everything training writes (history, checkpoints, recordings, videos) goes under RUNS_DIR:
-runs/ in the repo, or MARIO_RUNS_DIR if set (test runs use that to stay apart from David's).
+runs/ in the repo, or MARIO_RUNS_DIR if set (test runs use that to stay apart from the owner's).
 """
 
 from __future__ import annotations

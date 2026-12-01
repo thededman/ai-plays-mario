@@ -22,5 +22,5 @@ controller or not. Say what was NOT tested. -->
 
 ## Approval
 
-<!-- David approves here before the merge: his own comment "Approved", or his words from the
+<!-- The owner approves here before the merge: his own comment "Approved", or his words from the
 Claude Code session copied in a comment marked as such, with the date. -->

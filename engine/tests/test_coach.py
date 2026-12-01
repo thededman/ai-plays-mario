@@ -6,7 +6,7 @@ from mario.coach import Coach, facts, validate
 
 @pytest.fixture(autouse=True)
 def no_real_lessons(tmp_path, monkeypatch):
-    """Coach reviews list lessons: keep David's real ones out of the tests."""
+    """Coach reviews list lessons: keep the owner's real ones out of the tests."""
     monkeypatch.setattr(lessons, "LESSONS_DIR", tmp_path / "lessons")
 from mario.game import Game
 from mario.train import Trainer
@@ -89,7 +89,7 @@ def test_a_review_queues_allowed_actions_and_logs_refusals(tmp_path):
     note = c.review(asked=True)
     assert fake.asked[1] == [b"png"]
     assert [a["ok"] for a in note["actions"]] == [True, False, True]
-    assert t._coach_queue == [answer["actions"][0]]  # only the allowed change; the lesson request is for David
+    assert t._coach_queue == [answer["actions"][0]]  # only the allowed change; the lesson request is for the owner
     assert c.lesson_requests[-1]["x"] == 3000
     assert (tmp_path / "coach.jsonl").read_text().count("\n") == 1
     assert Coach(t, g, client=fake, notes_path=tmp_path / "coach.jsonl").notes[-1]["note"].startswith("It keeps")

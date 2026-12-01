@@ -71,7 +71,7 @@ export default function App() {
   useEffect(() => {
     if (status?.audio_rate) sound.setRate(status.audio_rate)
   }, [status?.audio_rate, sound])
-  const takeover = status?.mode === 'takeover' || status?.mode === 'teach' // David has the pad
+  const takeover = status?.mode === 'takeover' || status?.mode === 'teach' // The owner has the pad
   const toggle = useCallback(() => {
     send({ type: 'mode', mode: takeover ? 'watch' : 'takeover' })
   }, [send, takeover])
