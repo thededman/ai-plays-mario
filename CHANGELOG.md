@@ -4,7 +4,7 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
-## [Unreleased]
+## [0.37.0] — 2026-12-02
 
 ### Added
 - **Respawn practice: it trains from where the game puts Mario back after a death** (#111).
