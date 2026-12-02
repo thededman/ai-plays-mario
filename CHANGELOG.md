@@ -6,6 +6,23 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+### Added
+- **Evolution video: a YouTube-ready MP4 in one click** (#121), the third of the owner's "make
+  this more EPIC" ideas.
+  - **🎬 VIDEO** and a level, in the Hall of Fame, make a 1920×1080, 60 fps MP4 of how it learned
+    that level:
+    - the level's first clear, one from on the way, and its fastest, side by side, each with its
+      generation and time;
+    - the learning curve below them, from the training history, on a log scale. Most of the
+      learning happens in the first few hundred generations: 1-1 went from 15% to 90% by about
+      generation 500, of 62,000.
+    - a title card, and an end card with the repo's address.
+  - **No game sound,** because the game's music is what gets a video claimed on YouTube.
+  - **It takes a few seconds:** 1-1's 41-second video took about 5. **⬇** downloads the newest
+    one, and they're kept in runs/videos.
+  - Only clears are saved, so a video starts at the level's first clear (1-1's is generation 185).
+    The curve shows what came before.
+
 ## [0.35.0] — 2026-12-01
 
 ### Changed
