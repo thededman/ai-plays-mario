@@ -6,6 +6,8 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.35.0] — 2026-12-01
+
 ### Changed
 - **It keeps going past the level it's stuck on** (#126). The owner: "We need to ensure the AI can
   continue once it passes that level; we need it to keep learning more levels on its own."
