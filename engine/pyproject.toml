@@ -1,6 +1,7 @@
 [project]
 name = "mario"
 version = "0.1.0"
+license = "MIT"
 description = "AI Plays Mario engine: emulator, training, coach and live stream"
 requires-python = ">=3.12"
 dependencies = [

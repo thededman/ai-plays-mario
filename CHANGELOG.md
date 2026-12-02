@@ -6,6 +6,13 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.36.3] — 2026-12-01
+
+### Added
+- **An MIT license** (#133). The public repo had no license, so by default nobody could reuse its
+  code. It's MIT now: use it, change it, and share it, keeping the notice. It covers the project's
+  own code, documents, and art, not the game: no ROM is included.
+
 ## [0.36.2] — 2026-12-01
 
 ### Fixed

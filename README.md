@@ -267,3 +267,10 @@ runs/     training progress, recordings, and videos (never committed)
 - Built with [stable-retro](https://github.com/Farama-Foundation/stable-retro), [PyTorch](https://pytorch.org), [Gymnasium](https://gymnasium.farama.org), [FastAPI](https://fastapi.tiangolo.com), [React](https://react.dev) and [Vite](https://vite.dev). The pixel fonts are *Press Start 2P* and *VT323* (SIL Open Font License).
 - **Not affiliated with or endorsed by Nintendo.** *Super Mario Bros.* is a trademark of Nintendo. This repository contains **no game ROM and no game assets**. Bring your own legally owned copy. The game pictures above are screenshots of the AI playing.
 - Made with [Claude Code](https://claude.com/claude-code).
+
+## License
+
+The code is [MIT-licensed](LICENSE): use it, change it, and share it, keeping the copyright notice.
+The license covers this project's own code, documents, and artwork. It doesn't cover the game: no
+ROM is included, and the game pictures in this README are screenshots of the game, which belongs to
+Nintendo.
