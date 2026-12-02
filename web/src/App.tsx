@@ -579,6 +579,7 @@ function RouteStrip({ status }: { status: Status | null }) {
   const bestHere = Math.max((level && best[level]) || 0, trained?.best ?? 0)
   const spots = (level && training?.practice?.[level]?.spots) || []
   const walls = new Set((level && training?.practice?.[level]?.walls) || [])
+  const respawn = (level && training?.respawn?.[level]) || null // (#111)
   const unlocked = new Set(training?.unlocked ?? ['1-1'])
   const frontier = training?.frontier
   const learning = new Set([...(training?.still_learning ?? []), ...(frontier ? [frontier] : [])])
@@ -638,9 +639,17 @@ function RouteStrip({ status }: { status: Status | null }) {
           <i className="sw spot" /> PRACTISED
         </span>
       </div>
-      {spots.length > 0 && (
+      {(spots.length > 0 || respawn) && (
         <p className="practice-line" aria-label="Hard spots being practised and how often each is passed">
           <span className="lbl">PRACTICE</span>
+          {respawn && (
+            <span
+              className={`spot-chip ${respawn.clear_rate >= 65 ? 'good' : ''}`}
+              title={`Tries from where the game puts Mario back after a death past halfway: x ${respawn.x}, ${respawn.tries} tries, ${respawn.clear_rate}% clear the level`}
+            >
+              ↺{respawn.x} {Math.round(respawn.clear_rate)}%
+            </span>
+          )}
           {[...spots]
             .sort((a, b) => a.x - b.x)
             .map((sp) => (

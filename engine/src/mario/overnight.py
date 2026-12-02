@@ -60,6 +60,7 @@ def snapshot(training: dict) -> dict:
                              else st.get("clear_rate")) for lv, st in levels.items()},
         "best_whole_run": training.get("best_whole_run"),
         "whole_runs": training.get("whole_runs", 0),
+        "respawn": training.get("respawn") or {},  # tries from each level's halfway respawn (#111)
     }
 
 
@@ -270,6 +271,7 @@ class Overnight:
             "restarts": len(self.restarts),
             "awake": self.awake,
             "help": self.help_spots(),  # where it wants the owner's help (#90)
+            "respawn": now["respawn"],
             "file": str(self.dir / REPORT_FILE),
         }
 
@@ -290,6 +292,7 @@ class Overnight:
             f"- Furthest level any try reached: {r['reached_start'] or '-'} → {r['reached_now']}",
             f"- Whole runs from 1-1 tonight: {r['whole_runs']:,}",
             f"- Training restarted by the watchdog: {r['restarts']} time{'' if r['restarts'] == 1 else 's'}",
+            *respawn_lines(r.get("respawn") or {}),
             "",
             "| Level | Clear rate at the start | Now |",
             "|---|---:|---:|",
@@ -336,6 +339,16 @@ class Overnight:
         self.on = bool(d.get("on"))
         self.started_at, self.stopped_at = d.get("started_at"), d.get("stopped_at")
         self.start, self.restarts = d.get("start"), list(d.get("restarts") or [])
+
+
+def respawn_lines(respawn: dict) -> list[str]:
+    """The report's line on respawn starts (#111): per level, where the game puts Mario back, how
+    many tries started there since the engine started, and how often they clear the level."""
+    if not respawn:
+        return []
+    parts = [f"{lv} from x {r.get('x') or 0:,}: {r.get('tries', 0):,} tries, clearing {r.get('clear_rate')}%"
+             for lv, r in sorted(respawn.items(), key=lambda kv: _level_key(kv[0]))]
+    return ["- Tries from where the game puts Mario back after a death: " + "; ".join(parts)]
 
 
 def _level_key(level: str) -> tuple:

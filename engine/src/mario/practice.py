@@ -90,8 +90,8 @@ class PracticePlan:
         for x in {x for x, _ in self.spots} | set(self.coach_spots):
             if start < x - SPOT_BUCKET and episode["distance"] >= x - SPOT_BUCKET:
                 self.reach.setdefault(x, SpotRecord()).add(passed(x, episode["distance"]))
-        if episode.get("from_lesson"):
-            return  # started where a lesson began: not a hard spot's practice
+        if episode.get("from_lesson") or episode.get("respawn"):
+            return  # started where a lesson began, or at the game's respawn (#111): not a hard spot's practice
         spot = episode.get("practice") or 0
         if spot:
             self.attempts += 1

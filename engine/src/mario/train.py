@@ -35,7 +35,7 @@ from .preprocess import ACTIONS, FRAME_SKIP
 from .reward import RewardWeights, cleared
 from .route import Curriculum
 from .agent import MODEL_VERSION, MOVES_IN, ActorCritic, pick_device
-from .env import make_env
+from .env import RESPAWN_BEHIND, RESPAWN_SHARE, RESPAWN_SHARE_BEHIND, make_env
 from .store import RUNS_DIR, Store
 
 
@@ -108,6 +108,8 @@ class Progress:
     unlocked: list = field(default_factory=lambda: ["1-1"])  # route levels training plays
     # Levels it moved on from while still under the bar (#126): still being learned
     still_learning: list = field(default_factory=list)
+    # Respawn starts (#111): level -> {x: where the game puts Mario back, tries, clear_rate (last 100)}
+    respawn: dict = field(default_factory=dict)
     frontier: str = "1-1"  # the newest of them: the one being learnt now
     # Per level: attempts, clears, warps, exits, best, avg, clear_rate (last 100), history
     # (one point per generation: [generation, average distance, best this gen, clear %]).
@@ -157,6 +159,7 @@ class Trainer:
         self._coach_queue: list[dict] = []
         self._ends: dict[str, deque] = {}
         self._deaths: dict[str, deque] = {}  # level -> where recent full runs died
+        self._respawn: dict[str, deque] = {}  # level -> recent tries from its respawn start: cleared or not (#111)
         self._go = threading.Event()  # set while training should run
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -198,7 +201,7 @@ class Trainer:
             self.optimizer.load_state_dict(ck["optimizer"])
         p = self.progress
         saved = ck["progress"]
-        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked", "still_learning", "settings",
+        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked", "still_learning", "respawn", "settings",
                   "whole_runs", "best_whole_run", "reached"):
             if k in saved:
                 setattr(p, k, saved[k])
@@ -465,6 +468,7 @@ class Trainer:
         # Walls (#90): near a spot almost no try gets past, new heights pay, so tries look for
         # another way through (2-2's coral: the gap is lower down than tries ever swam).
         envs.set_attr("walls", {lv: w for lv in self.route.unlocked if (w := self.plan(lv).walls())})
+        envs.set_attr("respawn_share", self.respawn_shares())  # more where respawn tries fall behind (#111)
         if not getattr(self, "_told", False):
             envs.set_attr("weights", self.weights)  # new emulators: the rewards as they stand
         self._told = True
@@ -493,6 +497,8 @@ class Trainer:
             if e.get("piped"):
                 st_all = self._level(level)
                 st_all["pipes"] = st_all.get("pipes", 0) + 1  # tries that went down a pipe (#78)
+            if e.get("respawn"):
+                self._note_respawn(e)
             if e.get("practice"):
                 continue  # practice attempts don't start at the level's start: kept apart
             by_level.setdefault(level, []).append(e)
@@ -535,6 +541,35 @@ class Trainer:
         p.sum_of_best = round(sum(st["best_time"] for st in p.levels.values() if st.get("best_time")), 2)
         self._watch_stall()
         self._frontier_view()
+
+    def respawn_shares(self) -> dict[str, float]:
+        """Each level's share of tries from its halfway respawn (#111): RESPAWN_SHARE, or
+        RESPAWN_SHARE_BEHIND where those tries (10 or more) clear RESPAWN_BEHIND points less than the
+        level's full runs. On 2-1 they cleared 0% against 52%: a second Piranha Plant's timing is
+        different after a respawn, and 10% of the level's tries gave it 17 tries an hour."""
+        out = {}
+        for lv, r in (self.progress.respawn or {}).items():
+            full = self.route.clear_rate(lv)
+            behind = r.get("tries", 0) >= 10 and full is not None and r["clear_rate"] <= full - RESPAWN_BEHIND
+            out[lv] = RESPAWN_SHARE_BEHIND if behind else RESPAWN_SHARE
+        return out
+
+    def _note_respawn(self, e: dict) -> None:
+        """A try from a level's halfway respawn ended (#111): how often those clear the level."""
+        level = e["level"]
+        prev = self.progress.respawn.get(level, {})
+        if level not in self._respawn:
+            # After a restart: pick up from the saved rate, so a level that was behind stays behind
+            n = min(prev.get("tries", 0), 100)
+            good = round(n * (prev.get("clear_rate") or 0) / 100)
+            self._respawn[level] = deque([True] * good + [False] * (n - good), maxlen=100)
+        d = self._respawn[level]
+        d.append(cleared(e["reason"]))
+        self.progress.respawn[level] = {
+            "x": e.get("start_x") or prev.get("x"),
+            "tries": prev.get("tries", 0) + 1,
+            "clear_rate": round(100 * sum(d) / len(d), 1),
+        }
 
     def _note_whole_run(self, e: dict) -> None:
         """A whole run from 1-1 ended: keep the best (most levels, then farthest, then fastest)."""
