@@ -890,10 +890,16 @@ button {
   .cabinet {
     --gap: 14px;
     --marquee-h: 64px;
+    /* the bezel round the screen: its padding each side, and so its width beyond the screen (3px
+       border each side). The centre column is exactly that wide, so the screen sits in the middle
+       of its bezel: it was a fixed 64px, 18-30px more than the bezel, and the screen sat at the
+       left with a black strip on its right (#131). */
+    --bezel-pad: 20px;
+    --bezel-w: calc(2 * var(--bezel-pad) + 6px);
     /* the screen's height: the window less the marquee, the bezel and the gaps */
     --crt-h: calc(100vh - var(--marquee-h) - 2 * var(--gap) - 92px);
     /* ...but never so wide that the side columns drop under 400px */
-    --crt-w: min(calc(var(--crt-h) * 256 / 224), calc(100vw - 2 * 400px - 2 * var(--gap) - 40px - 64px));
+    --crt-w: min(calc(var(--crt-h) * 256 / 224), calc(100vw - 2 * 400px - 2 * var(--gap) - 40px - var(--bezel-w)));
     max-width: none;
     height: 100vh;
     padding: var(--gap) 20px;
@@ -932,7 +938,7 @@ button {
     flex: 1;
     min-height: 0;
     gap: var(--gap);
-    grid-template-columns: minmax(300px, 1fr) calc(var(--crt-w) + 64px) minmax(320px, 1fr);
+    grid-template-columns: minmax(300px, 1fr) calc(var(--crt-w) + var(--bezel-w)) minmax(320px, 1fr);
     grid-template-areas: 'left center right';
     align-items: stretch;
   }
@@ -950,7 +956,7 @@ button {
   }
 
   .bezel {
-    padding: 20px 20px 10px;
+    padding: var(--bezel-pad) var(--bezel-pad) 10px;
   }
 
   .crt {
@@ -1045,6 +1051,7 @@ button {
     --gap: 10px;
     --marquee-h: 52px;
     --crt-h: calc(100vh - var(--marquee-h) - 2 * var(--gap) - 78px);
+    --bezel-pad: 14px;
   }
 
   .marquee h1 {
@@ -1052,7 +1059,7 @@ button {
   }
 
   .bezel {
-    padding: 14px 14px 8px;
+    padding: var(--bezel-pad) var(--bezel-pad) 8px;
   }
 
   .panel {
