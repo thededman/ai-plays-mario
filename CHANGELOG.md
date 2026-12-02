@@ -6,6 +6,8 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.36.2] — 2026-12-01
+
 ### Fixed
 - **No black strip beside the game screen** (#131). In the wide TV layout, the bezel had 18–30 px
   more room than it used, and the screen sat at its left with a black strip on its right (17 px
