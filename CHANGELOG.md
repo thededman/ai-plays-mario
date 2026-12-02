@@ -6,6 +6,8 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.36.0] — 2026-12-01
+
 ### Added
 - **Evolution video: a YouTube-ready MP4 in one click** (#121), the third of the owner's "make
   this more EPIC" ideas.
