@@ -38,6 +38,8 @@ export type Training = {
   history: [number, number, number, number][] // the frontier's: generation, avg distance, best this gen, clear %
   death_x: Record<string, number[]>
   practice: Record<string, Practice>
+  // tries from where the game puts Mario back after a death past halfway (#111): level -> where, how many, clears
+  respawn?: Record<string, { x: number; tries: number; clear_rate: number }>
   lessons: { count?: number; examples?: number; minutes?: number; copies?: number | null; weight?: number; own?: number }
   sum_of_best?: number // the speedrun: each level's fastest clear, added up (seconds)
   whole_runs?: number // non-stop (#88): whole runs from 1-1 so far

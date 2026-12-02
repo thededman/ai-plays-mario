@@ -41,6 +41,19 @@ DEPTH_PAST = 32  # ...and just beyond it
 DEPTH_CELL = 32  # px: the size of a "place"
 DEPTH_BONUS = 15.0  # a place no try has reached yet (the same units as RewardWeights: /scale)
 DEPTH_CAP = 30.0  # at most this much a try, so it never pays more than the death it may risk
+# Respawn starts (#111): after a death past a level's halfway point, the game puts Mario back there,
+# small and standing still. Screen runs carry on from there after every lost life, but training never
+# started a try there: on 2-1 the network cleared 17 of 20 tries running through x 1,586 and 0 of 20
+# from the respawn at x 1,576. Now and then, when a try dies, the worker lets the game play on until
+# Mario is back (only the halfway respawn is kept: the level's start is trained already), and a
+# share of tries on that level starts there.
+RESPAWN_SHARE = 0.1  # tries on a level with a known respawn start that start there...
+RESPAWN_SHARE_BEHIND = 0.3  # ...or this many, where those tries clear far less than the level's full runs
+RESPAWN_BEHIND = 20.0  # points of clear rate that count as far less (the trainer decides, #111)
+RESPAWN_REFRESH = 0.02  # deaths past it that take a fresh one (the network moves on)
+RESPAWN_MIN_X = 300  # a death this early can't be past a halfway point
+RESPAWN_START_X = 100  # a respawn here is the level's start: not kept
+RESPAWN_WAIT = 900  # frames a lost life may take to play out (TIME UP, "WORLD 2-1", the level again)
 
 
 class MarioEnv(gym.Env):
@@ -68,6 +81,10 @@ class MarioEnv(gym.Env):
         self.whole_run = False
         self.from_lesson = False
         self.practice_spot = 0  # the hard spot this attempt practises (0: a full run)
+        self.from_respawn = False  # started where the game puts Mario back after a death (#111)
+        self.respawns: dict[str, tuple[int, bytes]] = {}  # level -> (x, state) of its halfway respawn
+        self.respawn_share: dict[str, float] | None = None  # set by the trainer: level -> share (#111)
+        self._no_halfway: dict[str, int] = {}  # level -> furthest death that respawned at the start
         self.start_x = 0
         self.recorder = replay.Recorder()
         self.weights = weights or RewardWeights()
@@ -152,10 +169,13 @@ class MarioEnv(gym.Env):
         self.recorder.clear()
         self.practice_spot = 0
         self.from_lesson = False
+        self.from_respawn = False
         if not self.whole_run:  # a whole run starts at 1-1's start, always
             frame = self._maybe_start_at_lesson(frame)
             if not self.from_lesson:
                 frame = self._maybe_practise(frame)
+            if not (self.from_lesson or self.practice_spot):
+                frame = self._maybe_respawn_start(frame)
         self.state = read_state(self.retro_env.get_ram())
         self.start_x = self.state.x
         self.start_level = self.first_level = self.state.level
@@ -260,6 +280,8 @@ class MarioEnv(gym.Env):
         if done or truncated:
             info["episode_end"] = {**self._summary(reason, self._save_replay(reason)), "final": True}
         obs = {"frames": self.stack.push(frame), "held": senses(self.held, self.danger)}
+        if reason == "death":
+            self._maybe_capture_respawn()  # (the try is over: the game may play on, unseen)
         return obs, reward, done, truncated, info
 
     def _depth_bonus(self) -> float:
@@ -311,6 +333,7 @@ class MarioEnv(gym.Env):
             "replay": rid,
             "practice": self.practice_spot,
             "from_lesson": self.from_lesson,
+            "respawn": self.from_respawn,  # started at the level's halfway respawn (#111)
             "time_left": self.state.time,  # the game's clock: what a flag's time bonus counts
             "start_x": self.start_x,
             "piped": self._piped,  # went down a pipe (or up a vine) into another map (#78)
@@ -338,6 +361,7 @@ class MarioEnv(gym.Env):
         self.carried = True
         self.practice_spot = 0
         self.from_lesson = False
+        self.from_respawn = False
         self.furthest = {}
         self.best_x = self.start_x = cur.x
         self.since_best = 0
@@ -396,6 +420,55 @@ class MarioEnv(gym.Env):
         frame, *_ = self.retro_env.step(np.zeros(len(self.buttons), np.int8))
         self.practice_spot = spot_x
         return frame
+
+    def _maybe_respawn_start(self, frame):
+        """Start this attempt where the game puts Mario back after a death past the level's
+        halfway point (#111), if there is one for this level and the dice say so."""
+        level = read_state(self.retro_env.get_ram()).level
+        known = self.respawns.get(level)
+        share = (self.respawn_share or {}).get(level, RESPAWN_SHARE)
+        if known is None or self.np_random.random() >= share:
+            return frame
+        x, state = known
+        self.retro_env.em.set_state(state)
+        frame, *_ = self.retro_env.step(np.zeros(len(self.buttons), np.int8))
+        self.practice_spot = max(1, int(x))  # counted apart from full runs, like practice
+        self.from_respawn = True
+        return frame
+
+    def _maybe_capture_respawn(self) -> None:
+        """A try just died: now and then, let the game play on (the try is over; nothing is
+        scored) until Mario is back, and keep that state if it's the level's halfway respawn."""
+        st = self.state
+        if st is None:
+            return
+        level, x = st.level, st.x
+        known = self.respawns.get(level)
+        if known is not None:
+            if x < known[0] or self.np_random.random() >= RESPAWN_REFRESH:
+                return
+        elif x < max(RESPAWN_MIN_X, self._no_halfway.get(level, 0)):
+            return
+        noop = np.zeros(len(self.buttons), np.int8)
+        away = False
+        for _ in range(RESPAWN_WAIT):
+            self.retro_env.step(noop)
+            cur = read_state(self.retro_env.get_ram())
+            if not self._in_play(cur):
+                away = True
+            elif away:
+                break
+        else:
+            return  # no life left (game over), or it took too long: nothing kept
+        for _ in range(10):  # let him land
+            self.retro_env.step(noop)
+        cur = read_state(self.retro_env.get_ram())
+        if cur.level != level or cur.dying:
+            return
+        if cur.x < RESPAWN_START_X:
+            self._no_halfway[level] = max(self._no_halfway.get(level, 0), x)  # not past halfway yet
+            return
+        self.respawns[level] = (cur.x, self.retro_env.em.get_state())
 
     def _capture(self, st) -> None:
         """Keep a save point for each 64-px stretch of a level's main map, taken alive and on the

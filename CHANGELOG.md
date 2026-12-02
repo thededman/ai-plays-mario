@@ -4,7 +4,24 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
-## [Unreleased]
+## [0.37.0] — 2026-12-02
+
+### Added
+- **Respawn practice: it trains from where the game puts Mario back after a death** (#111).
+  - **The problem, measured first:** after a death past a level's halfway point, the game puts Mario
+    back there, small and standing still. Screen runs carry on from there after every lost life, but
+    training never started a try there.
+    - On 2-1 the network cleared 17 of 20 tries running through x 1,586, but **0 of 20** from the
+      game's respawn at x 1,576. Most died just past the Piranha Plant pipe, at x 1,790–1,840.
+    - A death *at* the pipe (x 1,646) sends Mario back to the level's start, not its middle. That
+      corrects what #108 said.
+  - **Now:** when a training try dies, each emulator now and then lets the game play on until Mario
+    is back, and keeps the state if it's a halfway respawn (the level's start is trained already).
+    10% of tries on that level then start there, or **30% where those tries clear 20 or more points
+    less than the level's full runs**. On 2-1 a second Piranha Plant's timing is different after a
+    respawn, and 10% gave it only 17 tries an hour. The tallies are kept across engine restarts.
+  - **Respawn tries are counted apart,** like practice, so clear rates stay about full runs. The
+    PRACTICE line shows them (↺1576 35%), and the overnight report says how they went.
 
 ## [0.36.3] — 2026-12-01
 
