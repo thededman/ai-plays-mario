@@ -34,7 +34,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import ghosts, lessons, llm, replay, romcheck
+from . import evolution, ghosts, lessons, llm, replay, romcheck
 from .coach import Coach, make_client
 from .overnight import Overnight
 from .game import Game
@@ -247,6 +247,50 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
 
         asyncio.create_task(run())
         return {"status": "making"}
+
+    evolutions: dict[str, str] = {}  # level -> making, error: EVOLUTION VIDEOS being made (#121)
+
+    @app.get("/api/evolution")
+    def evolution_videos():
+        """Levels an evolution video can be made for, which are being made, and which are ready."""
+        levels = ghosts.levels()
+        ready = {lv: p.name for lv in levels if (p := evolution.latest(lv))}
+        return {"levels": levels, "making": evolutions, "ready": ready}
+
+    @app.post("/api/evolution/{level}")
+    async def make_evolution(level: str):
+        if level not in romcheck.ROUTE:
+            raise HTTPException(404, "No such level.")
+        if len(ghosts.recordings(level)) < ghosts.MIN_RUNS:
+            raise HTTPException(409, f"{level} needs at least {ghosts.MIN_RUNS} saved clears for a video.")
+        if evolutions.get(level) == "making":
+            return {"status": "making"}
+        evolutions[level] = "making"
+
+        async def run():
+            # The clears are played back in an emulator: a child process, as for the MP4s
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "mario.evolution", level,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+            )
+            _, err = await proc.communicate()
+            if proc.returncode == 0:
+                evolutions.pop(level, None)
+            else:
+                evolutions[level] = "error"
+                print(f"evolution video {level} failed: {err.decode(errors='replace')[-500:]}", flush=True)
+
+        asyncio.create_task(run())
+        return {"status": "making"}
+
+    @app.get("/api/evolution/{level}/video")
+    def get_evolution(level: str):
+        if level not in romcheck.ROUTE:
+            raise HTTPException(404, "No such level.")
+        path = evolution.latest(level)
+        if path is None:
+            raise HTTPException(404, "No video yet.")
+        return FileResponse(path, media_type="video/mp4", filename=f"ai-plays-mario-{path.stem}.mp4")
 
     @app.get("/api/replays/{rid}/video")
     def get_video(rid: str):
