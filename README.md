@@ -15,9 +15,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/ai-clears-1-1.gif" alt="The AI clearing World 1-1 in 21.6 seconds" width="480">
+  <img src="docs/images/ghost-race-1-1.gif" alt="Ghost race on World 1-1: the AI's fastest clear plays while its other saved clears run beside it as see-through markers labelled with their generation, a red one for generation 185 and a cyan pack around 62,000" width="480">
   <br>
-  <sub>The AI cleared World 1-1 in 21.6 seconds at generation 928. It learned this from nothing in under an hour of training.</sub>
+  <sub>Ghost race on World 1-1: its fastest clear plays, and every other saved clear runs beside it, from generation 185 (red) to about 62,000 (cyan). Press GHOST RACE in the viewer to watch any level this way.</sub>
 </p>
 
 ---
