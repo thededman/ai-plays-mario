@@ -6,6 +6,14 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.36.1] — 2026-12-01
+
+### Changed
+- **The README opens with a ghost race** (#129). The GIF under the intro is now 12 seconds of 1-1's
+  ghost race: the fastest clear, with every other saved clear beside it from generation 185 to
+  about 62,000. It was drawn from the replays, not recorded from the screen. The GIF of the
+  generation 928 clear stays in docs/images.
+
 ## [0.36.0] — 2026-12-01
 
 ### Added
