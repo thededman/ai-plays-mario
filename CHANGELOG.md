@@ -4,6 +4,13 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [Unreleased]
+
+### Fixed
+- **Installing the viewer leaves the folder clean** (#136). The MIT license (#133) was added to the
+  viewer's `package.json` but not its lockfile, so every `npm install` changed
+  `web/package-lock.json`. The lockfile now matches.
+
 ## [0.37.0] — 2026-12-02
 
 ### Added
