@@ -6,6 +6,27 @@ All notable changes to AI Plays Mario. Format follows
 
 ## [Unreleased]
 
+## [0.35.0] — 2026-12-01
+
+### Changed
+- **It keeps going past the level it's stuck on** (#126). The owner: "We need to ensure the AI can
+  continue once it passes that level; we need it to keep learning more levels on its own."
+  - **Training moves on when stuck.**
+    - The next level used to open only when the newest one cleared 65% of its last 200 runs.
+      2-2 sat at about 21%, so 2-3 never opened.
+    - Now, when the newest level clears at least 15% but hasn't improved for about 1.5 hours of
+      training, the next level opens anyway.
+    - The stuck level keeps half of the new level's training until it reaches 65%, so it isn't
+      left behind. On the first night, 2-1 slid from 49% to 12% after handing over.
+    - At most two levels are learned at once. 65% still opens the next level straight away.
+  - **The screen keeps going.**
+    - A run that clears the last level training has opened carries on into the next one and tries
+      it until it dies there.
+    - It no longer ends with "CLEARED ALL IT HAS LEARNED" and goes back to 1-1.
+  - **The speedrun panel** outlines every level being learned, and the training panel says
+    "LEARNING 2-2 + 2-3". A locked level's tooltip gives both rules (it said 60%; the bar has been
+    65% since 0.27.0).
+
 ## [0.34.0] — 2026-12-01
 
 ### Added

@@ -76,6 +76,9 @@ class PPOConfig:
     # exploration goes up to `stall_exploration` (the coach can still set it).
     stall_generations: int = 300
     stall_exploration: float = 0.03
+    # ...and when it hasn't improved for this many (about 1.5 h at ~2,300 an hour) while clearing
+    # at least 15%, the next level opens and the stuck one keeps learning beside it (#126).
+    move_on_generations: int = 3500
     # Non-stop (#88): tries carry on past each flag into the next level, and a fifth are whole
     # runs from 1-1, as a speedrun is played.
     carry_on: bool = True
@@ -103,6 +106,8 @@ class Progress:
     clears: int = 0  # full runs that got on along the route (flag or warp), all levels
     recordings: int = 0  # cleared runs recorded this session (the best are kept in runs/replays)
     unlocked: list = field(default_factory=lambda: ["1-1"])  # route levels training plays
+    # Levels it moved on from while still under the bar (#126): still being learned
+    still_learning: list = field(default_factory=list)
     frontier: str = "1-1"  # the newest of them: the one being learnt now
     # Per level: attempts, clears, warps, exits, best, avg, clear_rate (last 100), history
     # (one point per generation: [generation, average distance, best this gen, clear %]).
@@ -193,7 +198,7 @@ class Trainer:
             self.optimizer.load_state_dict(ck["optimizer"])
         p = self.progress
         saved = ck["progress"]
-        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked", "settings",
+        for k in ("generation", "steps", "episodes", "clears", "levels", "unlocked", "still_learning", "settings",
                   "whole_runs", "best_whole_run", "reached"):
             if k in saved:
                 setattr(p, k, saved[k])
@@ -202,7 +207,7 @@ class Trainer:
                                 "warps": 0, "exits": 0, "best": saved.get("best_distance", 0),
                                 "avg": saved.get("avg_distance", 0.0), "clear_rate": None,
                                 "history": saved.get("history", [])}}
-        self.route = Curriculum(p.unlocked)
+        self.route = Curriculum(p.unlocked, still_learning=p.still_learning)
         self._restore_settings()
         self._frontier_view()
         return True
@@ -276,6 +281,7 @@ class Trainer:
     def _frontier_view(self) -> None:
         p = self.progress
         p.unlocked = list(self.route.unlocked)
+        p.still_learning = list(self.route.still_learning)
         p.frontier = self.route.frontier
         f = self._level(p.frontier)
         p.best_distance, p.avg_distance, p.history = f["best"], f["avg"], f["history"]
@@ -423,6 +429,8 @@ class Trainer:
                     self._focus()
                     self._tell_workers(envs)
                     self._refresh_own(force=True)  # what it can clear now pulls while it learns the next
+                else:
+                    self._move_on_when_stuck(envs)
                 if self.on_weights:
                     self.on_weights(self.cpu_weights())
                 if p.generation % self.cfg.checkpoint_every == 0:
@@ -546,6 +554,31 @@ class Trainer:
         best = p.best_whole_run
         if best is None or (run["cleared"], run["x"], -run["seconds"]) > (best["cleared"], best["x"], -best["seconds"]):
             p.best_whole_run = run
+
+    def _move_on_when_stuck(self, envs) -> None:
+        """The level being learned hasn't improved for `move_on_generations` while clearing at
+        least 15%: the next level opens, and the stuck one keeps half the frontier's training
+        until it reaches the bar (#126). And a level it moved on from that has reached the bar
+        is learnt."""
+        p, st = self.progress, self._stall
+        done = self.route.graduate()
+        moved, old = None, self.route.frontier
+        stuck_for = p.generation - st["since"]
+        if st["level"] == old and stuck_for >= self.cfg.move_on_generations:
+            moved = self.route.move_on(set(romcheck.ROUTE) - set(self._missing_starts()))
+        if not (done or moved):
+            return
+        with self._lock:
+            self._frontier_view()
+            if moved:
+                p.message = (f"{old} has been stuck around {self.route.clear_rate(old)}% for {stuck_for:,} generations: "
+                             f"{moved} opens, and {old} keeps half the learning until it reaches 65%.")
+            else:
+                p.message = f"{', '.join(done)} reached 65%: learnt."
+        self._focus()
+        self._tell_workers(envs)
+        if moved:
+            self._refresh_own(force=True)
 
     def _watch_stall(self) -> None:
         """The level being learned hasn't got better for a while: explore more, until it does

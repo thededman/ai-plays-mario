@@ -261,7 +261,9 @@ def test_a_bonus_room_is_not_being_stuck():
     assert g._track() is None and g._attempt_best == 2600
 
 
-def test_a_run_ends_where_training_hasnt_reached():
+def test_a_run_keeps_going_where_training_hasnt_reached():
+    # #126: it used to end there (CLEARED ALL IT HAS LEARNED, #84); now it tries the level until it
+    # dies, as a person would
     from mario import screenrun
 
     g = Game()
@@ -273,12 +275,8 @@ def test_a_run_ends_where_training_hasnt_reached():
     g.state = st(3000, level=(1, 3))
     assert g._run_frame(run, None, False) is None
     g.state = st(40, level=(1, 4))  # through 1-3's axe... into 1-4, which training hasn't unlocked
-    assert g._run_frame(run, None, False) == "edge"
-    s = run.finish("edge", None)
-    assert s["cleared"] == 1 and run.view(None)["end_text"] == "CLEARED ALL IT HAS LEARNED"
-    g.focus = None  # nothing known about training: the run just goes on
-    run2 = g.runbook.new_run()
-    run2.go()
-    run2.level = "1-3"
-    g.state = st(40, level=(1, 4))
-    assert g._run_frame(run2, None, False) is None
+    assert g._run_frame(run, None, False) is None and run.level == "1-4"
+    assert run.splits[-1]["level"] == "1-3"  # 1-3 counts as cleared
+    old = screenrun.ScreenRun(number=1)
+    old.finish("edge", None)  # a best run from before still reads as it did
+    assert old.view(None)["end_text"] == "CLEARED ALL IT HAS LEARNED"

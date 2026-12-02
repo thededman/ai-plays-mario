@@ -95,3 +95,68 @@ def test_a_lucky_window_does_not_unlock():
     for i in range(UNLOCK_MIN // 2):
         c.note("1-1", "flag" if i % 10 < 6 else "death")  # 60%
     assert c.maybe_unlock({"1-2"}) is None  # 45% over the window
+
+
+# --- moving on when stuck (#126) ------------------------------------------------------------
+
+
+def stuck_at(c, level, pct):
+    for i in range(UNLOCK_MIN):
+        c.note(level, "flag" if i % 100 < pct else "death")
+
+
+def test_a_stuck_level_lets_the_next_one_open_and_keeps_learning():
+    c = Curriculum(["1-1", "1-2", "1-3", "1-4", "2-1", "2-2"])
+    stuck_at(c, "2-2", 10)
+    assert c.move_on({"2-3"}) is None  # 10%: under MOVE_ON_RATE, it stays
+    stuck_at(c, "2-2", 21)
+    assert c.move_on(set()) is None  # no start point for 2-3 yet
+    assert c.move_on({"2-3"}) == "2-3"
+    assert c.frontier == "2-3" and c.still_learning == ["2-2"] and c.learning() == ["2-2", "2-3"]
+    w = dict(c.weights())
+    assert w["2-2"] == w["2-3"] == FRONTIER_SHARE / 2  # 2-2 keeps half the frontier's training
+    assert abs(sum(w.values()) - 1) < 1e-3
+    assert all(w[lv] < FRONTIER_SHARE / 2 for lv in ("1-1", "1-2", "1-3", "1-4", "2-1"))
+
+
+def test_no_more_than_two_levels_are_learned_at_once():
+    c = Curriculum(["1-1", "1-2", "1-3"], still_learning=["1-2"])
+    stuck_at(c, "1-3", 30)
+    assert c.move_on({"1-4"}) is None  # 1-2 is still being learned: 1-4 waits
+    stuck_at(c, "1-2", 70)
+    assert c.graduate() == ["1-2"] and c.still_learning == []
+    assert c.move_on({"1-4"}) == "1-4"
+
+
+def test_mastering_the_frontier_still_opens_the_next_at_once():
+    c = Curriculum(["2-1", "2-2"], still_learning=["2-1"])
+    stuck_at(c, "2-2", 70)
+    assert c.maybe_unlock({"2-3"}) == "2-3" and c.learning() == ["2-1", "2-3"]
+
+
+def test_the_trainer_moves_on_once_the_level_has_been_stuck_long_enough(tmp_path):
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    t.route = Curriculum(["1-1", "1-2"])
+    t._missing_starts = lambda: []
+    stuck_at(t.route, "1-2", 25)
+    told = []
+    t._tell_workers = lambda envs: told.append(1)
+    t._refresh_own = lambda force=False: None
+    t.progress.generation = 5000
+    t._stall = {"level": "1-2", "best": 25.0, "since": 5000 - t.cfg.move_on_generations + 1, "raised_from": None}
+    t._move_on_when_stuck(None)
+    assert t.route.unlocked == ["1-1", "1-2"] and not told  # not stuck long enough yet
+    t._stall["since"] -= 1
+    t._move_on_when_stuck(None)
+    p = t.progress
+    assert p.unlocked == ["1-1", "1-2", "1-3"] and p.still_learning == ["1-2"] and told
+    assert "1-3 opens" in p.message and "1-2 keeps half" in p.message
+
+
+def test_still_learning_survives_a_restart(tmp_path):
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    t.route = Curriculum(["1-1", "1-2", "1-3"], still_learning=["1-2"])
+    t._frontier_view()
+    t.save()
+    back = Trainer(run_dir=tmp_path / "Level1-1")
+    assert back.route.still_learning == ["1-2"] and back.route.frontier == "1-3"
