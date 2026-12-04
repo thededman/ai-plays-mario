@@ -1,6 +1,7 @@
 // OVERNIGHT (#88): training left on its own, and the morning report of how far it got.
 import type { Control, OvernightReport } from './live'
 import { runClock, wholeRunLine } from './route'
+import { FoldButton } from './fold'
 
 const hm = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
 
@@ -12,6 +13,7 @@ export function OvernightPanel({ report, send }: { report: OvernightReport | nul
   return (
     <div className={`panel overnight ${r.on ? 'on' : ''}`}>
       <h2>
+        <FoldButton />
         {r.on ? 'OVERNIGHT' : 'LAST NIGHT'}{' '}
         <span className="sub">
           {hm(r.hours)} · GEN +{r.generations.toLocaleString()}

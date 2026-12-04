@@ -26,7 +26,7 @@
 
 ![The viewer on a TV: training numbers, buttons and frame stream on the left, the live game in the middle, the speedrun route, the live network diagram and the coach on the right](docs/images/viewer-tv.png)
 
-The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FULL SCREEN** hides the browser around it.
+The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FULL SCREEN** hides the browser around it. On a laptop it switches to desk-size text (**VIEW: TV / LAPTOP** in the marquee), and every side panel folds to its title bar with **HIDE ▴**, so the panels you want get the room.
 
 **The journey, in three buttons:** **LEARN** and the AI plays on its own in 8 emulators, figuring the game out. When it gets stuck, it checks in: **HEY, I NEED HELP**. Press **TRAIN** and show it how; when you press **DONE TRAINING** it studies what you did and tries it 5 times on the screen. **WATCH** shows what it has learned so far: whole runs from 1-1.
 

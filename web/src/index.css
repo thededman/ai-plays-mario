@@ -833,20 +833,36 @@ button {
   color: var(--amber);
 }
 
-.fullscreen {
-  margin-top: 12px; /* its own line under the title; pinned to the corner on a TV */
+/* FULL SCREEN, and VIEW (#143): their own line under the title; pinned to the corner on a TV */
+.marquee-tools {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.fullscreen,
+.view-switch {
   font-family: var(--pixel);
   font-size: 9px;
   padding: 8px 10px;
   color: var(--ink-dim);
   background: var(--bezel);
   border: 2px solid var(--cabinet-edge);
+  cursor: pointer;
 }
 
 .fullscreen:hover,
-.fullscreen:focus-visible {
+.fullscreen:focus-visible,
+.view-switch:hover,
+.view-switch:focus-visible {
   color: var(--amber);
   border-color: var(--amber-dim);
+}
+
+/* VIEW only changes the three-column layout (a wide window): elsewhere it would do nothing */
+.view-switch {
+  display: none;
 }
 
 .body {
@@ -926,12 +942,16 @@ button {
     margin: 0;
   }
 
-  .fullscreen {
+  .marquee-tools {
     position: absolute;
     right: 14px;
     top: 50%;
     transform: translateY(-50%);
     margin: 0;
+  }
+
+  .view-switch {
+    display: inline-block;
   }
 
   .body {
@@ -1812,6 +1832,38 @@ button {
   margin-bottom: 0;
 }
 
+/* --- every side panel folds to its title bar (#143) ------------------------------------------
+   The wrapper adds no box, so the columns lay the panels out as before. */
+
+.foldable {
+  display: contents;
+}
+
+.foldable.folded > .panel > :not(h2) {
+  display: none !important;
+}
+
+.foldable.folded > .panel h2 {
+  margin-bottom: 0;
+}
+
+.foldable.folded > .panel {
+  flex: none !important; /* a folded coach or network panel doesn't take the column's spare room */
+  min-height: 0 !important;
+}
+
+.panel h2.tabs button.fold {
+  margin-left: auto;
+  align-self: center;
+  padding: 3px 7px;
+  font-family: var(--pixel);
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: var(--ink-dim);
+  background: var(--bezel);
+  border: 1px solid var(--cabinet-edge);
+}
+
 /* --- the speedrun route: 8 worlds across, their 4 levels down (#68) ------------------------- */
 
 .stops.speedrun {
@@ -2467,4 +2519,128 @@ button {
   color: var(--phosphor);
   text-decoration: none;
   padding: 0 2px;
+}
+
+/* --- the laptop view (#143) ---------------------------------------------------------------------
+   The same three columns as the TV, with desk-size text: a laptop is read from arm's length, the
+   TV from the couch. On a MacBook (a 1512×760 window) the side panels were twice the room they had. */
+@media (min-width: 1700px) and (min-aspect-ratio: 3/2), (min-width: 1300px) and (min-aspect-ratio: 19/10) {
+  .cabinet.laptop {
+    --gap: 10px;
+    --marquee-h: 46px;
+    --crt-h: calc(100vh - var(--marquee-h) - 2 * var(--gap) - 78px);
+    --bezel-pad: 14px;
+    /* side columns of at least 360px (400 on the TV) */
+    --crt-w: min(calc(var(--crt-h) * 256 / 224), calc(100vw - 2 * 360px - 2 * var(--gap) - 40px - var(--bezel-w)));
+  }
+
+  .cabinet.laptop .body {
+    grid-template-columns: minmax(300px, 1fr) calc(var(--crt-w) + var(--bezel-w)) minmax(300px, 1fr);
+  }
+
+  .cabinet.laptop .marquee h1 {
+    font-size: 22px;
+  }
+
+  .cabinet.laptop .marquee p,
+  .cabinet.laptop .fullscreen,
+  .cabinet.laptop .view-switch {
+    font-size: 9px;
+  }
+
+  .cabinet.laptop .fullscreen,
+  .cabinet.laptop .view-switch {
+    padding: 6px 8px;
+  }
+
+  .cabinet.laptop .bezel {
+    padding: var(--bezel-pad) var(--bezel-pad) 8px;
+  }
+
+  .cabinet.laptop .panel {
+    padding: 8px 10px 10px;
+  }
+
+  .cabinet.laptop .panel h2 {
+    font-size: 10px;
+    margin-bottom: 6px;
+  }
+
+  .cabinet.laptop .panel h2 .sub {
+    display: inline;
+  }
+
+  .cabinet.laptop .scoreboard dl {
+    gap: 2px 10px;
+  }
+
+  .cabinet.laptop .scoreboard dd {
+    margin-top: 0;
+    font-size: 22px;
+  }
+
+  .cabinet.laptop .panel h2 .sub,
+  .cabinet.laptop .legend,
+  .cabinet.laptop .scoreboard dt,
+  .cabinet.laptop .warp,
+  .cabinet.laptop .buttons-held span,
+  .cabinet.laptop .runs .vid,
+  .cabinet.laptop .speed,
+  .cabinet.laptop .speed button,
+  .cabinet.laptop .bezel-foot,
+  .cabinet.laptop .practice-line .lbl {
+    font-size: 8px;
+  }
+
+  .cabinet.laptop .tile,
+  .cabinet.laptop .arcade {
+    font-size: 10px;
+  }
+
+  .cabinet.laptop .arcade {
+    padding: 7px 10px;
+  }
+
+  .cabinet.laptop .deck {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .cabinet.laptop .scoreboard .note,
+  .cabinet.laptop .pad p,
+  .cabinet.laptop .pad .hint {
+    font-size: 15px;
+  }
+
+  .cabinet.laptop .pad-svg {
+    max-width: 150px;
+  }
+
+  .cabinet.laptop .terminal {
+    font-size: 16px;
+    max-height: none;
+  }
+
+  .cabinet.laptop .practice-line {
+    font-size: 15px;
+  }
+
+  .cabinet.laptop .runs li {
+    font-size: 16px;
+  }
+
+  .cabinet.laptop .night-line,
+  .cabinet.laptop .night-table {
+    font-size: 14px;
+  }
+
+  .cabinet.laptop .night-splits,
+  .cabinet.laptop .night-help,
+  .cabinet.laptop .night-foot {
+    font-size: 13px;
+  }
+
+  .cabinet.laptop .chart svg {
+    height: 80px;
+  }
 }
