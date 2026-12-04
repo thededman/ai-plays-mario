@@ -36,9 +36,11 @@ def test_settings_are_saved_and_the_environment_wins(tmp_path):
 def test_servers_are_found_with_their_models(monkeypatch):
     answers = {("ollama", "http://localhost:11434"): ["qwen3.6:35b-a3b"],
                ("openai", "http://localhost:1234"): ["qwen3-vl-8b", "gemma"]}
-    monkeypatch.setattr(llm, "list_models", lambda kind, url, timeout=2.0: answers.get((kind, url)))
+    monkeypatch.setattr(llm, "probe", lambda kind, url, timeout=2.0, api_key="": (
+        {"models": answers[(kind, url)]} if (kind, url) in answers else None))
     found = llm.find_servers()
     assert [(f["name"], f["models"]) for f in found] == [("Ollama", ["qwen3.6:35b-a3b"]), ("LM Studio", ["qwen3-vl-8b", "gemma"])]
+    assert not any(f["needs_key"] for f in found)
 
 
 def test_advice_follows_memory():
@@ -111,3 +113,102 @@ def test_no_coach_is_a_fine_choice(tmp_path, monkeypatch):
     assert json.loads((tmp_path / llm.SETTINGS_FILE).read_text())["on"] is False
     c.configure(llm.CoachSettings(True, "openai", "http://localhost:1234", "m"))
     assert isinstance(c.client, llm.OpenAICompatible) and c.snapshot()["model"] == "m"
+
+
+# --- an API key, for servers that ask for one (#139) ---------------------------------------
+
+
+def test_the_key_is_saved_for_the_owner_only_and_kept_out_of_logs(tmp_path):
+    llm.save_settings(llm.CoachSettings(True, "openai", "http://localhost:8000", "m", " sk-secret "))
+    p = tmp_path / llm.SETTINGS_FILE
+    assert p.stat().st_mode & 0o777 == 0o600
+    s = llm.load_settings(env={})
+    assert s.api_key == "sk-secret" and "sk-secret" not in repr(s)
+    assert llm.load_settings(env={"MARIO_COACH_API_KEY": "sk-env"}).api_key == "sk-env"
+
+
+def http_error(code):
+    return urllib.error.HTTPError("u", code, "no", {}, None)
+
+
+def test_a_server_that_asks_for_a_key_is_listed_as_needing_one(monkeypatch):
+    seen = []
+
+    def get(url, timeout, api_key=""):
+        seen.append((url, api_key))
+        if url.startswith("http://localhost:8000"):
+            if api_key != "sk-right":
+                raise http_error(401)
+            return {"data": [{"id": "Qwen3.6-35B-A3B-4bit"}]}
+        raise OSError("nothing here")
+
+    monkeypatch.setattr(llm, "_get", get)
+    found = llm.find_servers()
+    assert [(f["name"], f["models"], f["needs_key"]) for f in found] == [("vLLM", [], True)]
+    assert all(key == "" for _, key in seen)  # no key saved: none sent
+    seen.clear()
+    found = llm.find_servers(llm.CoachSettings(True, "openai", "http://localhost:8000", "m", "sk-right"))
+    assert found == [{"name": "vLLM", "kind": "openai", "url": "http://localhost:8000",
+                      "models": ["Qwen3.6-35B-A3B-4bit"], "needs_key": False}]
+    assert {url.split("/v1")[0].split("/api")[0] for url, key in seen if key} == {"http://localhost:8000"}  # only to its own address
+    assert llm.list_models("openai", "http://localhost:8000") is None  # wants a key: no models
+
+
+def test_the_key_goes_with_every_request_as_a_bearer_token(monkeypatch):
+    sent = []
+
+    class Answer:
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps(self.body).encode()
+
+    def urlopen(req, timeout):
+        sent.append((req.full_url, req.get_header("Authorization")))
+        if req.full_url.endswith("/v1/models"):
+            return Answer({"data": [{"id": "m"}]})
+        return Answer(reply('{"note": "ok"}'))
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    c = make_client(llm.CoachSettings(True, "openai", "http://localhost:8000", "m", "sk-1"))
+    assert c.available() == (True, "")
+    assert c.ask("s", "t", [], {"type": "object"}) == {"note": "ok"}
+    assert sent == [("http://localhost:8000/v1/models", "Bearer sk-1"),
+                    ("http://localhost:8000/v1/chat/completions", "Bearer sk-1")]
+
+
+def test_a_missing_or_wrong_key_says_so(monkeypatch):
+    monkeypatch.setattr(llm, "_get", lambda url, timeout, api_key="": (_ for _ in ()).throw(http_error(401)))
+    assert "asks for an API key" in llm.OpenAICompatible("http://localhost:8000", "m").available()[1]
+    assert "wants a different API key" in llm.OpenAICompatible("http://localhost:8000", "m", "sk-x").available()[1]
+    assert "asks for an API key" in Ollama("http://localhost:11434", "m", "").available()[1]
+
+
+def test_the_viewer_learns_only_that_a_key_is_saved(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mario.server import create_app
+
+    monkeypatch.setattr(lessons, "LESSONS_DIR", tmp_path / "lessons")
+    monkeypatch.setattr(llm, "find_servers", lambda extra=None, timeout=1.0: [])
+    trainer, game = Trainer(run_dir=tmp_path / "L"), Game()
+    coach = Coach(trainer, game, notes_path=tmp_path / "n.jsonl")
+    client = TestClient(create_app(game, trainer, start=False, coach=coach))
+    here = {"on": True, "kind": "openai", "url": "http://localhost:8000", "model": "m"}
+    setup = client.post("/api/coach/setup", json=here | {"api_key": "sk-secret"}).json()
+    assert setup["has_key"] is True and "sk-secret" not in json.dumps(setup)
+    assert "sk-secret" not in client.get("/api/coach/setup").text and "sk-secret" not in client.get("/api/status").text
+    client.post("/api/coach/setup", json=here | {"model": "m2"})  # no key sent: the saved one stays
+    assert coach.settings.api_key == "sk-secret"
+    client.post("/api/coach/setup", json=here | {"url": "http://localhost:1234"})  # another address: not sent there
+    assert coach.settings.api_key == ""
+    client.post("/api/coach/setup", json=here | {"api_key": "sk-secret"})
+    client.post("/api/coach/setup", json=here | {"api_key": ""})  # removed
+    assert coach.settings.api_key == "" and client.get("/api/coach/setup").json()["settings"]["has_key"] is False

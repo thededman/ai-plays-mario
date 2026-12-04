@@ -141,9 +141,10 @@ Press **☾ OVERNIGHT** and leave it.
 
 **The coach's model** runs on your computer, on a server of your choice. In the viewer, press **⚙ SETUP** on the COACH panel. It finds the servers that are running, lists their models, suggests one for your computer's memory, and **TEST** asks it one question about the game screen before you **SAVE** ([#96](../../issues/96)).
 - **[Ollama](https://ollama.com)** (what this project uses): `ollama pull qwen3.6:35b-a3b` with 32 GB of memory or more, or a smaller model that reads pictures, such as `qwen3-vl:8b`, with 16 GB.
-- **Any server with an OpenAI-compatible API:** [LM Studio](https://lmstudio.ai) (start its server, port 1234), llama.cpp's `llama-server` (port 8080), [Jan](https://jan.ai) (port 1337), or vLLM (port 8000). Through these APIs, a thinking model such as Qwen 3.6 thinks out loud first, so a look takes a minute or two instead of seconds.
+- **Any server with an OpenAI-compatible API:** [LM Studio](https://lmstudio.ai) (start its server, port 1234), llama.cpp's `llama-server` (port 8080), [Jan](https://jan.ai) (port 1337), or vLLM and [oMLX](https://github.com/jundot/omlx) (port 8000). Through these APIs, a thinking model such as Qwen 3.6 thinks out loud first, so a look takes a minute or two instead of seconds.
+- **A server that asks for an API key** (oMLX does by default) shows as *asks for an API key*. Type the key in **API KEY** and press **FIND MODELS** ([#139](../../issues/139)). The key is sent only to that server's address, and the viewer never gets it back.
 - **No coach** is fine too: the AI still learns.
-- The choice is kept in `runs/coach_settings.json`. `MARIO_COACH_KIND` (`ollama` or `openai`), `MARIO_COACH_URL`, and `MARIO_COACH_MODEL` override it.
+- The choice is kept in `runs/coach_settings.json`, readable only by your account. `MARIO_COACH_KIND` (`ollama` or `openai`), `MARIO_COACH_URL`, `MARIO_COACH_MODEL`, and `MARIO_COACH_API_KEY` override it.
 
 ### The first time
 
