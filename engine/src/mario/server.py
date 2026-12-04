@@ -117,11 +117,18 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     # --- COACH SETUP (#96): which local server the coach's model runs on ---------------------
 
     def _setup_body(body: dict) -> llm.CoachSettings:
+        """Settings from the viewer. `api_key` (#139): a string sets the key ("" removes it); left
+        out, the saved key is kept, but only for the address it was saved for."""
+        key = body.get("api_key")
         try:
-            return llm.CoachSettings(on=bool(body.get("on", True)), kind=str(body.get("kind", "ollama")),
-                                     url=str(body.get("url", "")), model=str(body.get("model", ""))).clean()
+            s = llm.CoachSettings(on=bool(body.get("on", True)), kind=str(body.get("kind", "ollama")),
+                                  url=str(body.get("url", "")), model=str(body.get("model", "")),
+                                  api_key=str(key or "")).clean()
         except ValueError as e:
             raise HTTPException(400, str(e))
+        if key is None and s.url == coach.settings.url:
+            s.api_key = coach.settings.api_key
+        return s
 
     @app.get("/api/coach/setup")
     def coach_setup():
@@ -130,6 +137,13 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
         gb = llm.memory_gb()
         return {"settings": coach.snapshot()["setup"], "servers": llm.find_servers(coach.settings),
                 "memory_gb": gb, "advice": llm.advice(gb)}
+
+    @app.post("/api/coach/models")
+    def coach_models(body: dict):
+        """One server's models, asked with the API key typed in COACH SETUP (#139). (In a POST, so
+        the key never goes in an address.)"""
+        s = _setup_body(body)
+        return llm.probe(s.kind, s.url, timeout=3, api_key=s.api_key) or {"models": [], "none": True}
 
     @app.post("/api/coach/setup")
     def coach_save(body: dict):

@@ -4,6 +4,19 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.38.0] — 2026-12-03
+
+### Added
+- **COACH SETUP takes an API key, for model servers that ask for one** (#139). oMLX, a fast
+  MLX model server for Apple Silicon, refuses every request without a key, and the coach sent none.
+  - A server that asks for a key now shows as *asks for an API key* instead of not showing at all.
+    Type the key, press **FIND MODELS**, then **TEST** and **SAVE** as before. A wrong key says so.
+  - The coach sends the key with every request (the model list, the test, each review, and
+    QWEN PLAYS) as a Bearer token, and only to the address it was saved for.
+  - The key is kept in `runs/coach_settings.json`, readable only by your account, and never sent
+    back to the viewer: the panel shows *SAVED · TYPE TO REPLACE* and a **REMOVE** button.
+    `MARIO_COACH_API_KEY` overrides it.
+
 ## [0.37.1] — 2026-12-02
 
 ### Fixed

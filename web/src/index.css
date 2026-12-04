@@ -1450,7 +1450,8 @@ button {
 }
 
 .coach-setup select,
-.coach-setup input:not([type]) {
+.coach-setup input:not([type]),
+.coach-setup input[type='password'] {
   width: 100%;
   margin: 2px 0 4px;
   padding: 2px 4px;
@@ -1465,8 +1466,10 @@ button {
   gap: 6px;
 }
 
-.coach-setup .setup-row select {
+.coach-setup .setup-row select,
+.coach-setup .setup-row button {
   width: auto;
+  flex: none;
 }
 
 .coach-setup .setup-buttons {

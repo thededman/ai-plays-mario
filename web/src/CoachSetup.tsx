@@ -1,10 +1,11 @@
 // COACH SETUP (#96): which local server the coach's model runs on. Ollama, or any server with
-// an OpenAI-compatible API (LM Studio, llama.cpp, Jan, vLLM), or no coach at all.
+// an OpenAI-compatible API (LM Studio, llama.cpp, Jan, vLLM, oMLX), or no coach at all. A server
+// that asks for an API key gets one here (#139); the engine keeps it and never sends it back.
 import { useEffect, useState } from 'react'
 
 type Kind = 'ollama' | 'openai'
-type Settings = { on: boolean; kind: Kind; url: string; model: string }
-type Server = { name: string; kind: Kind; url: string; models: string[] }
+type Settings = { on: boolean; kind: Kind; url: string; model: string; has_key?: boolean }
+type Server = { name: string; kind: Kind; url: string; models: string[]; needs_key?: boolean }
 type Setup = { settings: Settings; servers: Server[]; memory_gb: number | null; advice: string }
 type Test = { ok: boolean; says?: string; why?: string; seconds?: number; pictures?: boolean }
 
@@ -21,6 +22,8 @@ export function CoachSetup({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState<Kind>('openai')
   const [url, setUrl] = useState('')
   const [model, setModel] = useState('')
+  // the API key as typed: null leaves the saved one as it is, '' removes it (#139)
+  const [key, setKey] = useState<string | null>(null)
   const [test, setTest] = useState<Test | null>(null)
   const [busy, setBusy] = useState<'' | 'finding' | 'testing' | 'saving'>('finding')
   const [saved, setSaved] = useState(false)
@@ -32,6 +35,7 @@ export function CoachSetup({ onClose }: { onClose: () => void }) {
     setKind(s.settings.kind)
     setUrl(s.settings.url)
     setModel(s.settings.model)
+    setKey(null)
   }
   const failed = () => setError('THE ENGINE DIDN’T ANSWER.')
 
@@ -52,12 +56,15 @@ export function CoachSetup({ onClose }: { onClose: () => void }) {
   }
 
   const server = setup?.servers.find((v) => idOf(v) === pick)
-  const chosen: Settings =
+  const where: Settings =
     pick === NONE
       ? { on: false, kind, url: url || 'http://localhost:11434', model }
       : server
         ? { on: true, kind: server.kind, url: server.url, model }
         : { on: true, kind, url, model }
+  const chosen = key === null ? where : { ...where, api_key: key }
+  // the engine keeps a saved key for the address it was saved for only
+  const keySaved = !!setup?.settings.has_key && where.url === setup.settings.url && key === null
 
   const choose = (p: string) => {
     setPick(p)
@@ -65,6 +72,24 @@ export function CoachSetup({ onClose }: { onClose: () => void }) {
     setSaved(false)
     const s = setup?.servers.find((v) => idOf(v) === p)
     if (s && !s.models.includes(model)) setModel(s.models[0] ?? '')
+  }
+
+  // a server that asks for a key: its models, asked with the key just typed
+  const findModels = async () => {
+    if (!server) return
+    setBusy('finding')
+    setError('')
+    try {
+      const found: { models: string[]; needs_key?: boolean } = await post('/api/coach/models')
+      setSetup((s) =>
+        s && { ...s, servers: s.servers.map((v) => (idOf(v) === idOf(server) ? { ...v, ...found, needs_key: !!found.needs_key } : v)) },
+      )
+      if (found.needs_key) setError('THAT KEY DIDN’T WORK: THE SERVER STILL ASKS FOR ONE.')
+      else if (!found.models.includes(model)) setModel(found.models[0] ?? '')
+    } catch (e) {
+      setError(String((e as Error).message).toUpperCase())
+    }
+    setBusy('')
   }
 
   const post = async (path: string) => {
@@ -89,7 +114,9 @@ export function CoachSetup({ onClose }: { onClose: () => void }) {
   const save = async () => {
     setBusy('saving')
     try {
-      await post('/api/coach/setup')
+      const now: Settings = await post('/api/coach/setup')
+      setSetup((s) => s && { ...s, settings: now })
+      setKey(null)
       setSaved(true)
     } catch (e) {
       setError(String((e as Error).message).toUpperCase())
@@ -114,7 +141,8 @@ export function CoachSetup({ onClose }: { onClose: () => void }) {
                 {s.name}
                 {s.name === 'Your address' && (s.kind === 'openai' ? ' (OPENAI-COMPATIBLE)' : ' (OLLAMA)')}{' '}
                 <span className="dim">
-                  · {s.url.replace('http://', '')} · {s.models.length} {s.models.length === 1 ? 'MODEL' : 'MODELS'}
+                  · {s.url.replace('http://', '')} ·{' '}
+                  {s.needs_key ? 'ASKS FOR AN API KEY' : `${s.models.length} ${s.models.length === 1 ? 'MODEL' : 'MODELS'}`}
                 </span>
               </label>
             ))}
@@ -146,6 +174,44 @@ export function CoachSetup({ onClose }: { onClose: () => void }) {
               NO COACH <span className="dim">· THE AI STILL LEARNS</span>
             </label>
           </fieldset>
+          {pick !== NONE && (
+            <fieldset>
+              <legend>API KEY</legend>
+              <div className="setup-row">
+                <input
+                  type="password"
+                  value={key ?? ''}
+                  onChange={(e) => {
+                    setKey(e.target.value)
+                    setSaved(false)
+                  }}
+                  placeholder={keySaved ? 'SAVED · TYPE TO REPLACE' : 'ONLY IF THE SERVER ASKS FOR ONE'}
+                  aria-label="API key"
+                  autoComplete="off"
+                />
+                {server?.needs_key && (
+                  <button onClick={() => void findModels()} disabled={!!busy || !key}>
+                    FIND MODELS
+                  </button>
+                )}
+                {keySaved && (
+                  <button
+                    onClick={() => {
+                      setKey('')
+                      setSaved(false)
+                    }}
+                    disabled={!!busy}
+                  >
+                    REMOVE
+                  </button>
+                )}
+              </div>
+              {server?.needs_key && (
+                <p className="dim">&gt; THIS SERVER ASKS FOR A KEY: TYPE IT, THEN FIND MODELS. (OMLX: SETTINGS → API KEY.)</p>
+              )}
+              {key === '' && setup.settings.has_key && <p className="dim">&gt; SAVE TO REMOVE THE SAVED KEY.</p>}
+            </fieldset>
+          )}
           {pick !== NONE && (
             <fieldset>
               <legend>MODEL</legend>

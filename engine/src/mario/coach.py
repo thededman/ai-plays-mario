@@ -278,16 +278,17 @@ def trained_shots(death_shots, unlocked: list[str], n: int = MAX_SHOTS) -> list[
 
 
 class Ollama:
-    def __init__(self, url: str = OLLAMA, model: str = MODEL):
-        self.url, self.model = url, model
+    def __init__(self, url: str = OLLAMA, model: str = MODEL, api_key: str = ""):
+        self.url, self.model, self.api_key = url, model, api_key  # Ollama itself takes no key; a proxy in front can
         self.last_tokens: dict | None = None  # the last answer's tokens: {"in": prompt, "out": answer}
         self.images_ok = True  # False once the model has refused the screenshots
 
     def available(self) -> tuple[bool, str]:
-        try:
-            with urllib.request.urlopen(f"{self.url}/api/tags", timeout=3) as r:
-                names = [m["name"] for m in json.load(r).get("models", [])]
-        except (OSError, ValueError):
+        found = llm.probe("ollama", self.url, timeout=3, api_key=self.api_key)
+        if found and found.get("needs_key"):
+            return False, f"{self.url} asks for an API key (add it in COACH SETUP)."
+        names = found["models"] if found else None
+        if names is None:
             return False, "Ollama isn't running (start the Ollama app, or pick another server in COACH SETUP)."
         if self.model not in names:
             return False, f"Ollama doesn't have {self.model} (ollama pull {self.model}, or pick another in COACH SETUP)."
@@ -320,7 +321,7 @@ class Ollama:
 
     def _chat(self, body: dict, timeout: float) -> dict:
         req = urllib.request.Request(
-            f"{self.url}/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+            f"{self.url}/api/chat", data=json.dumps(body).encode(), headers=llm.headers(self.api_key, json_body=True)
         )
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
@@ -331,8 +332,8 @@ def make_client(s: llm.CoachSettings):
     if not s.on:
         return None
     if s.kind == "openai":
-        return llm.OpenAICompatible(s.url, s.model)
-    return Ollama(s.url, s.model)
+        return llm.OpenAICompatible(s.url, s.model, s.api_key)
+    return Ollama(s.url, s.model, s.api_key)
 
 
 class Coach:
@@ -379,7 +380,8 @@ class Coach:
             "message": self.message,
             "model": self.client.model if self.client else "",
             "setup": {"on": self.settings.on and self.client is not None, "kind": self.settings.kind,
-                      "url": self.settings.url, "model": self.settings.model},
+                      "url": self.settings.url, "model": self.settings.model,
+                      "has_key": bool(self.settings.api_key)},  # the key itself never leaves the engine
             "last_at": self._last or None,
             "next_in": max(0, round(self._last + self.interval - time.time())) if self._last else None,
             "notes": list(self.notes)[-6:],
