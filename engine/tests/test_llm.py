@@ -212,3 +212,42 @@ def test_the_viewer_learns_only_that_a_key_is_saved(tmp_path, monkeypatch):
     client.post("/api/coach/setup", json=here | {"api_key": "sk-secret"})
     client.post("/api/coach/setup", json=here | {"api_key": ""})  # removed
     assert coach.settings.api_key == "" and client.get("/api/coach/setup").json()["settings"]["has_key"] is False
+
+
+# --- asking the model not to think out loud first (#141) -----------------------------------
+
+
+def test_it_asks_the_model_not_to_think_and_drops_that_for_a_server_that_refuses_it(monkeypatch):
+    c = llm.OpenAICompatible("http://localhost:8000", "m")
+    sent = []
+
+    def send(body, timeout):
+        sent.append("chat_template_kwargs" in body)
+        if "chat_template_kwargs" in body:
+            assert body["chat_template_kwargs"] == {"enable_thinking": False}
+            raise refused()
+        return reply('{"note": "ok"}')
+
+    monkeypatch.setattr(c, "_send", send)
+    assert c.ask("s", "t", [], {"type": "object"}) == {"note": "ok"}
+    assert sent == [True, False] and c.no_thinking is False and c.format == "json_schema"
+    sent.clear()
+    c.ask("s", "t", [], {"type": "object"})
+    assert sent == [False]  # remembered: one request from now on
+
+
+def test_a_refusal_for_another_reason_keeps_asking_not_to_think(monkeypatch):
+    c = llm.OpenAICompatible("http://localhost:8000", "m")
+    sent = []
+
+    def send(body, timeout):
+        rf = (body.get("response_format") or {}).get("type")
+        sent.append((rf, "chat_template_kwargs" in body))
+        if rf == "json_schema":
+            raise refused()  # this server can't enforce a JSON shape, with or without the field
+        return reply('{"note": "ok"}')
+
+    monkeypatch.setattr(c, "_send", send)
+    assert c.ask("s", "t", [], {"type": "object"}) == {"note": "ok"}
+    assert c.no_thinking is True and c.format == "json_object"
+    assert sent == [("json_schema", True), ("json_schema", False), ("json_object", True)]
