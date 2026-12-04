@@ -182,13 +182,20 @@ class OpenAICompatible:
 
     Servers differ in what they take, so it tries the fullest request first and remembers what
     worked: the JSON shape enforced (json_schema), then any JSON (json_object), then just asked
-    for in words; and the screenshots, which a model that can't read pictures refuses."""
+    for in words; and the screenshots, which a model that can't read pictures refuses.
+
+    It also asks the model not to think out loud first (#141), as the Ollama client does with
+    `think: false`: a thinking model such as Qwen 3.6 otherwise writes a page of reasoning before
+    each answer, which took a review from 10 s to 47 s on oMLX and left its reasoning as the note."""
+
+    NO_THINKING = {"enable_thinking": False}  # chat_template_kwargs: oMLX, vLLM, llama.cpp's server
 
     def __init__(self, url: str, model: str, api_key: str = ""):
         self.url, self.model, self.api_key = base_url(url), model, api_key
         self.last_tokens: dict | None = None
         self.images_ok = True
         self.format = "json_schema"  # what this server last took: json_schema, json_object, words
+        self.no_thinking = True  # False once the server has refused chat_template_kwargs
 
     def available(self) -> tuple[bool, str]:
         found = probe("openai", self.url, timeout=3, api_key=self.api_key)
@@ -205,6 +212,20 @@ class OpenAICompatible:
         return True, ""
 
     def _post(self, body: dict, timeout: float) -> dict:
+        """Send one request, asking the model to skip its thinking. A server that refuses the
+        request gets it again without that, and isn't asked again if that works."""
+        if not self.no_thinking:
+            return self._send(body, timeout)
+        try:
+            return self._send(body | {"chat_template_kwargs": self.NO_THINKING}, timeout)
+        except urllib.error.HTTPError as e:
+            if e.code not in (400, 422):
+                raise
+            reply = self._send(body, timeout)  # still refused: it was something else (the caller tries plainer)
+            self.no_thinking = False
+            return reply
+
+    def _send(self, body: dict, timeout: float) -> dict:
         req = urllib.request.Request(f"{self.url}/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers=headers(self.api_key, json_body=True))
         with urllib.request.urlopen(req, timeout=timeout) as r:

@@ -4,6 +4,18 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.39.1] — 2026-12-03
+
+### Fixed
+- **The coach on oMLX (or another OpenAI-compatible server) answers in seconds again, with a
+  real note** (#141). The Ollama client always told the model not to think out loud first; the
+  OpenAI-compatible client didn't, so Qwen 3.6 on oMLX spent its answer reasoning. The first
+  review on oMLX took 47 s and 1,240 tokens, and its note was the model's reasoning ("The user
+  wants me to act as a coach…") with no actions.
+  - Now it asks the server to skip thinking (`enable_thinking: false`). On the owner's oMLX, the
+    same question went from 9–20 s with reasoning as the note to about 5 s with a coaching note.
+  - A server that refuses that field gets the request again without it, and is remembered.
+  - QWEN PLAYS uses the same client and gets the same fix.
 ## [0.39.0] — 2026-12-03
 
 ### Added
