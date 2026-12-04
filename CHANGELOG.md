@@ -4,6 +4,15 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.39.4] — 2026-12-04
+
+### Changed
+- **The README's progress section is up to date: it reached World 3-1** (#150). As of generation
+  112,754, after six days of training: worlds 1 and 2 all cleared in one run without dying
+  (226.5 s), 3-1 cleared 9 times from its start, tries reaching 3-2, and a sum of best of 213.9 s
+  over 9 levels. Each level's runs, recent clear rate, and fastest clear are in the table. The
+  README also says the coach can run on oMLX, as the owner's does now.
+
 ## [0.39.3] — 2026-12-03
 
 ### Changed

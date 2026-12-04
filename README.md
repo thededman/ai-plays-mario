@@ -76,7 +76,7 @@ flowchart LR
     R["Every level in order<br/>(no warps)"] -->|"unlock the next level"| E
     T["Your lessons<br/>(TRAIN)"] -->|"copy these moves"| N
     T -->|"start attempts here"| E
-    Q["Qwen 3.6 coach<br/>(local, in Ollama)"] -->|"explains deaths, tunes<br/>training within limits"| N
+    Q["Qwen 3.6 coach<br/>(local, in Ollama or oMLX)"] -->|"explains deaths, tunes<br/>training within limits"| N
     Q -.->|"Hey, I need help"| T
 ```
 
@@ -86,27 +86,34 @@ flowchart LR
 - **It practices the hard parts.** It saves the game as it plays, notices where runs keep dying, and starts half of its attempts just before those spots. It also practises from where the game puts Mario back after a death past a level's halfway point, small and standing still, because that's where a run on the screen carries on from after a lost life ([#111](../../issues/111)).
 - **It follows the route.** When it clears a level reliably (65% of the last 200 runs), the next level unlocks. If it's stuck below that, clearing at least 15% but no better for about 1.5 hours, the next level opens anyway and the stuck one keeps half the learning until it gets there ([#126](../../issues/126)). The levels go 1-1, 1-2, 1-3, 1-4, 2-1, and on to 8-4. It keeps playing the earlier levels so it doesn't forget them, most of all the ones it clears least. Its own fastest clears of each level become lessons too, so a level it learned on its own stays learned.
 - **You can train it.** In TRAIN, your play is saved as lessons. The network first learns to pick the move you picked on the same screen, then keeps a pull toward your moves while it trains, and starts some attempts exactly where your lessons began. Show it a hard jump once, and it gets hundreds of tries from there, and 5 on the screen right away so you can see if it got it.
-- **A coach keeps an eye on it.** A local **Qwen 3.6** model (through [Ollama](https://ollama.com)) checks training every 5 minutes, or when you press ASK. It knows the game the way the instruction book teaches it (the controls, the power-ups, which enemies can be stomped), written into its instructions in our own words. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or check in with you for a lesson ("Hey, I need help"). Every change is checked against fixed limits, and anything outside them is refused and shown.
+- **A coach keeps an eye on it.** A local **Qwen 3.6** model (through [Ollama](https://ollama.com) or [oMLX](https://github.com/jundot/omlx)) checks training every 5 minutes, or when you press ASK. It knows the game the way the instruction book teaches it (the controls, the power-ups, which enemies can be stomped), written into its instructions in our own words. It sees training's numbers and screenshots from just before recent deaths. It explains in plain words what's going wrong and where. It can point practice at a spot, turn exploration up or down, nudge a reward a little, or check in with you for a lesson ("Hey, I need help"). Every change is checked against fixed limits, and anything outside them is refused and shown.
 
 ## How far it has got
 
-*Updated Dec 1, 2026, from the second night's report (generation about 59,800 on an Apple M5 Pro). The goal is a speedrun of every level in order, no warps ([#68](../../issues/68)).*
+*Updated Dec 4, 2026, at generation 112,754, after six days of training on an Apple M5 Pro (the last 62 hours non-stop). The goal is a speedrun of every level in order, no warps ([#68](../../issues/68)).*
 
-| Level | Status | Runs from its start | Clears (morning) | Fastest clear | Where it stands |
+**It reached World 3-1 on its own.** One network now clears all of worlds 1 and 2 in a row. *Learned* means it reached 65% of its runs and holds there; *passed* means training moved on, and still practices it where it needs to.
+
+| Level | Status | Runs from its start | Clears (last 3,000 generations) | Fastest clear | Where it stands |
 |---|---|---:|---:|---:|---|
-| 1-1 | ✅ learned | 49,984 | 94% | 21.5 s | Held all night. |
-| 1-2 | ✅ learned | 21,492 | 87% | 23.9 s | Held. |
-| 1-3 | ✅ learned | 13,728 | 83% | 16.5 s | Held. |
-| 1-4 | ✅ learned | 4,692 | 91% | 15.2 s | Held. |
-| 2-1 | 🟢 learning | 7,210 | 43–59% an hour | 23.6 s | 97% of tries now get past the Piranha Plant pipe that used to stop it. |
-| 2-2 | 🟢 learning now | 18,483 | 6% → 21% overnight | 39.7 s | The underwater level. The coach: *"It dies frequently to Cheep-Cheeps around x 1494 and x 2171."* |
-| 2-3 → 8-4 | 🔒 unlock in turn | | | | Tries that carry on past 2-2 have reached 2-3. |
+| 1-1 | ✅ learned | 81,851 | 84% | 21.2 s | Held for six days. |
+| 1-2 | ✅ learned | 24,544 | 71% | 23.9 s | Held. |
+| 1-3 | ✅ learned | 16,635 | 74% | 16.2 s | Held. |
+| 1-4 | ✅ learned | 6,680 | 85% | 15.2 s | Held. |
+| 2-1 | ✅ passed | 11,942 | 41% | 23.5 s | Most tries that fail end past x 2,500, after the Piranha Plant pipe that used to stop it. |
+| 2-2 | 🟢 still learning | 33,389 | 13% | 39.4 s | The underwater level. Training moved on when it stalled ([#126](../../issues/126)), and 2-2 keeps half the learning until it reaches 65%. |
+| 2-3 | ✅ passed | 7,425 | 20% | 24.7 s | Opened on the third night, when 2-2 stalled. The Cheep-cheeps that leap over the bridges are its hard part. |
+| 2-4 | ✅ passed | 4,385 | 50% | 15.9 s | The first castle. Opened Dec 2 at 6:48 a.m. |
+| 3-1 | 🟢 learning now | 3,408 | 0.6% | 33.9 s | First reached at generation 87,349 and first cleared at 99,980. It has cleared it 9 times from its start. |
+| 3-2 → 8-4 | 🔒 unlock in turn | | | | Tries that carry on past 3-1 have reached 3-2. |
 
-- **The best whole run** went from 1-1 through 2-2 without dying, in 263 seconds, and died on 2-3.
-- **2-2 took two nights.** The first night it cleared once in about 22,000 tries. After the next day's fixes (its own lessons and practice by need, new depths paying at a wall, [#90](../../issues/90); and a danger sense that feels where enemies are, [#93](../../issues/93)), the second night it cleared 2,797 times in 34,591 tries, and it was still improving in the morning.
-- **The sum of its fastest clears** (1-1 to 2-2) is 140.3 seconds.
-- **Taught:** 62 lessons (21 minutes of play) from the owner, plus 18 of its own fastest clears kept as lessons.
-- **Coach:** Qwen 3.6 looks at training every 5 minutes and writes its notes in the COACH panel.
+- **The best whole run** (generation 112,456) went from 1-1 through 2-4 without dying, 8 levels in 226.5 seconds, and died on 3-1 at x 2,644 of 3,193.
+- **On the screen**, a WATCH run with endless lives cleared all 8 levels and reached 3-1 too.
+- **The sum of its fastest clears** (1-1 to 3-1, 9 levels) is 213.9 seconds.
+- **Whole runs from 1-1:** 53,583 in training.
+- **Taught:** 62 lessons (21 minutes of play) from the owner, plus 27 of its own fastest clears kept as lessons.
+- **Coach:** Qwen 3.6 (35B-A3B) looks at training every 5 minutes, on [oMLX](https://github.com/jundot/omlx) since Dec 3: a look takes about 7 seconds.
+- **2-2 took the longest.** The first night it cleared once in about 22,000 tries. After the next day's fixes (its own lessons and practice by need, new depths paying at a wall, [#90](../../issues/90); and a danger sense that feels where enemies are, [#93](../../issues/93)), it cleared 2,797 times the second night. On the third night, training moved on to 2-3, and 2-4 and 3-1 followed.
 - **Tried and not kept yet:** a curiosity bonus for screens it hasn't seen ([#112](../../issues/112)) didn't beat this in two 45-minute tests. It waits as a draft.
 
 Every release is in the [changelog](CHANGELOG.md), and what's planned is in the [issues](../../issues).
@@ -142,8 +149,8 @@ Press **☾ OVERNIGHT** and leave it.
 **You need:** a Mac with Apple Silicon, [uv](https://docs.astral.sh/uv/), Node 20+, and your own copy of the Super Mario Bros. NES ROM. That can be the plain release or the *Super Mario Bros. + Duck Hunt* two-game cartridge. A local model server is only needed for the coach (see below). An Xbox controller paired over Bluetooth is optional.
 
 **The coach's model** runs on your computer, on a server of your choice. In the viewer, press **⚙ SETUP** on the COACH panel. It finds the servers that are running, lists their models, suggests one for your computer's memory, and **TEST** asks it one question about the game screen before you **SAVE** ([#96](../../issues/96)).
-- **[Ollama](https://ollama.com)** (what this project uses): `ollama pull qwen3.6:35b-a3b` with 32 GB of memory or more, or a smaller model that reads pictures, such as `qwen3-vl:8b`, with 16 GB.
-- **Any server with an OpenAI-compatible API:** [LM Studio](https://lmstudio.ai) (start its server, port 1234), llama.cpp's `llama-server` (port 8080), [Jan](https://jan.ai) (port 1337), or vLLM and [oMLX](https://github.com/jundot/omlx) (port 8000). The coach asks the model not to think out loud first ([#141](../../issues/141)), as it does on Ollama. A server that ignores that lets a thinking model such as Qwen 3.6 write its reasoning first, and a look then takes a minute or two instead of seconds.
+- **[Ollama](https://ollama.com)** (the simplest to set up): `ollama pull qwen3.6:35b-a3b` with 32 GB of memory or more, or a smaller model that reads pictures, such as `qwen3-vl:8b`, with 16 GB.
+- **Any server with an OpenAI-compatible API:** [LM Studio](https://lmstudio.ai) (start its server, port 1234), llama.cpp's `llama-server` (port 8080), [Jan](https://jan.ai) (port 1337), or vLLM and [oMLX](https://github.com/jundot/omlx) (port 8000; what the owner runs now, about 60 tokens a second on an M5 Pro). The coach asks the model not to think out loud first ([#141](../../issues/141)), as it does on Ollama. A server that ignores that lets a thinking model such as Qwen 3.6 write its reasoning first, and a look then takes a minute or two instead of seconds.
 - **A server that asks for an API key** (oMLX does by default) shows as *asks for an API key*. Type the key in **API KEY** and press **FIND MODELS** ([#139](../../issues/139)). The key is sent only to that server's address, and the viewer never gets it back.
 - **No coach** is fine too: the AI still learns.
 - The choice is kept in `runs/coach_settings.json`, readable only by your account. `MARIO_COACH_KIND` (`ollama` or `openai`), `MARIO_COACH_URL`, `MARIO_COACH_MODEL`, and `MARIO_COACH_API_KEY` override it.
