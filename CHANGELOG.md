@@ -8,8 +8,9 @@ All notable changes to AI Plays Mario. Format follows
 
 ### Changed
 - **The README shows the laptop view** (#146): a screenshot of the viewer in a MacBook window,
-  with OVERNIGHT and HALL OF FAME folded, under the sentence about the laptop view (#143), taken after its fixes (#148). It
-  replaces an unused day-one picture of the old layout.
+  with OVERNIGHT and HALL OF FAME folded, under the sentence about the laptop view (#143). It was
+  taken after the laptop view's fixes (#148), and replaces an unused day-one picture of the old
+  layout.
 
 ## [0.39.1] — 2026-12-03
 
