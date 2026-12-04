@@ -4,11 +4,11 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
-## [0.39.2] — 2026-12-03
+## [0.39.3] — 2026-12-03
 
 ### Changed
 - **The README shows the laptop view** (#146): a screenshot of the viewer in a MacBook window,
-  with OVERNIGHT and HALL OF FAME folded, under the sentence about the laptop view (#143). It
+  with OVERNIGHT and HALL OF FAME folded, under the sentence about the laptop view (#143), taken after its fixes (#148). It
   replaces an unused day-one picture of the old layout.
 
 ## [0.39.1] — 2026-12-03
