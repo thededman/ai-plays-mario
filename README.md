@@ -28,6 +28,8 @@
 
 The viewer is built to sit on a TV. Everything fits on one screen, and **⛶ FULL SCREEN** hides the browser around it. On a laptop it switches to desk-size text (**VIEW: TV / LAPTOP** in the marquee), and every side panel folds to its title bar with **HIDE ▴**, so the panels you want get the room.
 
+![The viewer on a MacBook in the laptop view: smaller text in the same three columns, with OVERNIGHT and HALL OF FAME folded to their title bars, the AI reaching 1-1's flag in the middle, and the coach's latest note at the bottom right](docs/images/viewer-laptop.png)
+
 **The journey, in three buttons:** **LEARN** and the AI plays on its own in 8 emulators, figuring the game out. When it gets stuck, it checks in: **HEY, I NEED HELP**. Press **TRAIN** and show it how; when you press **DONE TRAINING** it studies what you did and tries it 5 times on the screen. **WATCH** shows what it has learned so far: whole runs from 1-1.
 
 | | |
