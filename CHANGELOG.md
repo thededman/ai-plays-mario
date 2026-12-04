@@ -4,6 +4,19 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.39.2] — 2026-12-03
+
+### Fixed
+- **The laptop view's first rough edges** (#148), seen in the README screenshot on a MacBook:
+  - **TRAINING:** the numbers no longer wrap ("2-2 + 2-4" broke over two lines). The panel's HIDE
+    button hung below its title bar and took 70 px from the numbers; the title bar now holds it.
+  - **COACH:** the model name no longer runs into the NEXT IN countdown. The title and its buttons
+    sit on one line, and the model and the countdown on the next.
+  - **SPEEDRUN:** the tiles show their whole fastest time ("21.2S", not "21.2…"), and the
+    subtitle is left out, as on the TV. A fastest time of 100 seconds or more shows whole seconds
+    ("105S"), so it fits on any screen.
+  - The TV view is unchanged.
+
 ## [0.39.1] — 2026-12-03
 
 ### Fixed
