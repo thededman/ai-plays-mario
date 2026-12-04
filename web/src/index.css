@@ -2643,4 +2643,67 @@ button {
   .cabinet.laptop .chart svg {
     height: 80px;
   }
+
+  /* fixes from the first look on the MacBook (#148) */
+  /* a title bar holds its floated buttons, so the HIDE button doesn't hang below it and narrow
+     the panel's numbers */
+  .cabinet.laptop .panel h2:not(.tabs) {
+    display: flow-root;
+  }
+
+  .cabinet.laptop .scoreboard dt,
+  .cabinet.laptop .scoreboard dd {
+    white-space: nowrap;
+  }
+
+  /* SPEEDRUN: no subtitle (as on the TV), and tiles narrow enough for a fastest time */
+  .cabinet.laptop .route h2 .sub {
+    display: none;
+  }
+
+  .cabinet.laptop .stops.speedrun {
+    gap: 3px;
+  }
+
+  .cabinet.laptop .stops.speedrun .tile {
+    padding: 4px 2px;
+    letter-spacing: 0;
+  }
+
+  .cabinet.laptop .stops.speedrun .tile small {
+    margin-left: 0;
+    font-size: 6.5px;
+    letter-spacing: 0;
+  }
+
+  /* COACH: title and buttons on one line, the model and the countdown on the next */
+  .cabinet.laptop .panel.coach h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+  }
+
+  .cabinet.laptop .panel.coach h2 > * {
+    float: none;
+  }
+
+  .cabinet.laptop .panel.coach h2 .ask {
+    order: 1;
+  }
+
+  .cabinet.laptop .panel.coach h2 .fold {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .cabinet.laptop .panel.coach h2 .sub {
+    order: 3;
+    flex: 1 1 55%;
+    margin-left: 0;
+  }
+
+  .cabinet.laptop .panel.coach h2 .state {
+    order: 4;
+  }
 }

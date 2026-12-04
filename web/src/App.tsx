@@ -630,7 +630,7 @@ function RouteStrip({ status }: { status: Status | null }) {
             >
               <span className="tile">
                 {s.level}
-                <small>{st?.best_time ? `${st.best_time.toFixed(1)}S` : open && st?.clear_rate != null ? `${Math.round(st.clear_rate)}%` : ' '}</small>
+                <small>{st?.best_time ? `${st.best_time >= 100 ? Math.round(st.best_time) : st.best_time.toFixed(1)}S` : open && st?.clear_rate != null ? `${Math.round(st.clear_rate)}%` : ' '}</small>
               </span>
             </li>
           )
