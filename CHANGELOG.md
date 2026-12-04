@@ -4,7 +4,7 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
-## [0.38.1] — 2026-12-03
+## [0.39.1] — 2026-12-03
 
 ### Fixed
 - **The coach on oMLX (or another OpenAI-compatible server) answers in seconds again, with a
@@ -16,6 +16,21 @@ All notable changes to AI Plays Mario. Format follows
     same question went from 9–20 s with reasoning as the note to about 5 s with a coaching note.
   - A server that refuses that field gets the request again without it, and is remembered.
   - QWEN PLAYS uses the same client and gets the same fix.
+## [0.39.0] — 2026-12-03
+
+### Added
+- **A laptop view, and side panels that fold** (#143). On a MacBook the viewer used its TV layout,
+  sized to be read from the couch: the left column held twice what fits and scrolled, and the coach
+  got a sliver of the right column.
+  - **VIEW: LAPTOP** sets desk-size text in the same three columns. The viewer picks it on a
+    laptop's screen and keeps the TV view on a TV; the **VIEW** button in the marquee switches
+    between them, and the browser remembers your choice.
+  - **Every side panel folds to its title bar** with **HIDE ▴**, and opens again with **SHOW ▾**.
+    Each view remembers its own folds. On the laptop, OVERNIGHT and HALL OF FAME start folded, so
+    the coach gets room: on a 1512 × 760 window it goes from 90 px to 230 px, and the game screen
+    grows from 618 px to 698 px wide.
+  - The TV view looks as it did. The Hall of Fame's own fold button (#60) is now one of these, and
+    a Hall of Fame you had folded stays folded.
 
 ## [0.38.0] — 2026-12-03
 

@@ -15,6 +15,8 @@ import { CoachSetup } from './CoachSetup'
 import { HelpBanner, TriesCard } from './Journey'
 import { OvernightPanel } from './Overnight'
 import { useCheckInAlerts } from './alerts'
+import { FoldButton, Foldable, ViewButton } from './fold'
+import { useFolded, useView } from './view'
 
 const SPEEDS = [1, 2, 4, 8]
 
@@ -73,14 +75,9 @@ export default function App() {
     if (connected) send({ type: 'net', on: eyes || chartTab === 'network' })
   }, [send, connected, eyes, chartTab])
 
-  // The Hall of Fame folds away to its title bar, so the other panels get its room. Remembered.
-  const [fameFolded, setFameFolded] = useState(() => localStorage.getItem('fame') === 'folded')
-  const foldFame = useCallback(() => {
-    setFameFolded((f) => {
-      localStorage.setItem('fame', f ? 'open' : 'folded')
-      return !f
-    })
-  }, [])
+  // TV or laptop (#143): the text size for how far away the screen is; and which side panels
+  // are folded to their title bars, remembered for each view.
+  const [view, switchView] = useView()
   useEffect(() => {
     if (status?.audio_rate) sound.setRate(status.audio_rate)
   }, [status?.audio_rate, sound])
@@ -115,13 +112,20 @@ export default function App() {
   })
 
   return (
-    <div className={`cabinet ${STREAM ? 'stream' : ''}`}>
+    <div className={`cabinet ${STREAM ? 'stream' : view}`}>
       <header className="marquee">
         <h1>
           AI PLAYS <span className="accent">MARIO</span>
         </h1>
         <p>A NEURAL NET LEARNS TO PLAY · COACHED BY QWEN</p>
-        {STREAM ? <p className="stream-link">GITHUB.COM/THEDEDMAN/AI-PLAYS-MARIO</p> : <FullScreenButton />}
+        {STREAM ? (
+          <p className="stream-link">GITHUB.COM/THEDEDMAN/AI-PLAYS-MARIO</p>
+        ) : (
+          <div className="marquee-tools">
+            <ViewButton view={view} switchView={switchView} />
+            <FullScreenButton />
+          </div>
+        )}
         {STREAM_SOUND && <StreamSound sound={sound} send={send} connected={connected} />}
       </header>
 
@@ -192,30 +196,46 @@ export default function App() {
         </section>
 
         <section className="col col-left" aria-label="Numbers and controls">
-          <TrainingPanel training={status?.training} />
-          <OvernightPanel report={status?.overnight} send={send} />
-          <Scoreboard status={status} />
+          <Foldable id="training" name="the training numbers" view={view}>
+            <TrainingPanel training={status?.training} />
+          </Foldable>
+          <Foldable id="overnight" name="the overnight report" view={view}>
+            <OvernightPanel report={status?.overnight} send={send} />
+          </Foldable>
+          <Foldable id="screen" name="the screen's numbers" view={view}>
+            <Scoreboard status={status} />
+          </Foldable>
           {!STREAM && (
             <>
               <ControlDeck status={status} send={send} toggle={toggle} toggleTeach={toggleTeach} sound={sound} />
-              <PadPanel
-                padName={padName}
-                held={held}
-                takeover={takeover}
-                status={status}
-                send={send}
-                layout={padLayout}
-                swap={swapPad}
-              />
+              <Foldable id="controller" name="the controller" view={view}>
+                <PadPanel
+                  padName={padName}
+                  held={held}
+                  takeover={takeover}
+                  status={status}
+                  send={send}
+                  layout={padLayout}
+                  swap={swapPad}
+                />
+              </Foldable>
             </>
           )}
         </section>
 
         <section className="col col-right" aria-label="Progress">
-          <RouteStrip status={status} />
-          <LearningChart training={status?.training} tab={chartTab} pickTab={pickTab} />
-          <HallOfFame status={status} send={send} folded={fameFolded} fold={foldFame} />
-          <CoachPanel status={status} send={send} />
+          <Foldable id="speedrun" name="the speedrun" view={view}>
+            <RouteStrip status={status} />
+          </Foldable>
+          <Foldable id="chart" name="the learning chart" view={view}>
+            <LearningChart training={status?.training} tab={chartTab} pickTab={pickTab} />
+          </Foldable>
+          <Foldable id="fame" name="the Hall of Fame" view={view}>
+            <HallOfFame status={status} send={send} />
+          </Foldable>
+          <Foldable id="coach" name="the coach" view={view}>
+            <CoachPanel status={status} send={send} />
+          </Foldable>
         </section>
       </main>
     </div>
@@ -351,6 +371,7 @@ function TrainingPanel({ training: t }: { training?: Training }) {
   return (
     <div className="panel scoreboard training">
       <h2>
+        <FoldButton />
         TRAINING <span className={`state ${t?.status ?? ''}`}>{state}</span>
       </h2>
       <dl>
@@ -390,7 +411,10 @@ function Scoreboard({ status }: { status: Status | null }) {
   ]
   return (
     <div className="panel scoreboard">
-      <h2>ON SCREEN</h2>
+      <h2>
+        <FoldButton />
+        ON SCREEN
+      </h2>
       <dl>
         {rows.map(([k, v]) => (
           <div key={k}>
@@ -424,6 +448,7 @@ function CoachPanel({ status, send }: { status: Status | null; send: ReturnType<
     return (
       <div className="panel coach">
         <h2>
+          <FoldButton />
           COACH <span className="sub">SETUP</span>
         </h2>
         <div className="terminal">
@@ -435,6 +460,7 @@ function CoachPanel({ status, send }: { status: Status | null; send: ReturnType<
   return (
     <div className="panel coach">
       <h2>
+        <FoldButton />
         COACH <span className="sub">{(c ? c.model || 'NONE' : 'QWEN').toUpperCase()}</span>
         <button
           className="ask"
@@ -521,6 +547,7 @@ function PadPanel({
   return (
     <div className="panel pad">
       <h2>
+        <FoldButton />
         CONTROLLER
         <button
           className="swap"
@@ -587,6 +614,7 @@ function RouteStrip({ status }: { status: Status | null }) {
   return (
     <div className="panel route">
       <h2>
+        <FoldButton />
         SPEEDRUN <span className="sub">EVERY LEVEL · NO WARPS</span>
       </h2>
       {/* 8 worlds side by side, their 4 levels down each column */}
@@ -835,6 +863,7 @@ function ChartTabs({ tab, pickTab, frontier }: { tab: ChartTab; pickTab: (t: Cha
       <button role="tab" aria-selected={tab === 'network'} className={tab === 'network' ? 'on' : ''} onClick={() => pickTab('network')}>
         NETWORK
       </button>
+      <FoldButton />
     </h2>
   )
 }
@@ -881,17 +910,8 @@ function LearningPanel({ training: t, tab, pickTab }: { training?: Training; tab
   )
 }
 
-function HallOfFame({
-  status,
-  send,
-  folded,
-  fold,
-}: {
-  status: Status | null
-  send: ReturnType<typeof useLive>['send']
-  folded: boolean
-  fold: () => void
-}) {
+function HallOfFame({ status, send }: { status: Status | null; send: ReturnType<typeof useLive>['send'] }) {
+  const folded = useFolded()
   const [recs, setRecs] = useState<Recording[]>([])
   const refresh = useCallback(async () => {
     try {
@@ -921,20 +941,13 @@ function HallOfFame({
   return (
     <div className={`panel fame ${folded ? 'folded' : ''}`}>
       <h2>
+        <FoldButton />
         HALL OF FAME{' '}
         {folded ? (
           <span className="sub">{recs.length ? `${recs.length} RUNS` : 'NO FLAGS YET'}</span>
         ) : (
           <span className="sub">EVERY RUN THAT REACHED A FLAG</span>
         )}
-        <button
-          className="fold"
-          onClick={fold}
-          aria-expanded={!folded}
-          title={folded ? 'Show the Hall of Fame' : 'Fold the Hall of Fame away, so the other panels get its room'}
-        >
-          {folded ? 'SHOW ▾' : 'HIDE ▴'}
-        </button>
       </h2>
       {!folded && <GhostButtons />}
       {!folded && <EvolutionButtons />}
