@@ -21,6 +21,8 @@ from __future__ import annotations
 from collections import Counter, deque
 from dataclasses import dataclass, field
 
+from .reward import HARD_ENDS
+
 WAYPOINT = 64  # pixels between save points
 LEAD = 160  # start a practice attempt this far before its hard spot
 PASS_MARGIN = 96  # an attempt has passed its spot once it is this far beyond it
@@ -96,7 +98,7 @@ class PracticePlan:
         if spot:
             self.attempts += 1
             self.records.setdefault(spot, SpotRecord()).add(passed(spot, episode["distance"]))
-        elif episode["reason"] in ("death", "stuck"):  # stuck spots need practice as much as deaths
+        elif episode["reason"] in HARD_ENDS:  # stuck and loop spots need practice as much as deaths
             self.full_run_deaths.append(episode["end_x"])
 
     def refresh(self) -> None:
