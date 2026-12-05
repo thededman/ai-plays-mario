@@ -57,6 +57,8 @@ def test_the_coach_knows_the_goal_and_the_book():
 
     assert "NO warps" in SYSTEM and "1-1, 1-2, 1-3, 1-4, 2-1" in SYSTEM
     assert "Holding A longer jumps higher" in SYSTEM and "Spiny" in SYSTEM and "time bonus" in SYSTEM
+    # the maze castles (#153): a "loop" ending is a wrong turn, and a lesson helps there most
+    assert "4-4, 7-4 and 8-4" in SYSTEM and '"loop"' in SYSTEM and "wrong turn" in SYSTEM
 
 
 class FakeOllama:
