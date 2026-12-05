@@ -32,7 +32,7 @@ from . import lessons as lessons_mod
 from . import replay, romcheck
 from .practice import PracticePlan
 from .preprocess import ACTIONS, FRAME_SKIP
-from .reward import RewardWeights, cleared
+from .reward import HARD_ENDS, RewardWeights, cleared
 from .route import Curriculum
 from .agent import MODEL_VERSION, MOVES_IN, ActorCritic, pick_device
 from .env import RESPAWN_BEHIND, RESPAWN_SHARE, RESPAWN_SHARE_BEHIND, make_env
@@ -524,7 +524,7 @@ class Trainer:
                 st["exits"] += 1
             if e.get("replay"):
                 p.recordings += 1
-            if e["reason"] in ("death", "stuck"):
+            if e["reason"] in HARD_ENDS:
                 self._deaths.setdefault(level, deque(maxlen=200)).append(e["end_x"])
         for level, full in by_level.items():
             st = self._level(level)
