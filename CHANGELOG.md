@@ -4,6 +4,20 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.40.0] — 2026-12-04
+
+### Added
+- **Training sees the maze castles' wrong turns** (#152). In 4-4, 7-4, and 8-4, the wrong path
+  makes the game quietly send Mario 4 screens (1,024 pixels) back. The game's own table of
+  checkpoints is in the cartridge. Before, training saw nothing until he got back past his old
+  best, about 7 seconds later, or the stuck rule ended the try.
+  - Now the try ends right where the game sent him back, as `loop`, costing what being stuck
+    does. The lesson lands where he chose the path.
+  - The place counts as a hard spot, like a death, so practice and save points gather just before
+    the castle's checkpoint.
+  - Nothing changes on other levels: a check with the latest network over every unlocked level
+    (80 tries, through pipes and into the next level) had no `loop` endings.
+
 ## [0.39.4] — 2026-12-04
 
 ### Changed

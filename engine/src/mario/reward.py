@@ -117,6 +117,22 @@ def is_warp(from_level: str, to_level: str) -> bool:
     return tw[0] != fw and tw[1] == "1"
 
 
+# A maze castle (4-4, 7-4, 8-4) on the wrong path: the game takes 4 screens (1,024 pixels) off
+# Mario's place and he runs the same stretch again (#152; the game's own table of checkpoints and
+# the heights they need is at 0x407B in the cartridge). Training ends the try right there.
+LOOP_DROP = (1000, 1050)  # the drop in x in one frame (he moves a little in the same frames)
+HARD_ENDS = ("death", "stuck", "loop")  # endings whose place is a hard spot to practice
+
+
+def looped_back(prev: MarioState, cur: MarioState) -> bool:
+    """Did the game just send Mario back, as a maze castle does on the wrong path? (Not a death,
+    a pipe or another map, or the next level: those move x too.)"""
+    drop = prev.x - cur.x
+    return (LOOP_DROP[0] <= drop <= LOOP_DROP[1] and cur.level == prev.level
+            and cur.area_ptr == prev.area_ptr and not (cur.dying or prev.dying)
+            and not (cur.piping or prev.piping))
+
+
 def cleared(reason: str) -> bool:
     """Did the attempt finish its level the normal way?"""
     return reason == "flag"

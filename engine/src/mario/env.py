@@ -22,7 +22,7 @@ from .preprocess import ACTIONS, FRAME_SKIP, SENSES_SIZE, SIZE, STACK, DangerSen
 from .ram import OPER_TASK, read_state
 from collections import deque
 
-from .reward import RewardWeights, cleared, route_next, score_step
+from .reward import RewardWeights, cleared, looped_back, route_next, score_step
 
 LESSON_SHARE = 0.2  # share of attempts on a level started along one of the owner's lessons
 PIPE_AFTER = 200  # px into the level before going down a pipe counts as a choice (#78)
@@ -215,6 +215,14 @@ class MarioEnv(gym.Env):
                     done, reason = True, "death"
                     break
                 continue
+            if looped_back(self.state, cur):
+                # A maze castle's wrong path (#152): the game sent him back 4 screens. The try ends
+                # here, costing what being stuck does, so the cost lands where he chose the path
+                # (not 10 s later); and the place is kept (self.state isn't moved), so practice
+                # gathers just before the castle's checkpoint.
+                done, reason = True, "loop"
+                reward -= self.weights.stuck / self.weights.scale
+                break
             self._capture(cur)
             furthest = self.furthest.get(cur.area_ptr, cur.x if cur.area_ptr != self.state.area_ptr else self.state.x)
             # Down a pipe, into a sideways one, or up a vine: the pipe bonus, once a level (#78). The
@@ -247,7 +255,7 @@ class MarioEnv(gym.Env):
                 done = True
                 break
         self._recent_ground.append(ground)
-        if not (self._between or self._entering or reason == "death"):
+        if not (self._between or self._entering or reason in ("death", "loop")):
             reward += self._depth_bonus()
         if reason == "death":
             # The fatal jump earned its own new ground on the way down: give the last second's
