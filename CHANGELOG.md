@@ -4,6 +4,15 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.40.1] — 2026-12-05
+
+### Changed
+- **The coach knows the maze castles** (#153). Its instructions now say that 4-4, 7-4, and 8-4 are
+  mazes, and that on the wrong path the castle sends Mario about 4 screens back. A run that ends as
+  `loop` (#152) is a wrong turn, not a hard jump. In 4-4 and 7-4 the way through is the upper or
+  lower path at certain points, and in 8-4 the right pipes. That's where it should ask you for a
+  lesson.
+
 ## [0.40.0] — 2026-12-04
 
 ### Added

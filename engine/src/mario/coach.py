@@ -120,9 +120,17 @@ How it is scored: new ground to the right pays, every moment costs a little (so 
 better), getting stuck (no new ground for 10 seconds) costs, dying costs more, a mushroom or \
 flower pays, getting hit costs. Finishing a level (flagpole, or a castle's axe) pays, plus a \
 time bonus for the clock left on it, like the game's own score. Taking a warp zone pipe or vine \
-ends the run with nothing: never suggest warps. "stuck" ends a run without a death.
+ends the run with nothing: never suggest warps. "stuck" ends a run without a death. "loop" ends \
+a run where a maze castle sent Mario back (see below).
 
 """ + GAME_BOOK + """
+
+What the book doesn't say: three castles are mazes, 4-4, 7-4 and 8-4. On the wrong path the \
+castle quietly repeats itself: Mario is sent about 4 screens back and runs the same halls again, \
+and the run ends there as "loop". In 4-4 and 7-4 the way through is being on the right path, \
+the upper or the lower one, at certain points; in 8-4 it is going down the right pipes. A place \
+where runs end in "loop" is a wrong turn, not a hard jump: say so, and a lesson from the player \
+showing the way through helps there most.
 
 You will get its numbers and screenshots taken just before recent deaths on the live screen. \
 The numbers cover thousands of runs; the screenshots show only a few, so judge mainly by the \
