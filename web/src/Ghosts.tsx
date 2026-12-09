@@ -70,6 +70,10 @@ const short = (gen: number) => (gen >= 10000 ? `${Math.round(gen / 1000)}K` : `$
 export function GhostButtons() {
   const [levels, setLevels] = useState<string[]>([])
   const [making, setMaking] = useState<Record<string, string>>({})
+  // Poll faster only while a race is being made. The effect hangs on this yes/no, not on
+  // `making` itself: each load sets a new `making` object, and depending on that re-ran the
+  // effect, which loaded again at once, in a loop as fast as the engine answered (#160).
+  const busy = Object.values(making).includes('making')
   useEffect(() => {
     let stop = false
     const load = async () => {
@@ -85,12 +89,12 @@ export function GhostButtons() {
       }
     }
     void load()
-    const t = window.setInterval(load, Object.values(making).includes('making') ? 1500 : 15000)
+    const t = window.setInterval(load, busy ? 1500 : 15000)
     return () => {
       stop = true
       window.clearInterval(t)
     }
-  }, [making])
+  }, [busy])
   if (!levels.length) return null
   const race = async (lv: string) => {
     const r = await fetch(`/api/ghosts/${lv}`, { method: 'POST' })

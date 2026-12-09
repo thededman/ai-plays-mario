@@ -4,6 +4,14 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.40.4] — 2026-12-08
+
+### Fixed
+- **The Hall of Fame no longer asks for the ghost race list in a loop** (#160). Its race buttons
+  reloaded the list each time it arrived, so the viewer asked for it about 33 times a second, as
+  fast as the engine could answer. Each answer reads every saved replay, and training waited on
+  it. The list is now asked for every 15 seconds, and every 1.5 seconds while a race is being made.
+
 ## [0.40.3] — 2026-12-08
 
 ### Fixed
