@@ -90,32 +90,36 @@ flowchart LR
 
 ## How far it has got
 
-*Updated Dec 8, 2026, at generation 130,346, after 11 days of training on an Apple M5 Pro. The goal is a speedrun of every level in order, no warps ([#68](../../issues/68)).*
+*Updated Dec 9, 2026, at generation 154,533, after 12 days of training on an Apple M5 Pro. The goal is a speedrun of every level in order, no warps ([#68](../../issues/68)).*
 
-**It reached World 3-3 on its own.** One network now clears all 10 levels from 1-1 to 3-2 in a row. *Learned* means it reached 65% of its runs and holds there; *passed* means training moved on, and still practices it where it needs to.
+**It reached World 4-2 on its own.** Overnight on Dec 8 it cleared 3-3 for the first time, and then 3-4 and 4-1 in the same night. *Learned* means it reached 65% of its runs; *passed* means training moved on, and still practices it where it needs to.
 
 | Level | Status | Runs from its start | Clears (last 3,000 generations) | Fastest clear | Where it stands |
 |---|---|---:|---:|---:|---|
-| 1-1 | ✅ learned | 93,644 | 90% | 21.2 s | Held since the first night. |
-| 1-2 | ✅ learned | 25,196 | 75% | 23.9 s | Held. |
-| 1-3 | ✅ learned | 17,254 | 73% | 16.2 s | Held. |
-| 1-4 | ✅ learned | 7,129 | 77% | 15.2 s | Held. |
-| 2-1 | ✅ passed | 13,037 | 37% | 23.5 s | Its failed tries end all along the level, with no one spot that stops it. |
-| 2-2 | 🟢 still learning | 38,362 | 15% | 39.4 s | The underwater level. Training moved on when it stalled ([#126](../../issues/126)), and 2-2 keeps a share of the learning until it reaches 65%. |
-| 2-3 | ✅ passed | 8,695 | 50% | 24.7 s | Up from 20% on Dec 4. The Cheep-cheeps that leap over the bridges are its hard part. |
-| 2-4 | ✅ learned | 5,284 | 78% | 15.8 s | The first castle. Up from 50% on Dec 4. |
-| 3-1 | ✅ passed | 5,406 | 49% | 24.6 s | Cleared 802 times from its start; on Dec 4 it was 9. |
-| 3-2 | ✅ passed | 1,954 | 67% | 25.3 s | First reached Dec 4 and first cleared Dec 5 at 3 a.m. (generation 119,322). |
-| 3-3 | 🟢 learning now | 1,720 | 0% | | Opened Dec 5, no clear yet. Most runs die between x 1,660 and x 1,820, and the furthest got to x 1,852. Practice is aimed there. |
-| 3-4 → 8-4 | 🔒 unlock in turn | | | | |
+| 1-1 | ✅ learned | 112,288 | 84% | 19.3 s | Held since the first night. |
+| 1-2 | ✅ learned | 26,002 | 49% | 23.9 s | Slipped from 75% while training spread over 14 levels. |
+| 1-3 | ✅ learned | 17,868 | 46% | 16.2 s | Slipped from 73%, the same way. |
+| 1-4 | ✅ learned | 7,934 | 65% | 15.1 s | Held. |
+| 2-1 | ✅ passed | 14,822 | 8% | 23.5 s | Down from 37% on Dec 8. Its failed tries end all along the level, with no one spot that stops it. |
+| 2-2 | 🟢 still learning | 46,388 | 21% | 39.3 s | The underwater level. Training moved on when it stalled ([#126](../../issues/126)), and 2-2 keeps a share of the learning until it reaches 65%. |
+| 2-3 | ✅ passed | 10,215 | 15% | 24.7 s | Down from 50%. The Cheep-cheeps that leap over the bridges are its hard part. |
+| 2-4 | ✅ learned | 6,173 | 62% | 15.8 s | The first castle. |
+| 3-1 | ✅ passed | 6,615 | 30% | 24.5 s | Down from 49%. |
+| 3-2 | ✅ passed | 2,685 | 60% | 24.6 s | First cleared Dec 5 at 3 a.m. (generation 119,322). |
+| 3-3 | ✅ learned | 4,735 | 65% | 16.7 s | Opened Dec 5. After 0 clears in about 6,900 tries, its first clear came Dec 9 at 12:03 a.m. (generation 136,174). By 1 a.m. it cleared two runs in three. |
+| 3-4 | ✅ passed | 2,522 | 47% | 16.5 s | The third castle. Opened Dec 9 at 12:42 a.m., first cleared at 1:09 a.m. |
+| 4-1 | ✅ learned | 581 | 66% | 24.0 s | Opened Dec 9 at 3:24 a.m., first cleared six minutes later. |
+| 4-2 | 🟢 learning now | 2,945 | 0% | | Opened Dec 9 at 3:54 a.m., no clear yet. Most runs die between x 1,180 and x 1,340, and the furthest got to x 2,496. Practice is aimed there. |
+| 4-3 → 8-4 | 🔒 unlock in turn | | | | |
 
-- **The best whole run** (generation 129,619) went from 1-1 through 3-2 without dying, 10 levels in 287.6 seconds, and died on 3-3 at x 1,773.
-- **On the screen**, a WATCH run with endless lives cleared all 10 levels and reached 3-3 too.
-- **The sum of its fastest clears** (1-1 to 3-2, 10 levels) is 229.9 seconds.
-- **Whole runs from 1-1:** 65,036 in training.
-- **Taught:** 62 lessons (21 minutes of play) from the owner, plus 30 of its own fastest clears kept as lessons. The owner's last lesson was on Nov 30: everything since, it learned on its own.
+- **Checked, not a miscount.** Every 3-3 clear overnight (2,296 of them, counting practice) ended at the same place, its flagpole at x 2,409. Its saved clears, and those of 3-4 and 4-1, were played back in the emulator from the level's start with their recorded buttons, and each one reaches the flagpole or the castle's axe. There was no lesson and no code change overnight.
+- **The best whole run** (generation 129,619) still went from 1-1 through 3-2 without dying, 10 levels in 287.6 seconds, and died on 3-3 at x 1,773. With 2-1 down to 8%, no whole run in training has got further yet.
+- **On the screen**, a WATCH run with endless lives cleared 11 levels, 3-3 included, and reached 3-4.
+- **The sum of its fastest clears** (1-1 to 4-1, 13 levels) is 284.2 seconds.
+- **Whole runs from 1-1:** 83,224 in training.
+- **Taught:** 62 lessons (21 minutes of play) from the owner, plus 39 of its own fastest clears kept as lessons. The owner's last lesson was on Nov 30: everything since, it learned on its own.
 - **Coach:** Qwen 4 (35B-A3B) looks at training every 5 minutes, on [oMLX](https://github.com/jundot/omlx) since Dec 8. Qwen 3.6 (35B-A3B) coached it up to 3-3.
-- **2-2 took the longest.** The first night it cleared once in about 22,000 tries. After the next day's fixes (its own lessons and practice by need, new depths paying at a wall, [#90](../../issues/90); and a danger sense that feels where enemies are, [#93](../../issues/93)), it cleared 2,797 times the second night. On the third night, training moved on to 2-3, and 2-4 and 3-1 followed. 3-2 was cleared for the first time on Dec 5, and 3-3 opened.
+- **2-2 took the longest.** The first night it cleared once in about 22,000 tries. After the next day's fixes (its own lessons and practice by need, new depths paying at a wall, [#90](../../issues/90); and a danger sense that feels where enemies are, [#93](../../issues/93)), it cleared 2,797 times the second night. On the third night, training moved on to 2-3, and 2-4 and 3-1 followed. 3-2 was cleared for the first time on Dec 5, and 3-3 opened. 3-3 held out for four days, then fell on the night of Dec 8, with 3-4 and 4-1 right behind it.
 - **Tried and not kept yet:** a curiosity bonus for screens it hasn't seen ([#112](../../issues/112)) didn't beat this in two 45-minute tests. It waits as a draft.
 
 Every release is in the [changelog](CHANGELOG.md), and what's planned is in the [issues](../../issues).
