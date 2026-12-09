@@ -4,6 +4,15 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.41.1] — 2026-12-09
+
+### Changed
+- **README: it reached World 4-2** (#164). Overnight on Dec 8 it cleared 3-3 for the first time,
+  then 3-4 and 4-1, and 4-2 opened. The table has the Dec 9 numbers, including the older levels
+  that slipped while training spread over 14 levels (2-1 is down to 8%). The clears were checked:
+  the saved 3-3, 3-4 and 4-1 clears were played back in the emulator and each reaches its flagpole
+  or axe.
+
 ## [0.41.0] — 2026-12-08
 
 ### Changed
