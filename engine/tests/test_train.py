@@ -189,3 +189,29 @@ def test_warp_zone_pipes_are_told_apart_from_the_normal_way_on():
 
     assert is_warp("1-2", "2-1") and is_warp("1-2", "3-1") and is_warp("4-2", "6-1")
     assert not is_warp("1-2", "1-3") and not is_warp("1-1", "1-2")
+
+
+def test_the_viewer_snapshot_leaves_each_levels_chart_history_out(tmp_path):
+    """#158: each level keeps up to 2,000 chart points. Copying and sending them 5 times a second
+    to each viewer took most of the server's time, so the snapshot leaves them out."""
+    from mario.train import Trainer
+
+    t = Trainer(run_dir=tmp_path / "Level1-1")
+    p = t.progress
+    for lv in ("1-1", "1-2"):
+        p.levels[lv] = {"attempts": 10, "clears": 4, "best": 900, "avg": 500.0, "clear_rate": 40.0,
+                        "best_time": 21.2, "history": [[g, 500.0, 900, 40.0] for g in range(2000)]}
+    p.history = [[g, 500.0, 900, 40.0] for g in range(2000)]
+    p.unlocked = ["1-1", "1-2"]
+
+    snap = t.snapshot()
+    assert all("history" not in st for st in snap["levels"].values())
+    assert snap["levels"]["1-2"]["best_time"] == 21.2 and snap["levels"]["1-1"]["clear_rate"] == 40.0
+    assert len(snap["history"]) == 300 and snap["history"][-1][0] == 1999  # the headline chart's last 300
+    assert snap["unlocked"] == ["1-1", "1-2"] and "device" in snap and "workers" in snap
+
+    # A copy: changing it leaves training's own numbers (and the saved history) alone
+    snap["levels"]["1-1"]["attempts"] = 0
+    snap["unlocked"].append("9-9")
+    assert p.levels["1-1"]["attempts"] == 10 and p.unlocked == ["1-1", "1-2"]
+    assert len(p.levels["1-1"]["history"]) == 2000

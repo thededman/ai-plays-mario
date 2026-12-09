@@ -4,6 +4,17 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.40.3] — 2026-12-08
+
+### Fixed
+- **Training is no longer slowed by the viewer** (#158). Since Dec 4, training ran at about half
+  speed (about 1,100 generations an hour, against 2,200). The status message the viewer gets 5
+  times a second carried every level's learning-chart history, 2,000 points a level: 657 KB a
+  message, which the engine copied, encoded, and compressed for each viewer. That kept its main
+  thread about 80% busy, and training waited on it. The viewer never used those histories, so
+  they are left out: the message is now about 13 KB, and the main thread is about 5% busy with two
+  viewers open. The saved history and the headline chart are unchanged.
+
 ## [0.40.2] — 2026-12-08
 
 ### Changed
