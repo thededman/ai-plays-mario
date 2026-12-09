@@ -181,7 +181,7 @@ cd ai-plays-mario/engine && uv sync && uv run python -m mario.server
 cd ai-plays-mario/web && npm install && npm run dev
 ```
 
-Then open **http://localhost:5173**.
+Then open **http://localhost:1985**.
 
 - **First start ever:** the engine recognizes your cartridge and makes a start point for each of the 32 levels. Press **LEARN** once.
 - **Every start after that:** training picks up exactly where it stopped, and switches itself back on if it was on. You don't need to press anything. If the screen says **LEARN IS OFF**, it was paused, so press LEARN.
@@ -201,7 +201,7 @@ Then open **http://localhost:5173**.
 
 ### Stream it live
 
-`http://localhost:5173/?stream` is the viewer for a live stream ([#104](../../issues/104)). It leaves out everything only the person at the Mac uses (the buttons, the controller panel, and FULL SCREEN), shows the network diagram, and puts the repo's address in the marquee.
+`http://localhost:1985/?stream` is the viewer for a live stream ([#104](../../issues/104)). It leaves out everything only the person at the Mac uses (the buttons, the controller panel, and FULL SCREEN), shows the network diagram, and puts the repo's address in the marquee.
 - **In [OBS Studio](https://obsproject.com):** add a **Browser** source with that URL, **1920 × 1080** (the viewer's TV layout), and **Control audio via OBS** ticked.
 - **Add `&sound`** (`/?stream&sound`) for the game's sound without a click. It plays at 1× speed only. If a browser still waits for a click, right-click the source, choose **Interact**, and click once.
 - **Add `&eyes`** to show where the network looks, over the game.

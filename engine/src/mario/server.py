@@ -1,6 +1,6 @@
 """The engine's server: streams the showcase game to the viewer and takes its controls.
 
-    uv run python -m mario.server        # http://localhost:8765
+    uv run python -m mario.server        # http://localhost:9000
 
 WebSocket /ws/live sends binary PNG frames and JSON status messages; it receives
 {"type": "buttons", "buttons": [...]}, {"type": "mode", "mode": "watch"|"takeover"},
@@ -40,7 +40,7 @@ from .overnight import Overnight
 from .game import Game
 from .train import Trainer
 
-HOST, PORT = "127.0.0.1", 8765
+HOST, PORT = "127.0.0.1", 9000
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
 STATUS_EVERY = 0.2  # seconds between status messages
 NET_EVERY = 0.1  # at most this often: a look inside the network, for viewers that asked
@@ -79,7 +79,7 @@ def create_app(game: Game | None = None, trainer: Trainer | None = None, start: 
     app.state.trainer = trainer
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_origins=["http://localhost:1985", "http://127.0.0.1:1985"],
         allow_methods=["*"],
         allow_headers=["*"],
     )
