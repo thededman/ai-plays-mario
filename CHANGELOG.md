@@ -4,6 +4,15 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.40.2] — 2026-12-08
+
+### Changed
+- **The README's progress section is up to date: it reached World 3-3** (#156). As of generation
+  130,346, after 11 days of training: all 10 levels from 1-1 to 3-2 cleared in one run without
+  dying (287.6 s), 3-2 first cleared on Dec 5, 3-3 opened with no clear yet, and a sum of best of
+  229.9 s over 10 levels. Each level's runs, recent clear rate, and fastest clear are in the table.
+  The README names the coach's model as it is now, Qwen 4 (35B-A3B), in place of Qwen 3.6.
+
 ## [0.40.1] — 2026-12-05
 
 ### Changed
