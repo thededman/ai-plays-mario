@@ -4,6 +4,14 @@ All notable changes to AI Plays Mario. Format follows
 [Keep a Changelog](https://keepachangelog.com); versions follow
 [Semantic Versioning](https://semver.org). Each version is a git tag (`vX.Y.Z`).
 
+## [0.41.0] — 2026-12-08
+
+### Changed
+- **New ports: the viewer is at http://localhost:1985, and the engine listens on port 9000** (#162),
+  in place of 5173 and 8765, on the owner's choice. Open the viewer at the new address; a
+  bookmark or an OBS Browser Source for stream mode (`/?stream`) needs updating too. A test
+  engine still works with `MARIO_ENGINE`.
+
 ## [0.40.4] — 2026-12-08
 
 ### Fixed

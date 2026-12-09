@@ -25,8 +25,8 @@ Mac (Apple Silicon).
 
 ## Run it
 
-    cd engine && uv run python -m mario.server     # engine on http://localhost:8765
-    cd web && npm run dev                           # viewer on http://localhost:5173
+    cd engine && uv run python -m mario.server     # engine on http://localhost:9000
+    cd web && npm run dev                           # viewer on http://localhost:1985
     cd engine && uv run python -m mario.train       # training alone, no viewer
 
 ## Things to know

@@ -20,7 +20,7 @@ import { useFolded, useView } from './view'
 
 const SPEEDS = [1, 2, 4, 8]
 
-// Stream mode (#104): http://localhost:5173/?stream for a live stream (an OBS Browser Source at
+// Stream mode (#104): http://localhost:1985/?stream for a live stream (an OBS Browser Source at
 // 1920x1080). Everything only the person at the Mac uses is left out: the buttons, the controller
 // panel, FULL SCREEN. The network diagram shows. &sound plays the game's sound without a click
 // (OBS's browser allows it); &eyes shows where the network looks over the game.
