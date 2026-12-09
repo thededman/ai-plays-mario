@@ -21,7 +21,7 @@ import time
 import sys
 import subprocess
 from collections import Counter, deque
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 import gymnasium as gym
@@ -347,9 +347,16 @@ class Trainer:
             self._thread.join(timeout=30)
 
     def snapshot(self) -> dict:
+        """Training's numbers for the viewer (5 times a second, to each viewer), the coach and the
+        overnight report. Each level's chart history (up to 2,000 points a level) stays out: nothing
+        reads it from here, and copying and sending it took most of the server's time, which
+        training waited on (#158). The headline chart's history is the last 300 points."""
+        p = self.progress
         with self._lock:
-            d = asdict(self.progress)
-        d["history"] = d["history"][-300:]
+            d = {f.name: copy.deepcopy(getattr(p, f.name)) for f in fields(p) if f.name not in ("levels", "history")}
+            d["levels"] = {lv: {k: copy.deepcopy(v) for k, v in st.items() if k != "history"}
+                           for lv, st in p.levels.items()}
+            d["history"] = copy.deepcopy(p.history[-300:])
         d["device"] = str(self.device)
         d["workers"] = self.cfg.n_envs
         return d
